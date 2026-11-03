@@ -13,7 +13,9 @@ import tseslint from 'typescript-eslint';
 // File groups
 // ---------------------------------------------------------------------------------------------------------------
 const TS = '{ts,tsx}';
-const PRODUCT_FILES = [`frontend/src/**/*.${TS}`, `packages/*/{src,test}/**/*.${TS}`];
+// Pages Functions (ADR-0006 rev. U-R1-7): a separate workerd bundle. console stays allowed there (the one 503 log line).
+const FUNCTIONS_FILES = ['frontend/functions/**/*.ts'];
+const PRODUCT_FILES = [`frontend/src/**/*.${TS}`, `packages/*/{src,test}/**/*.${TS}`, ...FUNCTIONS_FILES];
 const SRC_FILES = [`frontend/src/**/*.${TS}`, `packages/*/src/**/*.${TS}`];
 const TEST_FILES = [`**/*.test.${TS}`, `packages/*/test/**/*.${TS}`];
 // engine, analysis, host, session, net, storage, share, ai (not app, not config): type-aware no-unsafe-* (T-003).
@@ -22,6 +24,7 @@ const TYPE_AWARE_FILES = [
   'packages/engine/src/**/*.ts',
   'packages/analysis/src/**/*.ts',
   `frontend/src/{host,session,net,storage,share,ai}/**/*.${TS}`,
+  ...FUNCTIONS_FILES,
   'scripts/lint-fixtures/**/*.ts',
 ];
 const HOST_RELAY_FILE = 'frontend/src/session/host-relay.ts';
@@ -359,6 +362,25 @@ export default [
 
   // Module boundaries.
   ...importBlocks,
+
+  // Pages Functions import nothing from the app or the workspace packages (api-contracts routes.v1
+  // functions.api_turn must_not): the bundle is built by wrangler from frontend/functions alone, with no runtime deps.
+  {
+    files: FUNCTIONS_FILES,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/*', '@/**', '@checky/*', '@checky/**', '**/src', '**/src/**', '**/packages/**'],
+              message: 'Pages Functions must not import frontend/src or @checky/* (ADR-0006, functions.api_turn must_not).',
+            },
+          ],
+        },
+      ],
+    },
+  },
 
   // Type-aware: `any` flows (JSON.parse, MessageEvent.data, Response.json) must not reach branded types (T-003).
   {

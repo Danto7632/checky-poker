@@ -18,7 +18,7 @@ describe('flags (release build defaults, table B)', () => {
       FEATURE_LOCAL_LLM: true,
       FEATURE_ARENA: true,
       FEATURE_LANDING_DEMO: true,
-      FEATURE_TURN: false,
+      FEATURE_TURN: true,
       ADULT_CHECK: '',
       E2E: false,
     });
@@ -38,9 +38,11 @@ describe('flags (release build defaults, table B)', () => {
   it('turns default-true flags off only for the string "false"', async () => {
     vi.stubEnv('VITE_FEATURE_LOCAL_LLM', 'false');
     vi.stubEnv('VITE_FEATURE_ARENA', '0');
+    vi.stubEnv('VITE_FEATURE_TURN', 'false');
     const flags = await loadFlags();
     expect(flags.FEATURE_LOCAL_LLM).toBe(false);
     expect(flags.FEATURE_ARENA).toBe(true);
+    expect(flags.FEATURE_TURN).toBe(false);
   });
 
   it('passes the adult-check language list through', async () => {

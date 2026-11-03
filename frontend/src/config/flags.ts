@@ -13,8 +13,8 @@ export const flags = {
   FEATURE_ARENA: import.meta.env.VITE_FEATURE_ARENA !== 'false',
   /** Landing demo slot (static poster when off). */
   FEATURE_LANDING_DEMO: import.meta.env.VITE_FEATURE_LANDING_DEMO !== 'false',
-  /** getIceServers() fetches TURN credentials (D26: not used). */
-  FEATURE_TURN: import.meta.env.VITE_FEATURE_TURN === 'true',
+  /** getIceServers() fetches TURN credentials from /api/turn (U-R1-7, ADR-0006). 'false' = STUN only (rollback). */
+  FEATURE_TURN: import.meta.env.VITE_FEATURE_TURN !== 'false',
   /** Comma separated language list that gets the adult-confirmation step, e.g. "ko". */
   ADULT_CHECK: import.meta.env.VITE_ADULT_CHECK ?? '',
   /** Test hooks (DV shortcuts, seed, LLM mock, relay override, tap). */

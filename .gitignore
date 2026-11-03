@@ -32,6 +32,10 @@ frontend/dist-ssr/
 .env.*
 !.env.example
 
+# Wrangler local state and local secrets (Pages Functions, ADR-0006). Never commit real TURN or analytics tokens.
+.wrangler/
+.dev.vars*
+
 # Cache and temp
 .tmp/
 tmp/

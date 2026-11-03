@@ -8,7 +8,7 @@
     "frontend"
   ],
   "scripts": {
-    "typecheck": "tsc -b && tsc -p frontend",
+    "typecheck": "tsc -b && tsc -p frontend && tsc -p frontend/functions",
     "test": "vitest run",
     "lint": "eslint .",
     "build": "npm run build -w frontend",
