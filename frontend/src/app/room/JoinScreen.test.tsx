@@ -39,7 +39,7 @@ function fakeGame(scenario: string | (() => string), active: { code: string } | 
     activeGuestRoom: vi.fn(() => active),
     parseRoomCode: parse,
     formatRoomCode: (c: string) => `${c.slice(0, 5)}-${c.slice(5)}`,
-    diagnose: vi.fn(() => Promise.resolve({ relaysOpen: 8, relaysTotal: 8, natHint: 'stun_ok' as const, online: true })),
+    diagnose: vi.fn(() => Promise.resolve({ relaysOpen: 8, relaysTotal: 8, natHint: 'stun_ok' as const, turn: 'off' as const, online: true })),
     devTap: () => null,
     computeMetrics: vi.fn(() => new Promise(() => undefined)),
   };

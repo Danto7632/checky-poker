@@ -34,8 +34,9 @@
 //      preloaded by the shell warm-up or declared       output `[name]-[hash8].js`. A preload entry that no
 //      outside the practice flow (scan-allow practice_flow) longer matches a reachable chunk is a finding too, and
 //                                                           so is a computed import() without a listed signature
-//   S10 hosting files: dist/_headers with a `/*` CSP that   dist (copied from public/; 2-3 story task 1.3)
-//      has connect-src, and dist/_redirects
+//   S10 hosting files: dist/_headers with a `/*` CSP that   dist (copied from public/; 2-3 story task 1.3; _routes.json
+//      has connect-src, dist/_redirects, and dist/_routes.json  from U-R1-7)
+//      = Functions on /api/* only
 // S3's allow list has two sources: scan-allow.json external_urls (namespaces, error-message links, the origin, the
 // source link) and the connect-src sources of dist/_headers (relays, BYOK providers, analytics, local loopback with
 // any port). The second is read from the built file, so the hosts the app may contact are listed in ONE place —
@@ -249,10 +250,25 @@ export function connectSrcAllowList(headersText) {
   return directive.slice(1).filter((t) => /^[a-z][a-z0-9+.-]*:\/\//i.test(t)).map((prefix) => ({ prefix, why: 'dist/_headers connect-src (CSP, csp.contract.test.ts)' }));
 }
 
+// routes.v1 functions.routes_json — the same value as frontend/public/_routes.json (csp.contract.test.ts pins its bytes).
+const ROUTES_JSON = { version: 1, include: ['/api/*'], exclude: [] };
+
+/** Whether `text` is JSON with the same value as `expected`, keys in the same order; malformed text is not. */
+function sameJson(text, expected) {
+  try {
+    return JSON.stringify(JSON.parse(text)) === JSON.stringify(expected);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * S10: the Pages hosting files are in dist, and _headers has a site-wide CSP with connect-src, each directive once.
  * A repeated directive is ignored by browsers (the first wins, CSP3), while a reader of the file may take the later one
  * — S3's allow list above reads the first, like a browser, so S10 makes the duplicate itself a violation.
+ * _routes.json must keep Functions on /api/* only (routes.v1 functions.routes_json): a missing file lets wrangler
+ * generate one, and a wider include sends static requests through Functions (ADR-0013, Workers Free daily budget).
+ * A build that turns on 5-1's dormant middleware widens include on purpose and changes ROUTES_JSON with it.
  */
 export function scanHostingFiles(files) {
   const out = [];
@@ -264,8 +280,12 @@ export function scanHostingFiles(files) {
   const twice = names.find((n, i) => names.indexOf(n) !== i);
   if (twice !== undefined) out.push(hit('S10', '_headers', 0, `CSP ${twice} twice (browsers use the first)`));
   if (!files.has('_redirects')) out.push(hit('S10', '_redirects', 0, 'dist/_redirects is missing (frontend/public/_redirects)'));
+  const routes = files.get('_routes.json');
+  if (routes === undefined) out.push(hit('S10', '_routes.json', 0, 'dist/_routes.json is missing (frontend/public/_routes.json)'));
+  else if (!sameJson(routes, ROUTES_JSON)) out.push(hit('S10', '_routes.json', 0, 'dist/_routes.json is not "/api/* only"'));
   return out;
 }
+
 
 /** Scans one dist text file (S1, S2, S3, S4, S7 and, for HTML, S5/S6 on the visible text). */
 export function scanFile(name, raw, rules, opts) {
@@ -384,8 +404,9 @@ async function selfTest() {
       // S3 + _headers: a relay not in connect-src, a wildcard-port host look-alike, a provider path on another host.
       ['S3', 'assets/s3-relay.js', 'const r=["wss://nos.lol","wss://relay.not-listed.example"]'],
       ['S3', 'assets/s3-anyport.js', 'fetch("http://localhost.evil.example:11434/api/tags")'],
-      // S10: the dirty tree has a _headers (its connect-src drives the S3 cases above) but no _redirects.
+      // S10: the dirty tree has a _headers (its connect-src drives the S3 cases above) but no _redirects, no _routes.json.
       ['S10', '_redirects', null],
+      ['S10', '_routes.json', null],
     ];
     writeFileSync(path.join(dist, 'app.html'), '<script type="module" crossorigin src="/assets/app-AAAAAAAA.js"></script><script type="module" src="/assets/app-computed-AAAAAAAA.js"></script>');
     writeFileSync(path.join(dist, 's8.html'), '<script type="module" crossorigin src="/assets/s8-entry.js"></script>');
@@ -395,6 +416,9 @@ async function selfTest() {
     const noSiteCsp = scanHostingFiles(new Map([['_headers', "/app\n  Content-Security-Policy: connect-src 'self'\n"], ['_redirects', '']])).some((f) => f.rule === 'S10' && f.where === '_headers');
     // ...and a site-wide CSP that repeats connect-src (browsers enforce the first, which lets evil.example through).
     const dupCsp = scanHostingFiles(new Map([['_headers', "/*\n  Content-Security-Policy: connect-src 'self' https://evil.example; Connect-Src 'self' wss://nos.lol\n"], ['_redirects', '']])).some((f) => f.rule === 'S10' && /twice/.test(f.snippet));
+    // ...and a _routes.json that sends every request through Functions, or is not JSON (reported, never thrown).
+    const routesHit = (text) => scanHostingFiles(new Map([['_headers', "/*\n  Content-Security-Policy: connect-src 'self'\n"], ['_redirects', ''], ['_routes.json', text]])).some((f) => f.rule === 'S10' && f.where === '_routes.json');
+    const wideRoutes = routesHit('{"version": 1, "include": ["/*"], "exclude": []}') && routesHit('{"version": 1, "include": ["/api/*", "/app"], "exclude": []}') && routesHit('{"version": 1,') && !routesHit('{"version": 1, "include": ["/api/*"], "exclude": []}\n');
     // Clean dictionaries plus one dictionary-only violation per text rule.
     writeFileSync(path.join(i18n, 'en.ts'), "export const en = { 'gate.item.chips': \"Chips have no cash value and can't be bought.\", 'x.bad': 'Get 100\u20AC', 'y.bad': 'cash prize' };\n");
     writeFileSync(path.join(i18n, 'ja.ts'), "export const ja = { 'a.ok': '\u904A\u3073\u7528\u30C1\u30C3\u30D7' };\n");
@@ -428,6 +452,7 @@ async function selfTest() {
     // Hosting files: S3 allows exactly the connect-src hosts (a relay with a path, a loopback port) and S10 passes.
     writeFileSync(path.join(cleanDist, '_headers'), "# comment\n/*\n  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://nos.lol wss://broker.emqx.io:8084 http://localhost:*\n  X-Robots-Tag: noindex\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n");
     writeFileSync(path.join(cleanDist, '_redirects'), '/join  /app  200\n');
+    writeFileSync(path.join(cleanDist, '_routes.json'), '{"version": 1, "include": ["/api/*"], "exclude": []}\n');
     writeFileSync(path.join(cleanDist, 'assets', 'net.js'), 'const r=["wss://nos.lol","wss://broker.emqx.io:8084/mqtt"];fetch("http://localhost:11434/api/tags")');
     writeFileSync(path.join(cleanI18n, 'en.ts'), "export const en = { 'a': 'Pot 1,200' };\n");
     writeFileSync(path.join(cleanI18n, 'ja.ts'), "export const ja = { 'a': '\u30dd\u30c3\u30c8 1,200' };\n");
@@ -446,8 +471,8 @@ async function selfTest() {
     const staleFlow = { ...rules.practice_flow, preloaded: [...rules.practice_flow.preloaded, { chunk: 'gone', how: 'self-test' }] };
     const cleanFiles = new Map(walk(cleanDist).map((file) => [path.relative(cleanDist, file).split(path.sep).join('/'), readFileSync(file, 'utf8')]));
     const staleCaught = scanPracticeFlow(cleanFiles, staleFlow).some((f) => f.rule === 'S9' && f.where === 'app.html');
-    const ok = missed.length === 0 && noSiteCsp && dupCsp && dictCurrency && dictWord && disclosureAllowed && strictByDefault && staleCaught && clean.length === 0;
-    console.log(`self-test: cases caught ${cases.length - missed.length}/${cases.length} (S1-S10)${missed.length ? ` (missed ${missed.join(', ')})` : ''}; S10 non-site CSP ${noSiteCsp}, repeated directive ${dupCsp}; dictionary S5 ${dictCurrency}, S6 ${dictWord}; disclosure key allowed ${disclosureAllowed}; env does not relax ${strictByDefault}; stale preload entry caught ${staleCaught}; clean sample findings ${clean.length}`);
+    const ok = missed.length === 0 && noSiteCsp && dupCsp && wideRoutes && dictCurrency && dictWord && disclosureAllowed && strictByDefault && staleCaught && clean.length === 0;
+    console.log(`self-test: cases caught ${cases.length - missed.length}/${cases.length} (S1-S10)${missed.length ? ` (missed ${missed.join(', ')})` : ''}; S10 non-site CSP ${noSiteCsp}, repeated directive ${dupCsp}, wide or malformed _routes.json ${wideRoutes}; dictionary S5 ${dictCurrency}, S6 ${dictWord}; disclosure key allowed ${disclosureAllowed}; env does not relax ${strictByDefault}; stale preload entry caught ${staleCaught}; clean sample findings ${clean.length}`);
     for (const f of clean) console.log(`  clean finding ${f.rule} ${f.where}: ${f.snippet}`);
     console.log(ok ? 'self-test: PASS' : 'self-test: FAIL');
     return ok ? 0 : 1;

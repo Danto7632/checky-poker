@@ -4,7 +4,8 @@
 // The stepper only takes the step the screen chose (JoinScreen maps conn.stage — w5-r1-design-pre 9.6): that step is
 // in progress (spinner, still under reduced motion: ui/Spinner; aria-current="step"), earlier ones are done (check),
 // later ones wait (empty circle). There is no "all three done" state: done is the table appearing.
-// "Trying another route" (join.step.connect.turn) is not drawn: no TURN in Phase 1 (D26, VITE_FEATURE_TURN off).
+// "Trying another route" (join.step.connect.turn) is not drawn: TURN came in with U-R1-7 (ADR-0006) as plain ICE
+// servers with no UI change, so a relayed connection is just this step; the key stays reserved (render 0).
 import { Check, Circle } from 'lucide-react';
 import { Logo } from '../brand/Logo';
 import { useT, type MessageKey } from '../i18n/useT';

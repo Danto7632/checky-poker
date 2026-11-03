@@ -20,7 +20,7 @@ import { useHostUnloadGuard } from './useHostUnloadGuard';
 vi.mock('../composition', async (importOriginal) => {
   const real = await importOriginal<typeof import('../composition')>();
   const game = {
-    diagnose: () => Promise.resolve({ relaysOpen: 0, relaysTotal: 8, natHint: 'unknown', online: true }),
+    diagnose: () => Promise.resolve({ relaysOpen: 0, relaysTotal: 8, natHint: 'unknown', turn: 'off', online: true }),
     devTap: () => null,
     computeMetrics: () => new Promise(() => undefined),
     parseRoomCode: (s: string) => s,

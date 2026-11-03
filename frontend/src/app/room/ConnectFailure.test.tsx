@@ -18,7 +18,7 @@ afterEach(() => {
 
 const CODES = ['E-NET-RELAY-UNREACHABLE', 'E-NET-RELAY-REGISTER', 'E-NET-HOST-NOT-FOUND', 'E-NET-ICE-FAILED', 'E-NET-SEAT-TIMEOUT', 'E-NET-HOST-GONE'] as const;
 const TECH = /\b(?:ICE|SDP|TURN|NAT|relay|Nostr|MQTT|WebRTC|STUN)\b/i;
-const DIAG = { relaysOpen: 7, relaysTotal: 8, natHint: 'symmetric_suspected' as const, online: true };
+const DIAG = { relaysOpen: 7, relaysTotal: 8, natHint: 'symmetric_suspected' as const, turn: 'on' as const, online: true };
 
 function show(code: ErrorCode, lang: Lang = 'en', diagnose = vi.fn(() => Promise.resolve(DIAG))) {
   const onRetry = vi.fn();
@@ -91,14 +91,14 @@ describe('ConnectFailure (R-04)', () => {
     }
   });
 
-  it('Copy diagnostics: the contract JSON with the steps seen and diagnose() numbers — no room code or IP', async () => {
+  it('Copy diagnostics: the contract JSON with the steps seen and diagnose() result (turn included) — no room code or IP', async () => {
     const writeText = vi.fn((_text: string) => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     show('E-NET-ICE-FAILED');
     await act(async () => undefined);
     fireEvent.click(screen.getByTestId('R-04.copyDiag'));
     const copied = JSON.parse(writeText.mock.calls[0]![0]) as Record<string, unknown>;
-    expect(copied).toMatchObject({ v: 1, code: 'E-NET-ICE-FAILED', relaysOpen: 7, relaysTotal: 8, natHint: 'symmetric_suspected', stages: [{ stage: 'finding_room', ms: 820 }, { stage: 'connecting_host', ms: 16020 }] });
+    expect(copied).toMatchObject({ v: 1, code: 'E-NET-ICE-FAILED', relaysOpen: 7, relaysTotal: 8, natHint: 'symmetric_suspected', turn: 'on', stages: [{ stage: 'finding_room', ms: 820 }, { stage: 'connecting_host', ms: 16020 }] });
     expect(JSON.stringify(copied)).not.toMatch(/K7M2Q|\d+\.\d+\.\d+\.\d+/);
     expect(screen.getByTestId('R-04.stages').textContent).toContain('connecting_host 16 s');
   });
@@ -107,6 +107,6 @@ describe('ConnectFailure (R-04)', () => {
     show('E-NET-RELAY-UNREACHABLE', 'en', vi.fn(() => Promise.reject(new Error('net runtime failed'))));
     await act(async () => undefined);
     const text = (screen.getByRole('textbox', { name: 'Copy diagnostics' }) as HTMLTextAreaElement).value;
-    expect(JSON.parse(text)).toMatchObject({ relaysOpen: 0, relaysTotal: 0, natHint: 'unknown' });
+    expect(JSON.parse(text)).toMatchObject({ relaysOpen: 0, relaysTotal: 0, natHint: 'unknown', turn: 'unknown' });
   });
 });

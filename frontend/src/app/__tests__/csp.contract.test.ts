@@ -1,5 +1,6 @@
-// C10 — the CSP contract (build-plan section 3, ADR-0014) and the hosting rewrites (ADR-0013), read from the files
-// Cloudflare Pages serves: frontend/public/_headers and frontend/public/_redirects (Vite copies public/ to dist/ as is).
+// C10 — the CSP contract (build-plan section 3, ADR-0014), the hosting rewrites (ADR-0013) and the Functions routes
+// (ADR-0006), read from the files Cloudflare Pages serves: frontend/public/_headers, _redirects and _routes.json (Vite
+// copies public/ to dist/ as is).
 //
 // connect-src must be exactly: 'self' + Cloudflare analytics + the relay origins (session relayOrigins(), Phillip) +
 // the BYOK provider hosts (ai PROVIDER_HOSTS, Stephen) — compared by origin, path ignored (PH-10) — and nothing else.
@@ -7,6 +8,9 @@
 // other directive and header is ADR-0014's text, kept here because the product cannot read .agent-team/ (D18).
 // X-Robots-Tag: noindex is the pre-launch rule (ADR-0013 D30): the lead deletes that line after R4 and the assertion
 // marked below in the same commit.
+// TURN (U-R1-7, ADR-0006) needs no CSP change: the credential fetch is same-origin POST /api/turn ('self'), and the
+// TURN servers themselves are ICE servers of an RTCPeerConnection, which connect-src does not govern.
+// _routes.json (third block) keeps Pages Functions on /api/* only (routes.v1 functions.routes_json).
 import { describe, expect, it } from 'vitest';
 import { PROVIDER_HOSTS } from '@/ai';
 import { relayOrigins } from '@/session';
@@ -145,5 +149,14 @@ describe('_redirects: the app routes rewrite to the app shell (ADR-0013)', () =>
     expect(lines.every((parts) => parts.length === 3 && parts[1] === '/app' && parts[2] === '200')).toBe(true);
     expect(new Set(lines.map((parts) => parts[0]))).toEqual(new Set(['/host', '/join', '/practice', '/arena', '/replay', '/history', '/settings', '/help/connect']));
     expect(lines).toHaveLength(8);
+  });
+});
+
+// Without this file wrangler generates one from functions/ (and a root _middleware, 5-1, would make that "/*"), and a
+// wider include turns every static request into a Functions invocation: ADR-0013's "flag off = 0 invocations" breaks
+// and the Workers Free 100,000/day budget is spent on pages. scan-dist S10 checks the built copy in dist.
+describe('_routes.json: Pages Functions run on /api/* only (routes.v1 functions.routes_json, ADR-0006)', () => {
+  it('is the contract line, byte for byte', () => {
+    expect(readRepoFile('frontend/public/_routes.json')).toBe('{"version": 1, "include": ["/api/*"], "exclude": []}\n');
   });
 });

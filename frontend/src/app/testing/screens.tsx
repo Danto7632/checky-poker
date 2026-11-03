@@ -56,7 +56,7 @@ function KickConfirm() {
   return <ConfirmDialog open onOpenChange={vi.fn()} title={t('kick.title', { name: 'Kenji' })} body={t('kick.body')} safeLabel={t('common.cancel')} confirmLabel={t('kick.cta')} onConfirm={vi.fn()} testId="T-01.kickDialog" />;
 }
 const noRejects = { retry: vi.fn(), useHere: vi.fn(), openRoom: vi.fn(), practice: vi.fn(), home: vi.fn(), reload: vi.fn(), close: vi.fn() };
-const DIAG = () => Promise.resolve({ relaysOpen: 0, relaysTotal: 8, natHint: 'unknown' as const, online: true });
+const DIAG = () => Promise.resolve({ relaysOpen: 0, relaysTotal: 8, natHint: 'unknown' as const, turn: 'off' as const, online: true });
 
 export interface ScreenCase {
   id: string;

@@ -389,7 +389,7 @@ export const en = {
   'join.code': 'Room {code}',
   'join.step.find': 'Finding the room',
   'join.step.connect': 'Connecting to the host',
-  'join.step.connect.turn': 'Trying another route', // reserved: not rendered while VITE_FEATURE_TURN is off (D26)
+  'join.step.connect.turn': 'Trying another route', // reserved, not rendered: TURN has no step of its own (U-R1-7)
   'join.step.seat': 'Taking a seat',
   'fail.relay.title': "Can't reach the public connection helpers", // alias of err.E-NET-RELAY-REGISTER / -UNREACHABLE
   'fail.relay.body': 'Checky Poker has no servers of its own — it uses public helpers to find rooms. None answered within 10 seconds.',

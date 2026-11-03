@@ -11,8 +11,9 @@
 // arrives (navigator.onLine false) -> relay whatever the code: session's DV19 limits run on while offline, and the room
 // wording ("the host may have closed it") would blame the host for my own connection (9.2). Details keep the real code.
 // Diagnostics (api.config.v1, D-B8): shell/diagnostics.ts buildDiagnostics with the steps the screen saw and
-// session diagnose() (relaysOpen, relaysTotal, natHint, online — no IP). diagnose() runs once when the screen
-// appears; until it answers (or if it fails) the copy says 0 relays / unknown, so the button never waits.
+// session diagnose() (relaysOpen, relaysTotal, natHint, turn, online — no IP). diagnose() runs once when the screen
+// appears; until it answers (or if it fails) the copy says 0 relays / unknown, so the button never waits. turn
+// (U-R1-7) only says whether that attempt had TURN servers; failing to get them is silent here (STUN only, no code).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { ErrorCode } from '@/config';

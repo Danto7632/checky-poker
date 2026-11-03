@@ -1,5 +1,5 @@
 // R-03 steps (AC-4, US17 AC1, w5-r1-design-pre 9.6): the stepper takes the step the screen chose — that one is current
-// (aria-current="step", spinner), earlier ones done (check), later ones waiting; no "all done" state; no TURN step (D26).
+// (aria-current="step", spinner), earlier ones done (check), later ones waiting; no "all done" state; no TURN step (U-R1-7: TURN has no UI).
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderI18n } from '../testing/render';
@@ -28,7 +28,7 @@ describe('ConnectStepper', () => {
     expect(items().map((li) => li.textContent)).toEqual(['Finding the room', 'Connecting to the host', 'Taking a seat']);
   });
 
-  it('never shows the reserved "Trying another route" step (no TURN, D26) — en and ja', () => {
+  it('never shows the reserved "Trying another route" step (TURN has no step of its own, U-R1-7) — en and ja', () => {
     renderI18n(<JoiningScreen step="connect" display="K7M2Q-9XRT4" onCancel={vi.fn()} />);
     expect(screen.queryByText('Trying another route')).toBeNull();
     cleanup();
