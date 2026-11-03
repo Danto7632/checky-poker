@@ -187,6 +187,8 @@ export interface MockFetchCall {
   /** Lower-cased header names. */
   headers: Record<string, string>;
   body: string | null;
+  /** The init object as passed, so tests can check signal, credentials, referrerPolicy, targetAddressSpace. */
+  init: RequestInit | undefined;
 }
 
 export type MockFetch = ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) & {
@@ -206,7 +208,7 @@ export function createMockFetch(script: readonly MockFetchStep[]): MockFetch {
     new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).forEach((v, k) => {
       headers[k.toLowerCase()] = v;
     });
-    calls.push({ url, method: init?.method ?? 'GET', headers, body: typeof init?.body === 'string' ? init.body : null });
+    calls.push({ url, method: init?.method ?? 'GET', headers, body: typeof init?.body === 'string' ? init.body : null, init });
 
     const step = script[next];
     next += 1;

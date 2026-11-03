@@ -12,7 +12,7 @@ import { decideRuleBot } from '../src/bot/rule-bot';
 import { computeEquity, exactCost, N_BOT } from '../src/metrics/equity';
 import { computeMetrics } from '../src/metrics/metrics';
 import { log, nowMs, runtime } from './helpers/io';
-import { BB, botView, SB } from './sim/driver';
+import { BB, SB, spotView } from './sim/driver';
 
 const STREETS = ['PREFLOP', 'FLOP', 'TURN', 'RIVER'] as const;
 const STYLES: BotStyle[] = ['aggressive', 'balanced', 'tight'];
@@ -57,13 +57,13 @@ describe('rule bot decision time', () => {
     const rng = createSeededRng('perf');
     const points = Array.from({ length: 1000 }, (_, i) => decisionPoint(i, rng));
     // Warm the JIT the way a long-running Worker is warm, then measure.
-    for (const p of points.slice(0, 50)) computeMetrics(botView(p.state, p.seat, 6, legalActions(p.state, p.seat)!), { precision: 'bot', rng });
+    for (const p of points.slice(0, 50)) computeMetrics(spotView(p.state, p.seat), { precision: 'bot', rng });
 
     const total: number[] = [];
     const metricsMs: number[] = [];
     points.forEach((p, i) => {
       const legal = legalActions(p.state, p.seat)!;
-      const view = botView(p.state, p.seat, 6, legal);
+      const view = spotView(p.state, p.seat);
       const t0 = nowMs();
       const metrics = computeMetrics(view, { precision: 'bot', rng });
       const t1 = nowMs();
@@ -81,7 +81,7 @@ describe('rule bot decision time', () => {
 
     const display: number[] = [];
     for (const p of points.slice(0, 300)) {
-      const view = botView(p.state, p.seat, 6, legalActions(p.state, p.seat)!);
+      const view = spotView(p.state, p.seat);
       const t0 = nowMs();
       computeMetrics(view, { precision: 'display', rng });
       display.push(nowMs() - t0);

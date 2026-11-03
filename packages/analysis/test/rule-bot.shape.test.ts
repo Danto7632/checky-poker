@@ -19,7 +19,7 @@ import { STYLES } from '../src/bot/styles';
 import { computeMetrics } from '../src/metrics/metrics';
 import { randomInput } from './helpers/random-input';
 import { buildSpot, limpedSpot, type SpotSpec } from './helpers/spot';
-import { BB, botView, illegalReason, SB } from './sim/driver';
+import { BB, illegalReason, SB, spotView } from './sim/driver';
 
 type Fixed = { id: string; spec: (lang: 'en' | 'ja') => SpotSpec; style: BotInput['style'] };
 const c = (s: string): Card[] => (s.match(/../g) ?? []) as Card[];
@@ -157,7 +157,7 @@ function engineSpot(stacks: number[], hole: [Card, Card], limps = 0): { input: (
   for (let i = 0; i < limps; i += 1) state = applyAction(state, { seat: state.toAct!, type: 'call' }).state;
   const seat = state.toAct!;
   const legal = legalActions(state, seat)!;
-  const dealt = botView(state, seat, stacks.length, legal);
+  const dealt = spotView(state, seat, stacks.length);
   const view = { ...dealt, me: { ...dealt.me, holeCards: hole } } as PlayerView;
   const metrics = computeMetrics(view, { precision: 'bot', rng: createSeededRng('m1/metrics') });
   return {

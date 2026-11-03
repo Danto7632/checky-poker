@@ -201,16 +201,18 @@ describe('VITE_E2E input capture', () => {
 describe('createMockFetch', () => {
   it('answers in script order and records url, method, lower-cased headers and body', async () => {
     const f = createMockFetch([{ status: 200, body: { ok: 1 } }, { status: 429, body: 'slow down' }]);
-    const r1 = await f('https://api.example/v1', { method: 'POST', headers: { 'X-Api-Key': 'sk-TEST' }, body: '{"a":1}' });
+    const init: RequestInit = { method: 'POST', headers: { 'X-Api-Key': 'sk-TEST' }, body: '{"a":1}' };
+    const r1 = await f('https://api.example/v1', init);
     expect(r1.status).toBe(200);
     await expect(r1.json()).resolves.toEqual({ ok: 1 });
     const r2 = await f(new URL('https://api.example/v2'));
     expect(r2.status).toBe(429);
     await expect(r2.text()).resolves.toBe('slow down');
     expect(f.calls).toEqual([
-      { url: 'https://api.example/v1', method: 'POST', headers: { 'x-api-key': 'sk-TEST' }, body: '{"a":1}' },
-      { url: 'https://api.example/v2', method: 'GET', headers: {}, body: null },
+      { url: 'https://api.example/v1', method: 'POST', headers: { 'x-api-key': 'sk-TEST' }, body: '{"a":1}', init },
+      { url: 'https://api.example/v2', method: 'GET', headers: {}, body: null, init: undefined },
     ]);
+    expect(f.calls[0]!.init).toBe(init); // the very object, so adapter tests can read its signal and fetch options
     await expect(f('https://api.example/v3')).rejects.toThrow('no scripted response left');
   });
 

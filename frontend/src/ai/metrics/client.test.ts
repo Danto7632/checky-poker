@@ -164,6 +164,8 @@ describe('createMetricsClient warm() (prewarmMetrics readiness, lead review 4 R0
     });
     const w = c.warm();
     expect(spawned).toBe(1);
+    // One full task later and still no message: a readiness that settles a beat after spawn without one fails here.
+    await new Promise((r) => setTimeout(r, 0));
     await expect(state(w)).resolves.toBe(PENDING);
     expect(f.sent).toEqual([]);
     f.reply(METRICS_READY);
@@ -219,6 +221,11 @@ describe('createMetricsClient warm() (prewarmMetrics readiness, lead review 4 R0
     const third = c.warm();
     expect(spawned).toBe(3);
     await expect(state(third)).resolves.toBe(PENDING);
+    // Review fix4 O-1: a crash after true, then a refused respawn (no fake port left), reports false, not the old true.
+    ports[2]!.reply(METRICS_READY);
+    await expect(state(third)).resolves.toBe(true);
+    ports[2]!.fail();
+    await expect(state(c.warm())).resolves.toBe(false);
   });
 
   it('a ready message that overlaps a pending compute neither settles it nor changes its result', async () => {
