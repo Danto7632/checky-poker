@@ -18,6 +18,11 @@
 //   W.DISPOSED {}                  the room of the matching W.DISPOSE is gone; everything after it is the next room
 // Worker code never calls debugLog: a Worker has its own module instance, so its ring buffer would never reach
 // the diagnostics copy (T2-009). Codes travel to the main thread as W.ERROR instead.
+//
+// Friend rooms (story 2-1): guest envelopes arrive as W.PEER_IN{conn, env: unknown} and are validated here
+// (validateEnvelope 'to_host' — the trust boundary is the Worker, not the main thread); W.PEER_GONE / W.ONLINE
+// become reducer inputs. Who a conn sees comes from the table (conns), so the room state is the only record of it.
+// Every 1,000 ms each admitted conn gets H.HB{vs} (only the Worker knows vs, the s of its last H.VIEW).
 import type { HandState } from '@checky/engine';
 import { projectView, verifyView } from '@checky/engine/projection';
 import {
@@ -25,13 +30,15 @@ import {
   encodeEnvelope,
   envelope,
   isHostCommand,
+  validateEnvelope,
   type Envelope,
   type ErrorCode,
   type HostIdentity,
   type TableConfig,
   type WorkerOutbound,
 } from '@checky/engine/protocol';
-import { createTable, reduceTable, type Clock, type Effect, type TableInput, type TableState, type Viewer } from '@checky/engine/table';
+import { createTable, reduceTable, viewerOfConn, type Clock, type Effect, type TableInput, type TableState, type Viewer } from '@checky/engine/table';
+import { defaults } from '@/config';
 import { CheckyError, createSeededRng, type Rng } from '@checky/engine/util';
 import { buildBotInput, decideInWorker, defaultBrain, type BotBrain, type BotMemory, type Project } from './bot-bridge';
 import { createCryptoRng, randomBytes as cryptoRandomBytes } from './crypto-rng';
@@ -60,6 +67,9 @@ export interface Shell {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** Shell-owned timer id; reducer timer ids never start with 'shell:'. */
+const HB_TIMER = 'shell:hb';
+
 /** Codes that mean "this one message must not go out" rather than "the Worker is broken". */
 const EXIT_BLOCKS: readonly ErrorCode[] = ['E-PROJ-LEAK-BLOCKED', 'E-PROJ-ARENA-DENIED'];
 
@@ -86,6 +96,10 @@ export interface PeerExit {
   emitToPeer(conn: string, msg: PeerMessage): void;
   /** s of the last H.VIEW sent to `conn` (H.HB.vs). */
   lastViewSeq(conn: string): number;
+  /** The next message to `conn` is s = 1 (H.WELCOME / H.REJECT — sequence_reset, T-007, T2-011). */
+  reset(conn: string): void;
+  /** Forget `conn` entirely (W.PEER_GONE). */
+  forget(conn: string): void;
 }
 
 export function createPeerExit(o: PeerExitOptions): PeerExit {
@@ -126,6 +140,14 @@ export function createPeerExit(o: PeerExitOptions): PeerExit {
       if (out.t === 'H.VIEW') lastView.set(conn, s);
     },
     lastViewSeq: (conn) => lastView.get(conn) ?? 0,
+    reset(conn) {
+      seq.set(conn, 0);
+      lastView.delete(conn);
+    },
+    forget(conn) {
+      seq.delete(conn);
+      lastView.delete(conn);
+    },
   };
 }
 
@@ -146,16 +168,17 @@ export function createShell(opts: ShellOptions): Shell {
   const newSealer = () => createSealer(opts.randomBytes ?? cryptoRandomBytes);
   // A W.INIT testSeed replaces rng for its room only; every new room starts from this (crypto, or the test seam).
   const roomRng = (): Rng => opts.rng ?? createCryptoRng();
-  // conn -> viewer for connected guests (filled by 2-1 seating); empty for practice and arena.
-  const peers = new Map<string, Viewer>();
+  // Who a conn sees is the table's record (conns); views are projected only while `current` is plain.
   const newExit = () =>
     createPeerExit({
       post,
       project,
       table: () => current,
-      viewerOf: (conn) => peers.get(conn) ?? null,
+      viewerOf: (conn) => (current === null ? null : viewerOfConn(current, conn)),
       onError: (code) => post({ t: 'W.ERROR', code }),
     });
+  /** Admitted, not kicked: who gets views, 'all' messages and heartbeats. */
+  const peersOf = (t: TableState): string[] => Object.keys(t.conns).filter((conn) => viewerOfConn(t, conn) !== null);
 
   // Room state: everything below is reset by resetRoom() (W.DISPOSE) and set again by the next W.INIT.
   let sealer = newSealer();
@@ -180,8 +203,11 @@ export function createShell(opts: ShellOptions): Shell {
     post({ t: 'W.OUT', to: 'local', env: { ...env, s: localSeq } as Envelope });
   };
 
-  // ponytail: one H.VIEW per input (no 16 ms coalescing window from ADR-0007), add a 16 ms flush timer if
-  // friend-room bursts (several inputs within one frame) show up in the 2-1 Loopback benchmark.
+  // ponytail: one H.VIEW per input (no 16 ms coalescing window from ADR-0007). Measured in friend-bench.test.ts
+  // (6 players, 100 hands): views from separate inputs within 16 ms are ~0.2 %, but with rule bots ~15 % of views are
+  // a second one out of the same drain (the BOT_DECISION queued right after the move that passed the turn to a bot).
+  // Send only each recipient's last view of a drain (after flushing it before any non-view message, AC-20 ①) if guest
+  // bandwidth matters or the lead schedules ADR-0007 batching; a 16 ms timer only if cross-input bursts grow.
   function sendLocalView(t: TableState): void {
     const viewer = localViewer(t);
     if (viewer === null) return;
@@ -199,13 +225,32 @@ export function createShell(opts: ShellOptions): Shell {
     postLocal(envelope('H.VIEW', 0, { view }));
   }
 
-  function route(send: Effect & { t: 'SEND' }): void {
+  function route(t: TableState, send: Effect & { t: 'SEND' }): void {
     const { to, env } = send;
     // The reducer never SENDs H.VIEW (views go through SEND_VIEWS); anything else is routed as is.
     if (env.t === 'H.VIEW') return;
-    if (to === 'local' || to === 'all') postLocal(env);
-    if (to === 'all') for (const conn of peers.keys()) exit.emitToPeer(conn, env);
-    else if (to !== 'local') for (const conn of Array.isArray(to) ? to : [to]) exit.emitToPeer(conn, env);
+    if (to === 'local') {
+      postLocal(env);
+      return;
+    }
+    if (to === 'all') {
+      // Guests first, then this device: the host client gives the Worker back on its local H.CLOSED, and a
+      // W.DISPOSE drops everything after it — so the guests' H.CLOSED bytes must already be out (story AC-20 ①).
+      for (const conn of peersOf(t)) exit.emitToPeer(conn, env);
+      postLocal(env);
+      return;
+    }
+    for (const conn of Array.isArray(to) ? to : [to]) {
+      if (env.t === 'H.WELCOME' || env.t === 'H.REJECT') exit.reset(conn);
+      exit.emitToPeer(conn, env);
+    }
+  }
+
+  /** H.HB to every admitted conn, between inputs (never during a step: `table` is the sealed copy, no hand). */
+  function heartbeat(): void {
+    if (table === null || stopped) return;
+    for (const conn of peersOf(table)) exit.emitToPeer(conn, envelope('H.HB', 0, { vs: exit.lastViewSeq(conn) }));
+    timers.start(HB_TIMER, defaults.heartbeatMs, heartbeat);
   }
 
   function onBotRequest(t: TableState, reqId: string, seat: number): void {
@@ -229,10 +274,10 @@ export function createShell(opts: ShellOptions): Shell {
       switch (e.t) {
         case 'SEND_VIEWS':
           sendLocalView(t);
-          for (const conn of peers.keys()) exit.emitToPeer(conn, { t: 'H.VIEW' });
+          for (const conn of peersOf(t)) exit.emitToPeer(conn, { t: 'H.VIEW' });
           break;
         case 'SEND':
-          route(e);
+          route(t, e);
           break;
         case 'TIMER_START':
           timers.start(e.id, e.ms, () => enqueue({ t: 'TIMER', id: e.id }));
@@ -247,7 +292,8 @@ export function createShell(opts: ShellOptions): Shell {
           post({ t: 'W.ERROR', code: e.code });
           break;
         case 'CLOSE_TRANSPORT':
-          // 2-1: tells the main thread to leave the room; practice and arena have no transport.
+          // Nothing to post: the room's H.CLOSED (to all, guests first) already told the main thread, which leaves
+          // the transport after relaying it. Practice and arena have no transport.
           break;
       }
     }
@@ -305,8 +351,7 @@ export function createShell(opts: ShellOptions): Shell {
     localSeq = 0; // the next room's client store starts from s = 1, as with a fresh Worker
     sealer = newSealer();
     rng = roomRng();
-    peers.clear();
-    exit = newExit();
+    exit = newExit(); // per-conn sequences go with the room (the table's conns are already gone)
   }
 
   function init(msg: Record<string, unknown>): void {
@@ -322,6 +367,24 @@ export function createShell(opts: ShellOptions): Shell {
       return;
     }
     sendLocalView(table);
+    if (table.config.kind === 'friend') timers.start(HB_TIMER, defaults.heartbeatMs, heartbeat);
+  }
+
+  /** W.PEER_IN: the trust boundary for guest envelopes (trust_rules[3]). G.PROBE is answered on the main thread. */
+  function peerIn(msg: Record<string, unknown>): void {
+    if (typeof msg.conn !== 'string') {
+      post({ t: 'W.ERROR', code: 'E-PROTO-MALFORMED' });
+      return;
+    }
+    let env: Envelope;
+    try {
+      env = validateEnvelope(msg.env, 'to_host');
+    } catch (e) {
+      post({ t: 'W.ERROR', code: e instanceof CheckyError ? e.code : 'E-PROTO-MALFORMED' });
+      return;
+    }
+    if (env.t === 'G.PROBE') return; // never forwarded by the main thread; nothing for the room to do
+    enqueue(env.t === 'G.HELLO' ? { t: 'PEER_HELLO', conn: msg.conn, hello: env.b } : { t: 'PEER_MSG', conn: msg.conn, env });
   }
 
   return {
@@ -354,8 +417,26 @@ export function createShell(opts: ShellOptions): Shell {
           resetRoom();
           post({ t: 'W.DISPOSED' });
           return;
+        case 'W.PEER_IN':
+          peerIn(msg);
+          return;
+        case 'W.PEER_GONE':
+          if (typeof msg.conn !== 'string') {
+            post({ t: 'W.ERROR', code: 'E-PROTO-MALFORMED' });
+            return;
+          }
+          exit.forget(msg.conn); // its sequence restarts with the next H.WELCOME anyway (sequence_reset)
+          enqueue({ t: 'PEER_GONE', conn: msg.conn });
+          return;
+        case 'W.ONLINE':
+          if (typeof msg.online !== 'boolean') {
+            post({ t: 'W.ERROR', code: 'E-PROTO-MALFORMED' });
+            return;
+          }
+          enqueue({ t: 'ONLINE', online: msg.online });
+          return;
         default:
-          // W.PEER_IN, W.PEER_GONE, W.ONLINE (2-1), W.BOT_RESULT, W.VISIBILITY (3-1), W.TICK (reserved): not in R0.
+          // W.BOT_RESULT, W.VISIBILITY (3-1), W.TICK (reserved — off until the lead approves it, PH-07).
           post({ t: 'W.ERROR', code: 'E-ROOM-BAD-TRANSITION' });
       }
     },

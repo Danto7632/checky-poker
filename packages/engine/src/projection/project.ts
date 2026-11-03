@@ -139,7 +139,7 @@ export function projectView(t: TableState, viewer: Viewer): PlayerView {
       phase: t.phase,
       lang: t.config.lang,
       settings: { ...t.config.settings },
-      pendingSettings: null,
+      pendingSettings: t.pendingSettings === null ? null : { ...t.pendingSettings },
       locked: t.locked,
       paused: t.paused,
       closingAfterHand: t.closingAfterHand,

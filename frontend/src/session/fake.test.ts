@@ -1,8 +1,14 @@
 // AC-3 (I-04): the fake client's scenarios, method surface, reference stability and D7-clean fixtures.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PlayerView } from '@checky/engine/protocol';
+import { createInProcessHostPort } from '@/host/testing';
+import { createLoopbackNetwork } from '@/net/loopback';
 import { collectCardLeaks } from '../../../packages/engine/test/helpers/card-leak';
 import { FAKE_SCENARIOS, createFakeClient } from './fake';
+import { createHostClientWith } from './host';
+import { createSharedHost } from './shared-host';
+import { FRIEND_SETTINGS, profileOf, testDeps, until } from './testing';
+import type { HostTableClient } from './types';
 
 const REQUIRED = ['waiting', 'my-turn', 'showdown', 'bot-reveal', 'host-lost', 'closed'] as const;
 const METHODS = [
@@ -50,6 +56,45 @@ describe('createFakeClient', () => {
     const busted = createFakeClient('practice-busted').getSnapshot().view!;
     expect(busted.room).toMatchObject({ kind: 'practice', phase: 'PAUSED', paused: true });
     expect(createFakeClient('refill').getSnapshot().view!.room.phase).toBe('BETWEEN_HANDS');
+  });
+
+  it('I-04 stage:* (2-1): the four connection steps, no error, every step knows its code; only the guest steps have no view', () => {
+    for (const stage of ['opening_room', 'finding_room', 'connecting_host', 'taking_seat'] as const) {
+      const c = createFakeClient(`stage:${stage}`);
+      expect(c.getSnapshot()).toMatchObject({ conn: { stage, error: null, hostTab: false }, closed: null });
+      expect(c.inviteInfo()).not.toBeNull();
+    }
+    for (const stage of ['finding_room', 'connecting_host', 'taking_seat'] as const) expect(createFakeClient(`stage:${stage}`).getSnapshot()).toMatchObject({ view: null, host: null });
+    // The host step has the shape of a real createHostClient right after it resolves (review R1 m6): invite, not
+    // online, and the Worker's OPENING view with the host seated alone.
+    const opening = createFakeClient('stage:opening_room');
+    expect(opening.getSnapshot().host).toEqual({ invite: opening.inviteInfo(), selfOnline: false });
+    expect(opening.getSnapshot().view).toMatchObject({ room: { kind: 'friend', phase: 'OPENING' }, me: { role: 'host', seat: 0 }, hand: null });
+    expect(() => createFakeClient('stage:ready')).toThrow();
+  });
+
+  it('stage:opening_room matches the real host client in opening_room (conn, host, inviteInfo)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    try {
+      const net = createLoopbackNetwork();
+      net.setRelays('host', 0, 8); // no relay socket yet: the real client stays in opening_room
+      const shared = createSharedHost(() => createInProcessHostPort({ clock: { nowMs: () => Date.now() } }));
+      let real: HostTableClient | null = null;
+      void createHostClientWith({ settings: FRIEND_SETTINGS, profile: profileOf('Hana'), deps: testDeps('host') }, (r) => shared.acquire(r), net.transport('host')).then((c) => (real = c));
+      await until(() => real !== null, 10_000);
+      const snap = real!.getSnapshot();
+      const fake = createFakeClient('stage:opening_room').getSnapshot();
+      expect(snap.conn).toEqual(fake.conn);
+      expect(Object.keys(snap.host!).sort()).toEqual(Object.keys(fake.host!).sort());
+      expect(snap.host!.selfOnline).toBe(fake.host!.selfOnline);
+      expect(real!.inviteInfo()).toEqual(snap.host!.invite);
+      const occupied = (v: typeof snap.view) => v!.seats.filter((x) => x.occupant !== null).map((x) => x.seat);
+      expect({ phase: snap.view!.room.phase, role: snap.view!.me.role, seats: occupied(snap.view), hand: snap.view!.hand }).toEqual({ phase: fake.view!.room.phase, role: fake.view!.me.role, seats: occupied(fake.view), hand: fake.view!.hand });
+      expect(snap.closed).toBe(fake.closed);
+      real!.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('join-failed accepts only E-NET-* and E-JOIN-* codes', () => {

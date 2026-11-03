@@ -17,6 +17,11 @@ export interface ClientStore {
   applyEnvelope(env: Envelope): boolean;
   /** Replace parts of the snapshot (connection stage, alert...). */
   patch(fn: (s: ClientSnapshot) => ClientSnapshot): void;
+  /**
+   * The host's sequence restarted (sequence_reset, T-007): the last applied s becomes `s` — 0 when a host is pinned,
+   * H.WELCOME.s when it welcomes me — so the next envelopes are not dropped as old.
+   */
+  resetSeq(s: number): void;
 }
 
 export function initialSnapshot(stage: ClientSnapshot['conn']['stage']): ClientSnapshot {
@@ -77,6 +82,9 @@ export function createClientStore(initial: ClientSnapshot, now: () => number): C
     },
     patch(fn) {
       set(fn(snap));
+    },
+    resetSeq(s) {
+      lastS = s;
     },
   };
 }

@@ -58,6 +58,11 @@ export const FAKE_SCENARIOS = [
   'reconnecting',
   'practice-my-turn',
   'other-tab-host',
+  // I-04 (story 2-1): the connection steps before a seat — host R-02 loading, guest R-03 steps 1/2/3.
+  'stage:opening_room',
+  'stage:finding_room',
+  'stage:connecting_host',
+  'stage:taking_seat',
 ] as const;
 
 // Fixed clock values keep snapshots deterministic in tests and stories.
@@ -663,6 +668,27 @@ function build(scenario: string): Built {
         snapshot: snapshot({ conn: { stage: 'failed', error: 'E-JOIN-OTHER-TAB', hostLost: null, reconnecting: false, hostTab: true } }),
         invite: null,
       };
+    // The real host client in opening_room (review R1 m6): createHostClient makes its key and code before it
+    // returns, so the invite is there (R-02 can show it) and the host is not online yet; its Worker answered W.INIT
+    // with the OPENING room view (host seated alone). A guest has no view before H.WELCOME, but already holds the
+    // code it is joining, so inviteInfo() answers from its first step too.
+    case 'stage:opening_room': {
+      const v = waitingView(0, [0]);
+      return {
+        snapshot: snapshot({
+          conn: { stage: 'opening_room', error: null, hostLost: null, reconnecting: false, hostTab: false },
+          view: view({ ...v, room: { ...v.room, phase: 'OPENING' } }),
+          host: { invite: INVITE, selfOnline: false },
+        }),
+        invite: INVITE,
+      };
+    }
+    case 'stage:finding_room':
+    case 'stage:connecting_host':
+    case 'stage:taking_seat': {
+      const stage = scenario.slice('stage:'.length) as 'finding_room' | 'connecting_host' | 'taking_seat';
+      return { snapshot: snapshot({ conn: { stage, error: null, hostLost: null, reconnecting: false, hostTab: false } }), invite: INVITE };
+    }
     default:
       break;
   }

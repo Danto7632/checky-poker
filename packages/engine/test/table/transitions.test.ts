@@ -207,8 +207,9 @@ describe('AC-8 practice start, auto-advance, pause (E-3 + F-JN-05)', () => {
     BETWEEN_HANDS: { PAUSE: 'PAUSED', CLOSE_AFTER: 'CLOSED', CLOSE_NOW: 'CLOSED', SIT_OUT: 'BETWEEN_HANDS', ADD_BOT: 'BETWEEN_HANDS' },
     // SIT in is dropped: sitting in with no chips would deal a bots-only hand that pauses again. REFILL is the way back.
     BUSTED_COUNTDOWN: { PAUSE: 'PAUSED', CLOSE_AFTER: 'CLOSED', CLOSE_NOW: 'CLOSED', REFILL: 'BETWEEN_HANDS', ADD_BOT: 'BETWEEN_HANDS' },
-    // A busted friend-room host waits for REFILL too; LOCK / KICK / SET_BLINDS stay dropped until 2-1.
-    FRIEND_BUSTED_COUNTDOWN: { PAUSE: 'PAUSED', CLOSE_AFTER: 'CLOSED', CLOSE_NOW: 'CLOSED', REFILL: 'BETWEEN_HANDS', ADD_BOT: 'BETWEEN_HANDS' },
+    // A busted friend-room host waits for REFILL too. LOCK and SET_BLINDS are friend commands (2-1); KICK targets
+    // seat 1, a bot here, and a bot cannot be kicked (REMOVE_BOT is its command) — so it stays dropped.
+    FRIEND_BUSTED_COUNTDOWN: { PAUSE: 'PAUSED', CLOSE_AFTER: 'CLOSED', CLOSE_NOW: 'CLOSED', REFILL: 'BETWEEN_HANDS', ADD_BOT: 'BETWEEN_HANDS', LOCK: 'BETWEEN_HANDS', SET_BLINDS: 'BETWEEN_HANDS' },
     PAUSED: { RESUME: 'IN_HAND', CLOSE_AFTER: 'CLOSED', CLOSE_NOW: 'CLOSED', SIT_OUT: 'PAUSED', ADD_BOT: 'PAUSED' },
     // A second "close after this hand" is dropped silently (no second N-CLOSING-AFTER-HAND).
     CLOSING_AFTER_HAND: { CLOSE_NOW: 'CLOSED', SIT_OUT: 'CLOSING_AFTER_HAND' },

@@ -433,6 +433,61 @@ describe('createSharedHost (scripted port)', () => {
     expect(got).toEqual({ a: [], b: [view('b1')] });
     expect(w.posted).toEqual([{ t: 'W.DISPOSE' }, INIT, { t: 'W.DISPOSE' }, INIT]);
   });
+
+  // K1 (fix4 review N1): three correct behaviours that no test pinned. Each test fails on the one-line mutant named.
+  it('K1 R22: a table-spawned Worker, ONE W.DISPOSE posted before it is alive, alive through that room\'s view, then silent -> crash 2000 ms after alive (not a blank table forever)', () => {
+    vi.useFakeTimers();
+    const { ports, spawn } = fakePorts();
+    const host = createSharedHost(spawn);
+    const a = host.acquire(() => undefined); // no prewarm: the table spawns the Worker
+    a.post(INIT);
+    a.release(); // the only queued W.DISPOSE, posted while the script still loads
+    const b = host.acquire(() => undefined);
+    const crashed = vi.fn();
+    b.onCrash(crashed);
+    vi.advanceTimersByTime(500);
+    ports[0]!.emit(view('a1')); // alive through a's (dropped) view; a's W.DISPOSE is never answered
+    vi.advanceTimersByTime(1999);
+    expect(crashed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(crashed).toHaveBeenCalledTimes(1);
+    expect(ports[0]!.terminated).toBe(true);
+  });
+
+  it("K1 R1: a dead Worker's late message before the new Worker's first one neither wakes nor arms the new Worker", async () => {
+    vi.useFakeTimers();
+    const { ports, spawn } = fakePorts();
+    const host = createSharedHost(spawn);
+    host.prewarm();
+    ports[0]!.emit({ t: 'W.DISPOSED' });
+    ports[0]!.fireCrash();
+    const second = host.prewarm(); // Worker 1, probe pending and not on the clock yet
+    ports[0]!.emit(view('dead')); // the discarded Worker still talks
+    await expect(settled(second)).resolves.toBe('pending');
+    vi.advanceTimersByTime(10_000);
+    expect(ports[1]!.terminated).toBe(false); // nothing was timed from the dead Worker's message
+    ports[1]!.emit(view('first')); // Worker 1 alive, but its probe stays unanswered
+    await expect(settled(second)).resolves.toBe(true);
+    vi.advanceTimersByTime(1999);
+    expect(ports[1]!.terminated).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(ports[1]!.terminated).toBe(true); // armed on Worker 1 itself, so its discard really runs
+  });
+
+  it('K1 R2: true, then a crash, then a spawn that throws -> prewarm() resolves false (not the dead Worker\'s true)', async () => {
+    let fail = false;
+    const { ports, spawn } = fakePorts();
+    const host = createSharedHost(() => {
+      if (fail) throw new TypeError('Worker is not a constructor');
+      return spawn();
+    });
+    const first = host.prewarm();
+    ports[0]!.emit({ t: 'W.DISPOSED' });
+    await expect(first).resolves.toBe(true);
+    ports[0]!.fireCrash();
+    fail = true;
+    await expect(host.prewarm()).resolves.toBe(false);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------

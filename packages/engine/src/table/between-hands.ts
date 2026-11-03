@@ -16,20 +16,27 @@ import { createHandWithEvents } from '../hand/create';
 import type { EngineEvent } from '../hand/events';
 import { envelope } from '../protocol/envelope';
 import type { NoticeCode } from '../protocol/codes';
+import type { CloseReason } from '../protocol/view-types';
 import { CheckyError } from '../util/checky-error';
 import { randomId } from '../util/ids';
 import { randomInt } from '../util/rng';
+import { removeLeavers, seatWaiting } from './seating';
 import { NEXT_HAND_TIMER, RUNOUT_DELAYS_MS, cancelTurnTimer, runoutTimerId, scheduleTurn } from './timers';
-import { dealableSeats, humanSeats, type Effect, type ReduceCtx, type TableState } from './state';
+import { connOfSeat, dealableSeats, humanSeats, type Effect, type ReduceCtx, type TableState } from './state';
 
-export function notice(fx: Effect[], code: NoticeCode, p: Record<string, unknown> = {}, to: 'local' | 'all' = 'all'): void {
+/** `to`: 'all', 'local' (this device), or a guest conn (a target notice — notices.v1 `to: target`). */
+export function notice(fx: Effect[], code: NoticeCode, p: Record<string, unknown> = {}, to: 'local' | 'all' | string = 'all'): void {
   fx.push({ t: 'SEND', to, env: envelope('H.NOTICE', 0, { code, p }) });
 }
 
-/** In practice the only human is this device's viewer, so "to target" notices are local. */
-function noticeToSeat(t: TableState, fx: Effect[], seat: number, code: NoticeCode, p: Record<string, unknown> = {}): void {
-  if (seat === t.hostSeat) notice(fx, code, p, 'local');
-  // ponytail: target notices for remote guests need the seat -> conn map; 2-1 adds it with seating.ts.
+/** A target notice for a seat: local for the host's own seat, that guest's conn otherwise (none if disconnected). */
+export function noticeToSeat(t: TableState, fx: Effect[], seat: number, code: NoticeCode, p: Record<string, unknown> = {}): void {
+  if (seat === t.hostSeat) {
+    notice(fx, code, p, 'local');
+    return;
+  }
+  const conn = connOfSeat(t, seat);
+  if (conn !== null) notice(fx, code, p, conn);
 }
 
 function nextButton(t: TableState, dealable: number[], ctx: ReduceCtx): number {
@@ -43,6 +50,13 @@ function nextButton(t: TableState, dealable: number[], ctx: ReduceCtx): number {
  * the room with the alert like any other hand-engine call instead of crashing the Worker (R0 m4).
  */
 export function startHand(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
+  // Friend rooms (2-1): seats left mid-hand go, waiting guests sit down, pending blinds apply — then deal.
+  removeLeavers(t);
+  seatWaiting(t);
+  if (t.pendingSettings !== null) {
+    t.config = { ...t.config, settings: { ...t.config.settings, ...t.pendingSettings } };
+    t.pendingSettings = null;
+  }
   const dealable = dealableSeats(t);
   if (dealable.length < 2) {
     enterPaused(t, fx, false);
@@ -137,6 +151,7 @@ export function handEnd(t: TableState, fx: Effect[]): void {
     const seat = t.seats[e.seat];
     if (seat) seat.stack = e.stack;
   }
+  removeLeavers(t); // a guest who left or was kicked mid-hand takes its end stack with it
   t.handsPlayed += 1;
   for (const s of humanSeats(t)) {
     if (s.stack === 0 && t.config.kind === 'practice') noticeToSeat(t, fx, s.seat, 'N-REFILL-HINT');
@@ -193,7 +208,7 @@ export function invariantFailure(t: TableState, fx: Effect[]): void {
   fx.push({ t: 'ERROR', code: 'E-ENG-INVARIANT' });
 }
 
-export function closeRoom(t: TableState, fx: Effect[], reason: 'host_closed' | 'host_closed_now'): void {
+export function closeRoom(t: TableState, fx: Effect[], reason: Exclude<CloseReason, 'worker_fatal'>): void {
   cancelTurnTimer(t, fx);
   t.pendingBot = null;
   if (t.countdownDeadline !== null) fx.push({ t: 'TIMER_CANCEL', id: NEXT_HAND_TIMER });

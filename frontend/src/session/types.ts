@@ -109,6 +109,20 @@ export interface SessionDeps {
   config: AppConfig;
 }
 
+/** A-SES-HOST (friend room host). settings.turnSeconds must be 15 | 30 | 60. */
+export interface HostOptions {
+  settings: RoomSettings;
+  profile: LocalProfile;
+  deps: SessionDeps;
+}
+
+/** A-SES-GUEST. `code` is what the user typed or the link carried; it goes through parseRoomCode first. */
+export interface GuestOptions {
+  code: string;
+  profile: LocalProfile;
+  deps: SessionDeps;
+}
+
 export interface PracticeOptions {
   settings: RoomSettings;
   /** 1..5 bots; seatCount becomes bots.length + 1 whatever settings.seatCount says (M3A-15). */

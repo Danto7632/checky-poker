@@ -20,13 +20,19 @@
 //   WAITING / BETWEEN_HANDS / PAUSED + CLOSE   -> CLOSED
 //   CLOSED + anything, CLOSING_AFTER_HAND + CLOSE after_hand -> dropped (R0 m2)
 // Friend rooms use the same PAUSE/RESUME rows (R0-L6) but not the sit-out rows (sitout_rule is practice only).
+// Friend rooms add (story 2-1, contract 1.0.4-p3):
+//   PEER_HELLO   admission (seating.ts)               PEER_GONE  seat kept, shown disconnected
+//   PEER_MSG     G.ACT/SIT/REFILL/LEAVE/CANCEL_WAIT/CHAT/RESYNC from an admitted conn; G.HB changes nothing
+//   ONLINE       OPENING -> WAITING on the first true; isolation freeze / resume / close (host-lost.ts)
+//   LOCK, KICK, SET_BLINDS (pending to the next hand), SET_OPTION, UPDATE_BOT, REMOVE_BOT, CHAT
+// A guest's G.ACT / G.CHAT is answered on its own conn with H.ACK{c} / H.NACK{c, code}, c = that envelope's s.
 import { advanceRunout } from '../hand/runout';
 import { applyActionWith } from '../hand/apply';
 import { legalActions } from '../hand/legal';
 import type { ErrorCode } from '../protocol/codes';
 import { envelope } from '../protocol/envelope';
-import type { HostCommand, HostIdentity, TableConfig } from '../protocol/messages';
-import { BOT_ENGINES, BOT_STYLES, PROVIDER_IDS, type BotSpec, type RoomKind } from '../protocol/view-types';
+import type { Envelope, HostCommand, HostIdentity, TableConfig } from '../protocol/messages';
+import { BOT_ENGINES, BOT_STYLES, PROVIDER_IDS, type BotSpec, type EngineAction, type RoomKind } from '../protocol/view-types';
 import { CheckyError } from '../util/checky-error';
 import {
   afterHand,
@@ -35,11 +41,15 @@ import {
   enterPaused,
   guardInvariant,
   notice,
+  noticeToSeat,
   pausesAtHandEnd,
   startHand,
   voidRunningHand,
 } from './between-hands';
 import { maybeApplyBot } from './bots';
+import { ChatRejected, humanChat } from './chat';
+import { ISOLATION_TIMER, isolate, isolationExpired, reconnect } from './host-lost';
+import { admit, cancelWait, capacity, handRunning, kick, leave, peerGone } from './seating';
 import { NEXT_HAND_TIMER, botTimerId, runoutTimerId } from './timers';
 import { cloneTable, dealableSeats, humanSeats, type Effect, type ReduceCtx, type Reduced, type TableInput, type TableSeat, type TableState } from './state';
 
@@ -124,16 +134,33 @@ export function createTable(config: TableConfig, host: HostIdentity | null): Tab
     pendingBot: null,
     appliedActs: [],
     voidedHandId: null,
+    conns: {},
+    waiting: [],
+    kicked: [],
+    pendingSettings: null,
+    chatTail: [],
+    lastChatMs: {},
+    isolation: null,
   };
 }
 
-const reject = (table: TableState, code: ErrorCode, c: number | undefined): Reduced => ({
+/** Where an input's H.ACK / H.NACK goes: the local client (W.CMD.c) or the guest conn (its envelope s). */
+interface Reply {
+  to: string;
+  c: number;
+}
+
+function replyOf(input: TableInput): Reply | null {
+  if (input.t === 'HOST_CMD') return input.c === undefined ? null : { to: 'local', c: input.c };
+  if (input.t === 'PEER_MSG' && (input.env.t === 'G.ACT' || input.env.t === 'G.CHAT')) return { to: input.conn, c: input.env.s };
+  return null;
+}
+
+const reject = (table: TableState, code: ErrorCode, reply: Reply | null): Reduced => ({
   table,
-  effects: [
-    { t: 'ERROR', code },
-    ...(c === undefined ? [] : [{ t: 'SEND' as const, to: 'local' as const, env: envelope('H.NACK', 0, { c, code }) }]),
-  ],
+  effects: [{ t: 'ERROR', code }, ...(reply === null ? [] : [{ t: 'SEND' as const, to: reply.to, env: envelope('H.NACK', 0, { c: reply.c, code }) }])],
 });
+const ack = (reply: Reply): Effect => ({ t: 'SEND', to: reply.to, env: envelope('H.ACK', 0, { c: reply.c }) });
 
 class Rejected extends Error {
   constructor(readonly code: ErrorCode) {
@@ -148,21 +175,47 @@ function no(code: ErrorCode = 'E-ROOM-BAD-TRANSITION'): never {
 const actKey = (cmd: { handId: string; turnSeq: number; action: { seat: number } }): string =>
   `${cmd.handId}:${cmd.turnSeq}:${cmd.action.seat}`;
 
-export function reduceTable(table: TableState, input: TableInput, ctx: ReduceCtx): Reduced {
-  const c = input.t === 'HOST_CMD' ? input.c : undefined;
-  // ACT idempotency (SS8 rule 4): the same (handId, turnSeq, seat) again is acknowledged and changes nothing.
-  if (input.t === 'HOST_CMD' && input.cmd.t === 'ACT' && table.appliedActs.includes(actKey(input.cmd))) {
-    return { table, effects: c === undefined ? [] : [{ t: 'SEND', to: 'local', env: envelope('H.ACK', 0, { c }) }] };
+/** The idempotency key of an ACT from the host or a guest (a guest's seat is its conn's, never what it claims). */
+function actKeyOf(table: TableState, input: TableInput): string | null {
+  if (input.t === 'HOST_CMD' && input.cmd.t === 'ACT') return actKey(input.cmd);
+  if (input.t === 'PEER_MSG' && input.env.t === 'G.ACT') {
+    const seat = table.conns[input.conn]?.seat;
+    return seat === null || seat === undefined ? null : actKey({ ...input.env.b, action: { seat } });
   }
+  return null;
+}
+
+export function reduceTable(table: TableState, input: TableInput, ctx: ReduceCtx): Reduced {
+  const reply = replyOf(input);
+  // ACT idempotency (SS8 rule 4): the same (handId, turnSeq, seat) again is acknowledged and changes nothing.
+  const key = actKeyOf(table, input);
+  if (key !== null && table.appliedActs.includes(key)) return { table, effects: reply === null ? [] : [ack(reply)] };
+  // G.HB is liveness only (the host main thread already timed it): no state, no views.
+  if (input.t === 'PEER_MSG' && input.env.t === 'G.HB') return { table, effects: [] };
   const t = cloneTable(table);
   // Whole ms (R0-L14): the shell clock is performance.now(), and with a fractional `now` the turn-start remaining
   // (now + 60000) - now is 60000.000000000007 in ~1 of 40 turns, which projection's ceil would show as 60001.
   t.nowMs = Math.floor(ctx.clock.nowMs());
   const fx: Effect[] = [];
+  let views = true;
   try {
     switch (input.t) {
       case 'HOST_CMD':
         command(t, fx, ctx, input.cmd);
+        break;
+      case 'PEER_HELLO':
+        if (!friendOpen(t)) no();
+        views = admit(t, fx, ctx, input.conn, input.hello);
+        break;
+      case 'PEER_MSG':
+        if (!friendOpen(t)) no();
+        peerMessage(t, fx, ctx, input.conn, input.env);
+        break;
+      case 'PEER_GONE':
+        if (!friendOpen(t) || !peerGone(t, input.conn)) no();
+        break;
+      case 'ONLINE':
+        online(t, fx, ctx, input.online);
         break;
       case 'TIMER':
         timer(t, fx, ctx, input.id);
@@ -178,17 +231,87 @@ export function reduceTable(table: TableState, input: TableInput, ctx: ReduceCtx
       }
     }
   } catch (e) {
-    if (e instanceof Rejected) return reject(table, e.code, c);
-    if (e instanceof CheckyError && e.code !== 'E-ENG-INVARIANT') return reject(table, e.code, c);
+    if (e instanceof Rejected || e instanceof ChatRejected) return reject(table, e.code, reply);
+    if (e instanceof CheckyError && e.code !== 'E-ENG-INVARIANT') return reject(table, e.code, reply);
     throw e;
   }
-  if (c !== undefined) fx.push({ t: 'SEND', to: 'local', env: envelope('H.ACK', 0, { c }) });
-  fx.unshift({ t: 'SEND_VIEWS', to: 'all' });
+  // Views go out before the input's other messages (a notice, chat line or H.CLOSED lands on the view it refers to),
+  // except for an admission: G.HELLO.reply is H.WELCOME + H.VIEW in that order, and H.WELCOME restarts that conn's
+  // count (sequence_reset). For a conn the host already forgot (5 s silence) a view sent first goes out as s = 1,
+  // which a guest still on its old count drops as stale (review R1-2 N3). Re-admission on the wire: H.WELCOME{s:1},
+  // H.VIEW{s:2}; a new guest also gets its "joined" line in between.
+  if (views) {
+    if (input.t === 'PEER_HELLO') fx.push({ t: 'SEND_VIEWS', to: 'all' });
+    else fx.unshift({ t: 'SEND_VIEWS', to: 'all' });
+  }
+  // A guest's H.ACK goes out BEFORE the views of the same input: its act() waits for the ACK and answers
+  // E-ACT-STALE when a view shows the turn moved on first (ack_rules.G.ACT). Local commands keep ACK last (1-1).
+  if (reply !== null) {
+    if (reply.to === 'local') fx.push(ack(reply));
+    else fx.unshift(ack(reply));
+  }
   return { table: t, effects: fx };
+}
+
+/** Guest inputs exist only in an open friend room. */
+const friendOpen = (t: TableState): boolean => t.config.kind === 'friend' && t.phase !== 'CLOSED';
+
+function online(t: TableState, fx: Effect[], ctx: ReduceCtx, on: boolean): void {
+  if (!friendOpen(t)) no();
+  if (t.phase === 'OPENING') {
+    if (!on) no();
+    t.phase = 'WAITING'; // the relay registered (PH-06)
+    return;
+  }
+  if (!(on ? reconnect(t, fx, ctx) : isolate(t, fx))) no();
+}
+
+/** PEER_MSG from an admitted conn (validated G.* — the shell already turned G.HELLO into PEER_HELLO). */
+function peerMessage(t: TableState, fx: Effect[], ctx: ReduceCtx, conn: string, env: Envelope): void {
+  const from = t.conns[conn];
+  if (from === undefined) no(); // unknown, gone or rejected conn
+  // A kicked conn stays mapped only so that its chat is answered E-CHAT-BLOCKED; it may still say goodbye.
+  if (t.kicked.includes(from.rpk) && env.t !== 'G.CHAT' && env.t !== 'G.LEAVE') no();
+  const seat = from.seat === null ? null : t.seats[from.seat] ?? null;
+  switch (env.t) {
+    case 'G.ACT':
+      if (seat === null) no('E-ACT-NOT-YOUR-TURN'); // a waiting guest has no turn
+      if (env.b.action.seat !== seat.seat) no('E-ACT-NOT-YOUR-TURN');
+      seatAct(t, fx, ctx, seat, { handId: env.b.handId, turnSeq: env.b.turnSeq, action: env.b.action });
+      return;
+    case 'G.SIT':
+      if (seat === null) no();
+      sit(t, fx, ctx, seat, env.b.mode);
+      return;
+    case 'G.REFILL':
+      if (seat === null) no('E-ROOM-REFILL-NOT-ALLOWED');
+      refill(t, seat);
+      return;
+    case 'G.LEAVE':
+      leave(t, fx, ctx, conn);
+      return;
+    case 'G.CANCEL_WAIT':
+      if (!cancelWait(t, conn)) no();
+      return;
+    case 'G.CHAT': {
+      const name = seat?.nick ?? t.waiting.find((w) => w.rpk === from.rpk)?.nick ?? '';
+      humanChat(t, fx, ctx, { rpk: from.rpk, seat: seat?.seat ?? null, name }, env.b.text);
+      return;
+    }
+    case 'G.RESYNC':
+      return; // the views below are the answer (the guest rate-limits it to one per 2 s)
+    default:
+      no('E-PROTO-UNKNOWN-TYPE'); // G.HELLO / G.PROBE never arrive here; an H.* cannot pass 'to_host'
+  }
 }
 
 function timer(t: TableState, fx: Effect[], ctx: ReduceCtx, id: string): void {
   const hand = t.hand;
+  if (id === ISOLATION_TIMER) {
+    if (t.isolation === null) no();
+    isolationExpired(t, fx);
+    return;
+  }
   if (id === NEXT_HAND_TIMER) {
     if (t.phase !== 'BETWEEN_HANDS' || t.countdownDeadline === null) no();
     countdownEnd(t, fx, ctx);
@@ -227,7 +350,7 @@ function timeout(t: TableState, fx: Effect[], ctx: ReduceCtx, seatIdx: number): 
     if (seat.strikes >= t.config.maxTimeoutStrikes && seat.status !== 'SITTING_OUT') {
       seat.status = 'SITTING_OUT';
       seat.sitOutReason = 'timeout';
-      if (seatIdx === t.hostSeat) notice(fx, 'N-SITOUT-STRIKES', { strikes: seat.strikes }, 'local');
+      noticeToSeat(t, fx, seatIdx, 'N-SITOUT-STRIKES', { strikes: seat.strikes });
     }
     t.hand = r.state;
     afterHand(t, fx, ctx, r.events);
@@ -239,8 +362,12 @@ function hostSeat(t: TableState): TableSeat {
   return s ?? no();
 }
 
+const friendOnly = (t: TableState): void => {
+  if (t.config.kind !== 'friend') no();
+};
+
 function command(t: TableState, fx: Effect[], ctx: ReduceCtx, cmd: HostCommand): void {
-  const practice = t.config.kind === 'practice';
+  const friend = t.config.kind === 'friend';
   // A closed room is final: no command may change it or produce a view (R0 m2).
   if (t.phase === 'CLOSED') no();
   switch (cmd.t) {
@@ -254,8 +381,10 @@ function command(t: TableState, fx: Effect[], ctx: ReduceCtx, cmd: HostCommand):
     case 'ADD_BOT': {
       if (t.phase === 'CLOSING_AFTER_HAND') no();
       if (!validBotSpec(cmd.bot)) no('E-ENG-INVALID-INIT');
+      // capacity_rule: the waiting list holds places too (M33-07, PH-04).
       const free = cmd.seat === null ? t.seats.findIndex((s) => s === null) : t.seats[cmd.seat] === null ? cmd.seat : -1;
-      if (free < 0 || free >= t.seats.length) no('E-ROOM-SEATS-FULL');
+      if (free < 0 || free >= t.seats.length || capacity(t) <= 0) no('E-ROOM-SEATS-FULL');
+      const running = handRunning(t);
       t.seats[free] = {
         seat: free,
         kind: 'bot',
@@ -263,14 +392,34 @@ function command(t: TableState, fx: Effect[], ctx: ReduceCtx, cmd: HostCommand):
         nick: cmd.bot.label,
         avatarSeed: 1000 + free,
         isHost: false,
-        // A bot added during a hand plays from the next hand (US29).
-        status: t.phase === 'IN_HAND' ? 'WAITING_NEXT' : 'ACTIVE',
+        // A bot added during a hand plays from the next hand (US29, US4 AC4).
+        status: running ? 'WAITING_NEXT' : 'ACTIVE',
         stack: t.config.settings.startStack,
         strikes: 0,
         sitOutReason: null,
         connected: true,
         bot: { ...cmd.bot },
       };
+      if (running) notice(fx, 'N-BOT-NEXT-HAND', { seat: free, change: 'add' });
+      return;
+    }
+    case 'UPDATE_BOT': {
+      const bot = t.seats[cmd.seat];
+      if (bot === null || bot === undefined || bot.kind !== 'bot' || bot.leaving === true) no();
+      if (!validBotSpec(cmd.bot)) no('E-ENG-INVALID-INIT');
+      bot.bot = { ...cmd.bot };
+      bot.nick = cmd.bot.label;
+      return;
+    }
+    case 'REMOVE_BOT': {
+      const bot = t.seats[cmd.seat];
+      if (bot === null || bot === undefined || bot.kind !== 'bot' || bot.leaving === true) no();
+      if (handRunning(t) && t.hand !== null && t.hand.seats.some((p) => p.seat === cmd.seat)) {
+        bot.leaving = true; // plays this hand out, leaves at its end
+        notice(fx, 'N-BOT-NEXT-HAND', { seat: cmd.seat, change: 'remove' });
+      } else {
+        t.seats[cmd.seat] = null;
+      }
       return;
     }
     case 'PAUSE': {
@@ -299,39 +448,14 @@ function command(t: TableState, fx: Effect[], ctx: ReduceCtx, cmd: HostCommand):
       resumeFromPause(t, fx, ctx);
       return;
     }
-    case 'SIT': {
-      const me = hostSeat(t);
-      if (cmd.mode === 'out') {
-        if (me.status === 'SITTING_OUT') no();
-        me.status = 'SITTING_OUT';
-        me.sitOutReason = 'self';
-        return;
-      }
-      if (me.status !== 'SITTING_OUT') no();
-      // R0-L16: no chips, no sitting in — in every phase and room kind (the countdown too: a busted me is
-      // SITTING_OUT(bust) from hand end). Otherwise the next hand is dealt around a 0-chip seat, in practice a
-      // bots-only hand that pauses again. REFILL (D-P12) is the only way back.
-      if (me.stack === 0) no();
-      if (t.phase === 'PAUSED' && practice) {
-        // Covers the sit-out pause and, deliberately, a manual pause too (R0-L4).
-        resumeFromPause(t, fx, ctx);
-        return;
-      }
-      sitIn(me);
+    case 'SIT':
+      sit(t, fx, ctx, hostSeat(t), cmd.mode);
       return;
-    }
-    case 'REFILL': {
-      const me = hostSeat(t);
-      if (me.stack > 0 || t.phase === 'IN_HAND' || t.phase === 'CLOSING_AFTER_HAND') {
-        no('E-ROOM-REFILL-NOT-ALLOWED');
-      }
-      me.stack = t.config.settings.startStack;
-      // D-P12: a seat that sat out because it was busted is back from the next hand on.
-      if (me.status === 'SITTING_OUT' && me.sitOutReason === 'bust') sitIn(me);
+    case 'REFILL':
+      refill(t, hostSeat(t));
       return;
-    }
     case 'CLOSE': {
-      const running = t.phase === 'IN_HAND' || t.phase === 'CLOSING_AFTER_HAND';
+      const running = handRunning(t);
       if (running && cmd.mode === 'after_hand') {
         if (t.closingAfterHand) no(); // already closing: no second N-CLOSING-AFTER-HAND (R0 m2)
         t.closingAfterHand = true;
@@ -343,26 +467,88 @@ function command(t: TableState, fx: Effect[], ctx: ReduceCtx, cmd: HostCommand):
       closeRoom(t, fx, cmd.mode === 'now' && running ? 'host_closed_now' : 'host_closed');
       return;
     }
-    case 'ACT': {
-      const hand = t.hand;
-      if (hand === null || (t.phase !== 'IN_HAND' && t.phase !== 'CLOSING_AFTER_HAND')) no('E-ACT-STALE');
+    case 'ACT':
       if (cmd.action.seat !== t.hostSeat) no('E-ACT-NOT-YOUR-TURN');
-      if (cmd.handId !== hand.handId || cmd.turnSeq !== hand.turnSeq) no('E-ACT-STALE');
-      // E-ACT-NOT-YOUR-TURN / E-ACT-ILLEGAL / E-ACT-AMOUNT propagate as CheckyError -> rejected, state unchanged.
-      guardInvariant(t, fx, () => {
-        const r = applyActionWith(hand, cmd.action, undefined);
-        hostSeat(t).strikes = 0;
-        t.appliedActs.push(actKey(cmd));
-        t.hand = r.state;
-        afterHand(t, fx, ctx, r.events);
-      });
+      seatAct(t, fx, ctx, hostSeat(t), cmd);
+      return;
+    case 'LOCK':
+      friendOnly(t);
+      if (t.locked === cmd.on) no();
+      t.locked = cmd.on;
+      return;
+    case 'KICK':
+      friendOnly(t);
+      if (!kick(t, fx, ctx, cmd.seat)) no();
+      return;
+    case 'SET_BLINDS': {
+      friendOnly(t);
+      if (!posInt(cmd.sb) || !posInt(cmd.bb) || cmd.bb < cmd.sb) no('E-ENG-INVALID-INIT');
+      t.pendingSettings = { sb: cmd.sb, bb: cmd.bb }; // applied when the next hand starts (US7 AC3)
+      notice(fx, 'N-BLINDS-NEXT', { sb: cmd.sb, bb: cmd.bb });
       return;
     }
-    default:
-      // LOCK, KICK, SET_BLINDS, SET_OPTION, UPDATE_BOT, REMOVE_BOT, CHAT: friend-room / 3-1 commands.
-      return no();
+    case 'SET_OPTION': {
+      // Friend rooms (SS21 with 2-3); the practice toggle is 3-1's (MA-R1-07) and stays dropped until then.
+      friendOnly(t);
+      const opt = { ...(cmd.liveEquity === undefined ? {} : { liveEquity: cmd.liveEquity }), ...(cmd.botChatter === undefined ? {} : { botChatter: cmd.botChatter }) };
+      if (Object.keys(opt).length === 0) no();
+      t.config = { ...t.config, settings: { ...t.config.settings, ...opt } };
+      notice(fx, 'N-SETTINGS', opt);
+      return;
+    }
+    case 'CHAT': {
+      if (!friend) no(); // practice / arena human chat is 3-1's
+      const me = hostSeat(t);
+      humanChat(t, fx, ctx, { rpk: me.rpk ?? '', seat: me.seat, name: me.nick }, cmd.text);
+      return;
+    }
   }
 }
+
+/** An ACT for `me` (the host's own seat, or a guest's — the caller checked the seat is the sender's). */
+function seatAct(t: TableState, fx: Effect[], ctx: ReduceCtx, me: TableSeat, cmd: { handId: string; turnSeq: number; action: EngineAction }): void {
+  const hand = t.hand;
+  if (hand === null || !handRunning(t)) no('E-ACT-STALE');
+  if (cmd.handId !== hand.handId || cmd.turnSeq !== hand.turnSeq) no('E-ACT-STALE');
+  // E-ACT-NOT-YOUR-TURN / E-ACT-ILLEGAL / E-ACT-AMOUNT propagate as CheckyError -> rejected, state unchanged.
+  guardInvariant(t, fx, () => {
+    const r = applyActionWith(hand, cmd.action, undefined);
+    me.strikes = 0;
+    t.appliedActs.push(actKey(cmd));
+    t.hand = r.state;
+    afterHand(t, fx, ctx, r.events);
+  });
+}
+
+/** SIT for the host's seat (HostCommand) or a guest's (G.SIT). */
+function sit(t: TableState, fx: Effect[], ctx: ReduceCtx, me: TableSeat, mode: 'out' | 'in'): void {
+  if (mode === 'out') {
+    if (me.status === 'SITTING_OUT') no();
+    me.status = 'SITTING_OUT';
+    me.sitOutReason = 'self';
+    return;
+  }
+  if (me.status !== 'SITTING_OUT') no();
+  // R0-L16: no chips, no sitting in — in every phase and room kind (the countdown too: a busted me is
+  // SITTING_OUT(bust) from hand end). Otherwise the next hand is dealt around a 0-chip seat, in practice a
+  // bots-only hand that pauses again. REFILL (D-P12) is the only way back.
+  if (me.stack === 0) no();
+  if (t.phase === 'PAUSED' && t.config.kind === 'practice') {
+    // Covers the sit-out pause and, deliberately, a manual pause too (R0-L4).
+    resumeFromPause(t, fx, ctx);
+    return;
+  }
+  sitIn(me);
+}
+
+/** REFILL for the host's seat or a guest's (G.REFILL): stack 0 and no hand being played. */
+function refill(t: TableState, me: TableSeat): void {
+  if (me.stack > 0 || handRunning(t)) no('E-ROOM-REFILL-NOT-ALLOWED');
+  me.stack = t.config.settings.startStack;
+  // D-P12: a seat that sat out because it was busted is back from the next hand on.
+  if (me.status === 'SITTING_OUT' && me.sitOutReason === 'bust') sitIn(me);
+}
+
 
 function sitIn(seat: TableSeat): void {
   seat.status = 'ACTIVE';
