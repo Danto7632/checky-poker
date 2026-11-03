@@ -20,7 +20,7 @@ export function FeltCentre({ view }: { view: PlayerView }) {
   return (
     <div className="absolute z-(--z-cards) -translate-x-1/2 -translate-y-1/2" style={{ left: `${BOARD_POINT.x}%`, top: `${BOARD_POINT.y}%` }}>
       {handInPlay(view.room.phase) ? (
-        <div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2">
+        <div className="absolute bottom-full left-1/2 mb-2 w-max max-w-full -translate-x-1/2">
           <PotDisplay total={potTotal(hand, view.seats)} pots={hand?.pots ?? []} />
         </div>
       ) : null}

@@ -108,7 +108,9 @@ export const en = {
   'table.raise': 'Raise…',
   'table.sitout.body': "You're sitting out. Your chips are kept.",
   'table.sitIn': 'Sit back in',
+  'table.paused': 'Paused by the host',
   'table.paused.self': 'Paused',
+  'table.paused.sitOut': "Paused while you're sitting out",
   'table.pausing': 'Pausing before the next hand',
   'table.pauseCancelled': 'Pause cancelled',
   'table.waitingPlayers': 'Waiting for players',
@@ -343,6 +345,163 @@ export const en = {
   'err.E-UI-CLIPBOARD': "Couldn't copy. The link is selected — copy it yourself.", // invite.clipboardFail
   'err.E-UI-NOT-FOUND': "This page doesn't exist", // notFound.title
   'err.E-WORKER-CRASH': 'The practice table stopped unexpectedly', // practice.crash.title
+
+  // ---- friend room (story 2-3: H-01, P-01 confirm, R-01 ~ R-08, T-01/T-03/T-04/T-05 friend, S-03, X-01 load) ----
+  'home.friends.title': 'Play with friends',
+  'home.friends.body': 'Open a room and send one link. No sign-up for anyone.',
+  'home.friends.meta': 'Add GPT, Claude or Gemini with your AI key — optional',
+  'home.code.label': 'Have a room code?',
+  'home.code.placeholder': 'XXXXX-XXXXX',
+  'home.code.join': 'Join',
+  'home.code.err.chars': "That code has a character we don't use. Codes use 2–9 and letters except I, L and O.", // alias of err.E-JOIN-CODE-FORMAT
+  'home.code.err.length': 'Room codes are 10 characters.',
+  'home.roomGone': 'Your room ended when this page reloaded. You can open a new one any time.',
+  'home.joinIncomplete': 'This invite link is missing the room details. Ask for the link again, or enter the room code.',
+  'profile.takeSeat': 'Take a seat',
+  'profile.confirm.title': 'Join as {name}?',
+  'profile.confirm.change': 'Change nickname',
+  'create.title': 'Open a room',
+  'create.same': 'Same settings as the last room',
+  'create.seats': 'Seats',
+  'create.seats.help': 'Players and bots together, up to 6',
+  'create.blinds': 'Blinds',
+  'create.stack': 'Starting chips',
+  'create.stack.help': '= {chips} chips',
+  'create.turn': 'Time per turn',
+  'create.keepOpen': 'Keep this window open — closing it ends the room. A computer works best.',
+  'create.cta': 'Open room',
+  'create.opening': 'Opening…',
+  'invite.title': 'Waiting for friends',
+  'invite.body': 'Send this link — or read the room code out loud.',
+  'invite.copyLink': 'Copy link',
+  'invite.copied': 'Copied',
+  'invite.share': 'Share…',
+  'invite.code': 'Room code',
+  'invite.copyCode': 'Copy code',
+  'invite.addBot': 'Add a bot while you wait',
+  'invite.start': 'Start game',
+  'invite.start.disabled': 'Needs 2 players with chips — bots count.', // alias of err.E-ROOM-START-MIN-PLAYERS
+  'invite.clipboardFail': "Couldn't copy. The link is selected — copy it yourself.", // alias of err.E-UI-CLIPBOARD
+  'invite.keepOpen': 'Closing this window ends the room.',
+  'invite.waitingHost': 'Waiting for the host to start',
+  'invite.link': 'Invite link', // accessible name of the read-only link field (R-02, T-05; w5-r1-design-pre 9.7)
+  'join.title': 'Joining a room',
+  'join.code': 'Room {code}',
+  'join.step.find': 'Finding the room',
+  'join.step.connect': 'Connecting to the host',
+  'join.step.connect.turn': 'Trying another route', // reserved: not rendered while VITE_FEATURE_TURN is off (D26)
+  'join.step.seat': 'Taking a seat',
+  'fail.relay.title': "Can't reach the public connection helpers", // alias of err.E-NET-RELAY-REGISTER / -UNREACHABLE
+  'fail.relay.body': 'Checky Poker has no servers of its own — it uses public helpers to find rooms. None answered within 10 seconds.',
+  'fail.relay.tips': 'Check your internet connection · Turn off ad or tracker blockers for this site · Try again in a minute', // tips: the ui-spec text; ConnectFailure splits it on " · " (en) / "・" (ja)
+  'fail.room.title': "Can't find this room", // alias of err.E-NET-HOST-NOT-FOUND
+  'fail.room.body': "The host may have closed the room, or their browser isn't connected right now.",
+  'fail.room.tips': 'Ask the host if the room is still open · Check the room code', // tips: the ui-spec text; ConnectFailure splits it on " · " (en) / "・" (ja)
+  'fail.direct.title': 'This network blocks direct connections', // alias of err.E-NET-ICE-FAILED
+  'fail.direct.body': "We found the room, but your device and the host's can't connect directly on this network. This often happens on office, school or some mobile networks.",
+  'fail.direct.tips': "Switch to another Wi-Fi or your phone's hotspot · Turn off your VPN · Ask the host to try another network", // tips: the ui-spec text; ConnectFailure splits it on " · " (en) / "・" (ja)
+  'fail.seat.title': "The host didn't answer", // alias of err.E-NET-SEAT-TIMEOUT
+  'fail.seat.body': "We reached the host's browser, but it didn't seat you in time. Their tab may be in the background or asleep.",
+  'fail.seat.tips': 'Ask the host to bring the tab to the front · Try again', // tips: the ui-spec text; ConnectFailure splits it on " · " (en) / "・" (ja)
+  'fail.tryThese': 'Try these',
+  'fail.retry': 'Try again',
+  'fail.practice': 'Practice alone',
+  'fail.tips': 'Connection tips',
+  'fail.diagNote': 'Error code, step timings, relay count and a network type guess. No IP address.',
+  'err.E-JOIN-FULL.body': 'All seats are taken. Ask the host to free a seat or remove a bot.', // no seat count: H.REJECT carries none (SS5-AC1, w5-r1-design-pre 9.7)
+  'err.E-JOIN-LOCKED.body': 'If you were already seated, rejoin from the same browser.',
+  'err.E-JOIN-KICKED.body': "You can't rejoin this room, but you can open your own any time.",
+  'err.E-JOIN-VERSION.body': 'Checky Poker was just updated. Both of you: reload the page, then open the link again.',
+  'err.E-JOIN-OTHER-TAB.body': 'You can sit in one place at a time. Use the other tab, or move your seat here.',
+  'reject.hostTab.title': "You're hosting this room in another tab",
+  'reject.hostTab.body': "Go back to that tab to play. A host can't join their own room from a second tab.",
+  'reject.openRoom': 'Open a room',
+  'reject.reload': 'Reload',
+  'reject.useHere': 'Use this tab',
+  'hostLost.title': "The host's connection dropped", // alias of err.E-NET-HOST-LOST
+  'hostLost.body': 'Waiting up to 30 seconds for them to come back. The game is paused — no one can act.',
+  'hostLost.sr': '{s} seconds left',
+  'hostLost.chatPaused': 'Chat is paused while the host reconnects.',
+  'hostLost.back': 'The host is back — game on.',
+  'closed.title.host_lost': "The host didn't come back, so the room ended", // alias of err.E-NET-HOST-GONE
+  'closed.title.host_closed': 'The host closed the room',
+  'closed.title.host_closed_now': 'The host closed the room',
+  'closed.title.worker_fatal': 'The room stopped because of an error',
+  'closed.voided': "The hand in progress was cancelled. Everyone's chips went back to where they were when it started.",
+  'closed.col.seat': 'Seat',
+  'closed.col.player': 'Player',
+  'closed.col.chips': 'Chips',
+  'closed.hands': 'Hands played: {n}',
+  'closed.noCash': 'Chips are play money and have no cash value.',
+  'closed.newRoom': 'Same settings, new room',
+  'closed.home': 'Home',
+  'close.title': 'Close the room?',
+  'close.afterHand': 'After this hand (recommended)',
+  'close.now': 'Now — this hand is cancelled and chips go back',
+  'close.noHand': 'Everyone will see a summary of their chips.',
+  'close.cta': 'Close room',
+  'table.roomChip': 'Blinds {sb}/{bb} · {code}',
+  'table.connected': 'Connected',
+  'table.chat.open': 'Chat',
+  'table.chat.openNew': 'Chat, {n} new',
+  'table.reconnecting': 'Reconnecting… Your seat is kept.',
+  'table.offline': "You're offline. Reconnecting when the network is back.", // alias of err.E-NET-OFFLINE
+  'table.backInSeat': "You're back in your seat.",
+  'table.waitingNext': "You'll join from the next hand.",
+  'table.cancelWait': 'Cancel',
+  'table.waitingHost': 'Waiting for the host to start',
+  'seat.add': 'Add seat',
+  'chat.tab': 'Table talk',
+  'chat.placeholder': 'Say something…',
+  'chat.send': 'Send',
+  'chat.empty': 'Say hi — or wait for the bots to start talking.',
+  'chat.err.rate': 'Wait a moment before sending again.', // alias of err.E-CHAT-RATE
+  'chat.err.long': 'Messages can be up to 200 characters.', // alias of err.E-CHAT-TOO-LONG
+  'chat.err.blocked': "You can't send messages in this room.", // alias of err.E-CHAT-BLOCKED
+  'chat.newMessages': 'New messages',
+  'chat.sys.joined': '{name} joined',
+  'chat.sys.left': '{name} left',
+  'chat.sys.removed': '{name} was removed by the host',
+  'chat.mute': 'Mute chat',
+  'chat.unmute': 'Unmute',
+  'chat.muted': 'Muted message',
+  'addSeat.house': 'House bot',
+  'addSeat.house.sub': 'Free · no key needed',
+  'err.seatsFull': 'All seats are taken.', // alias of err.E-ROOM-SEATS-FULL
+  'menu.copyInvite': 'Copy invite link',
+  'menu.seats': 'Seats {n}/{max}',
+  'menu.blinds.pending': '→ {sb}/{bb} next hand',
+  // Friend-room Room section status line: two fixed sentences, no {on/off} slot — "everyone sees only their own" is
+  // only true while odds are on (w5-r1-design-pre 9.7).
+  'menu.liveOddsStatus': 'Live odds: on — everyone sees only their own',
+  'menu.liveOddsStatus.off': 'Live odds: off',
+  'menu.host': 'Host tools',
+  'menu.lock': 'Lock room',
+  'menu.lock.sub': 'Players already seated can still reconnect.',
+  'menu.changeBlinds': 'Change blinds',
+  'menu.changeBlinds.sub': 'From the next hand',
+  'menu.close': 'Close room…',
+  'menu.sitOut': 'Sit out',
+  'menu.sitIn': 'Sit back in',
+  'menu.fair': 'Is this fair?',
+  'kick.title': 'Remove {name} from the room?',
+  'kick.body': "Their hand is folded and they can't come back to this room.",
+  'kick.cta': 'Remove',
+  'kick.menu': 'Remove from room…', // seat Popover item (w5-r1-design-pre 9.7)
+  'help.fair.title': 'Is this fair?',
+  'help.fair.body': "Other players never receive your cards — not even in their browser's developer tools. The host's browser runs the game and hides cards too, but a host who really wanted to could still find them. AI bots' cards can show up in the host's developer tools, because the host's browser sends them to the AI provider. Play with people you trust.",
+  'help.host.title': 'What happens if the host leaves?',
+  'help.host.body': "The host's browser runs the game. If the host closes the tab or is disconnected for more than 30 seconds, the room ends for everyone: the hand in progress is cancelled and everyone's chips go back to where they were when it started. Anyone can then open a new room with the same settings. On phones, closing the tab may not ask for confirmation first.",
+  'help.reconnect.title': 'Got disconnected?',
+  'help.reconnect.body': 'Come back in the same browser — reload this tab or open the invite link again — and you get your seat, chips and cards back. A different browser or device joins as a new player.',
+  'help.gambling.title': 'Is this gambling?',
+  'help.gambling.body': "No. Chips are play money with no cash value. They can't be bought, sold, exchanged or given away, and you can get more for free any time.",
+  'help.connect.title': 'Connection tips',
+  'help.connect.body': "Checky Poker connects browsers directly. If joining fails: try another Wi-Fi or your phone's hotspot, turn off VPNs and ad blockers for this site, and make sure the host's tab stays open and in front. Some networks block direct connections completely — Checky Poker doesn't relay games through servers of its own, so it can't connect on those networks.",
+  'settings.help': 'Help', // S-03 section heading (w5-r1-design-pre 9.7)
+  'loadFail.title': "This screen didn't load",
+  'loadFail.body': "The connection may have dropped, or Checky Poker was updated after you opened this tab. Try again. If it still doesn't load, reload the page to get the latest version.",
+  'loadFail.offline': "You're not connected to the internet, and this screen hasn't been downloaded yet. Connect, then try again.",
 };
 
 export type MessageKey = keyof typeof en;

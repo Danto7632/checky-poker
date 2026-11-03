@@ -281,10 +281,11 @@ describe('PR-01 draws its offline sentence only after the warm-up (R0-L27, MS-R0
 // ---------------------------------------------------------------------------------------------------------------
 // R0-L13 glyph coverage
 // ---------------------------------------------------------------------------------------------------------------
-// The practice flow: PR-01 + table (practice/, table/, cards/, bots/, ui/, brand/) and H-01 after Leave (home/,
-// shell/ top bar and app shell).
+// The practice flow: PR-01 + table (practice/, table/, cards/, bots/, ui/, brand/ — and since 2-3 what the table chunk
+// imports for friend rooms: chat/, settings/HelpSection and the room/ pieces below; R-03..R-08 screens are /host and
+// /join chunks, not this flow) and H-01 after Leave (home/, shell/ top bar and app shell).
 const sources = import.meta.glob(
-  ['../practice/**/*.{ts,tsx}', '../table/**/*.{ts,tsx}', '../cards/**/*.{ts,tsx}', '../bots/**/*.{ts,tsx}', '../ui/**/*.{ts,tsx}', '../brand/**/*.{ts,tsx}', '../home/**/*.{ts,tsx}', '../shell/{AppShell,TopBar,LanguageSwitch}.tsx', '!../**/*.test.{ts,tsx}'],
+  ['../practice/**/*.{ts,tsx}', '../table/**/*.{ts,tsx}', '../cards/**/*.{ts,tsx}', '../bots/**/*.{ts,tsx}', '../ui/**/*.{ts,tsx}', '../brand/**/*.{ts,tsx}', '../home/**/*.{ts,tsx}', '../room/{useFriendTable,FriendBanners,useFriendToasts,notice-lines,InviteCard,HostLostOverlay,copy,presets}.{ts,tsx}', '../chat/**/*.{ts,tsx}', '../settings/HelpSection.tsx', '../shell/{AppShell,TopBar,LanguageSwitch}.tsx', '!../**/*.test.{ts,tsx}'],
   { eager: true, query: '?raw', import: 'default' },
 ) as Record<string, string>;
 const code = Object.fromEntries(Object.entries(sources).map(([f, src]) => [f, src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')]));

@@ -153,3 +153,12 @@ describe('SC4 render cases (ui-spec 0.5 rule 9)', () => {
     expect(panel.textContent).not.toContain('Needed to call');
   });
 });
+
+// J5 (w5-r1-design-pre 9.5, confirmed): A and C at least 208 (md:w-52 — at 176 the ja labels wrapped past the 142
+// budget), B 176 (w-44, beside my cards). A guard, not a fix: R1 already shipped these widths.
+describe('LiveOdds width (J5)', () => {
+  it('B 176 (w-44), A / C 208 (md:w-52)', async () => {
+    const panel = await renderOdds(metrics({}));
+    expect(panel.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-44', 'md:w-52']));
+  });
+});

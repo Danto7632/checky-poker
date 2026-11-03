@@ -1,0 +1,188 @@
+// What a friend room adds to the table (TableScreen stays an assembler — design-handoff 4.1). Given the one snapshot
+// TableScreen subscribes to, it returns the pieces TableScreen places, or nothing for practice:
+//   hud       room chip code, connection dot, the < 1024 chat button with its unread count
+//   banners   room/FriendBanners
+//   overlay   phase OPENING or WAITING: the host's R-02 InviteCard / a guest's "Waiting for the host to start"
+//   side      ChatPanel for the >= 1024 side panel
+//   layers    the < 1024 chat sheet, the Help sheet, the kick alertdialog, R-06 (guest, conn.stage host_lost)
+//   muted     the seats whose chat I folded (my screen only — US25 AC3)
+//   commands  addHouseBot, toggleMute, askKick for TableActions
+//   invite    the one InviteInfo the HUD chip, the card and TableMenu's Copy invite link all read
+// Toasts: room/useFriendToasts. R-02 opening (conn opening_room): the host client has its code from the start (I-04 as
+// corrected in backend §15.0), and its first view is OPENING; the room cannot be found until the relays have registered
+// it, so ui-spec-entry R-02's loading row is what shows: the card keeps its "Opening…" skeleton, the HUD chip reads
+// "—" and the menu draws no Copy invite link. `invite` is null for all three until then (lead R1-L12), so no place
+// offers a link the others still withhold.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { PlayerView, SeatIndex } from '@checky/engine/protocol';
+import type { ClientSnapshot, HostTableClient, InviteInfo, TableClient } from '@/session';
+import { houseBotSpec } from '../bots/AddSeatMenu';
+import { ChatPanel } from '../chat/ChatPanel';
+import { useI18n } from '../i18n/useT';
+import { HelpSection, type HelpTopic } from '../settings/HelpSection';
+import type { HudFriend } from '../table/TableHud';
+import { ConfirmDialog } from '../ui/Dialog';
+import { Sheet } from '../ui/Sheet';
+import { showToast } from '../ui/Toast';
+import { FriendBanners } from './FriendBanners';
+import { HostLostOverlay } from './HostLostOverlay';
+import { InviteCard } from './InviteCard';
+import { useFriendToasts } from './useFriendToasts';
+
+export interface FriendRoom {
+  role: 'host' | 'guest';
+  /** The host's commands (the same object as the table client); null for a guest. */
+  host: HostTableClient | null;
+  /** Host: open R-08. */
+  onCloseRoom: () => void;
+  /** Guest waiting for the next hand: cancelWait + dispose + home. */
+  onCancelWait: () => void;
+}
+
+export interface FriendTable {
+  hud: HudFriend | null;
+  /** The invite to share; null in practice and while the host's room opens (conn opening_room). */
+  invite: InviteInfo | null;
+  banners: ReactNode;
+  overlay: ReactNode;
+  side: ReactNode;
+  layers: ReactNode;
+  muted: ReadonlySet<number> | null;
+  onHelp: ((topic: 'fair' | 'connect') => void) | undefined;
+  addHouseBot(seat: SeatIndex | null): void;
+  toggleMute(seat: SeatIndex): void;
+  askKick(seat: SeatIndex): void;
+}
+
+/** Two seats with chips, playing (display rule for Start; the reducer decides — E-ROOM-START-MIN-PLAYERS). */
+export function canStart(view: PlayerView): boolean {
+  return view.seats.filter((s) => s.occupant !== null && s.occupant.stack > 0 && s.occupant.status === 'ACTIVE').length >= 2;
+}
+
+const NONE: ReadonlySet<number> = new Set();
+
+export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: FriendRoom | null, onLeave: () => void): FriendTable {
+  const { t } = useI18n();
+  const view = snap.view;
+  const [muted, setMuted] = useState<ReadonlySet<number>>(NONE);
+  const [kick, setKick] = useState<SeatIndex | null>(null);
+  const [help, setHelp] = useState<HelpTopic | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const seenLines = useRef(snap.chat.length === 0 ? null : snap.chat[snap.chat.length - 1]!.id);
+  useFriendToasts(snap, room?.role ?? 'guest', room === null ? () => undefined : showToast);
+
+  // Unread = other people's lines since the chat sheet was last open (the badge is only drawn below 1024).
+  useEffect(() => {
+    const last = snap.chat[snap.chat.length - 1];
+    if (last === undefined || last.id === seenLines.current) return;
+    const from = snap.chat.findIndex((l) => l.id === seenLines.current) + 1;
+    seenLines.current = last.id;
+    if (chatOpen) return;
+    const added = snap.chat.slice(from).filter((l) => l.kind !== 'system' && l.seat !== view?.me.seat).length;
+    if (added > 0) setUnread((n) => n + added);
+  }, [snap.chat, chatOpen, view]);
+
+  const host = room?.host ?? null;
+  const addHouseBot = useCallback(
+    (seat: SeatIndex | null) => {
+      const v = client.getSnapshot().view;
+      if (host === null || v === null) return;
+      void host.addBot(seat, houseBotSpec(v, (n) => t('bot.houseName', { n: String(n) }))).then((ack) => {
+        if (!ack.ok && ack.code === 'E-ROOM-SEATS-FULL') showToast(t('err.seatsFull'));
+      });
+    },
+    [client, host, t],
+  );
+  const toggleMute = useCallback((seat: SeatIndex) => {
+    setMuted((m) => {
+      const next = new Set(m);
+      if (!next.delete(seat)) next.add(seat);
+      return next;
+    });
+  }, []);
+  const askKick = useCallback((seat: SeatIndex) => setKick(seat), []);
+  const openHelp = useCallback((topic: 'fair' | 'connect') => setHelp(topic), []);
+  useEffect(() => {
+    if (help !== null) requestAnimationFrame(() => document.getElementById(`help-${help}`)?.scrollIntoView?.({ block: 'start' }));
+  }, [help]);
+
+  return useMemo<FriendTable>(() => {
+    if (room === null || view === null) {
+      return { hud: null, invite: null, banners: null, overlay: null, side: null, layers: null, muted: null, onHelp: undefined, addHouseBot, toggleMute, askKick };
+    }
+    const paused = snap.conn.stage === 'host_lost';
+    const panel = <ChatPanel lines={snap.chat} notices={snap.notices} view={view} muted={muted} onSend={(text) => client.chat(text)} paused={paused} />;
+    const invite = snap.conn.stage === 'opening_room' ? null : (snap.host?.invite ?? client.inviteInfo());
+    const waiting = view.room.phase === 'WAITING' || view.room.phase === 'OPENING';
+    const others = view.seats.some((s) => s.occupant !== null && !s.occupant.isMe && s.occupant.kind === 'human');
+    const freeSeat = view.seats.some((s) => s.occupant === null);
+    const overlay = !waiting ? null : host !== null ? (
+      <InviteCard
+        invite={invite}
+        compact={others}
+        canStart={canStart(view)}
+        onStart={() => host.start()}
+        onAddBot={freeSeat ? () => addHouseBot(null) : null}
+      />
+    ) : (
+      <p className="rounded-lg bg-raised/92 px-5 py-4 text-body shadow-e2" data-testid="R-02.waitingHost">
+        {t('invite.waitingHost')}
+      </p>
+    );
+    const kickName = kick === null ? '' : (view.seats.find((s) => s.seat === kick)?.occupant?.name ?? '');
+    const lost = snap.conn.stage === 'host_lost' && snap.conn.hostLost !== null ? snap.conn.hostLost : null;
+    return {
+      hud: {
+        code: invite?.display ?? null,
+        reconnecting: snap.conn.reconnecting,
+        chat: {
+          unread,
+          onOpen: () => {
+            setChatOpen(true);
+            setUnread(0);
+          },
+        },
+      },
+      invite,
+      banners: <FriendBanners snap={snap} role={room.role} />,
+      overlay,
+      side: panel,
+      layers: (
+        <>
+          <Sheet
+            open={chatOpen}
+            onOpenChange={(o) => {
+              setChatOpen(o);
+              setUnread(0);
+            }}
+            title={t('chat.tab')}
+            closeLabel={t('common.close')}
+            testId="T-03.sheet"
+          >
+            <div className="flex h-[min(var(--sheet-max-h),45dvh)] flex-col">{panel}</div>
+          </Sheet>
+          <Sheet open={help !== null} onOpenChange={(o) => !o && setHelp(null)} title={t('menu.help')} closeLabel={t('common.close')} testId="S-03.sheet">
+            <HelpSection />
+          </Sheet>
+          <ConfirmDialog
+            open={kick !== null}
+            onOpenChange={(o) => !o && setKick(null)}
+            title={t('kick.title', { name: kickName })}
+            body={t('kick.body')}
+            safeLabel={t('common.cancel')}
+            confirmLabel={t('kick.cta')}
+            onConfirm={() => kick !== null && host?.kick(kick)}
+            testId="T-01.kickDialog"
+          />
+          {lost !== null && room.role === 'guest' ? <HostLostOverlay key={lost.deadlineMs} deadlineMs={lost.deadlineMs} onLeave={onLeave} /> : null}
+        </>
+      ),
+      muted,
+      onHelp: openHelp,
+      addHouseBot,
+      toggleMute,
+      askKick,
+    };
+  }, [room, view, snap, client, host, muted, kick, help, chatOpen, unread, t, addHouseBot, toggleMute, askKick, openHelp, onLeave]);
+}

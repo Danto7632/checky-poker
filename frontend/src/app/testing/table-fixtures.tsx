@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react';
 import { vi, type Mock } from 'vitest';
 import type { PlayerView } from '@checky/engine/protocol';
-import { createFakeClient, type FakeClient } from '@/session';
+import { createFakeClient, type ClientSnapshot, type FakeClient } from '@/session';
 import { TableActionsContext, type TableActions } from '../table/TableActionsContext';
 import { renderI18n } from './render';
 import type { Lang } from '@checky/engine/protocol';
@@ -14,10 +14,17 @@ export function fakeView(scenario: string): PlayerView {
   return view;
 }
 
-export type StubActions = { [K in keyof TableActions]: Mock<TableActions[K]> };
+type Commands = Omit<TableActions, 'role' | 'host'>;
+export type StubActions = { [K in keyof Commands]: Mock<Commands[K]> } & Pick<TableActions, 'role' | 'host'>;
 
-export function stubActions(): StubActions {
+export function stubActions(over: Partial<Pick<TableActions, 'role' | 'host'>> = {}): StubActions {
   return {
+    role: over.role ?? 'practice',
+    host: over.host ?? null,
+    closeRoom: vi.fn<TableActions['closeRoom']>(),
+    addHouseBot: vi.fn<TableActions['addHouseBot']>(),
+    toggleMute: vi.fn<TableActions['toggleMute']>(),
+    askKick: vi.fn<TableActions['askKick']>(),
     act: vi.fn<TableActions['act']>(() => Promise.resolve({ ok: true })),
     sit: vi.fn<TableActions['sit']>(),
     refill: vi.fn<TableActions['refill']>(),
@@ -46,5 +53,52 @@ export function sittingOutClient(): FakeClient {
   const seats = v.seats.map((x) => (x.occupant?.isMe ? { ...x, occupant: { ...x.occupant, inHand: null } } : x));
   // One stable snapshot object: useSyncExternalStore re-renders forever if getSnapshot returns a new one each call.
   const next = { ...snap, view: { ...v, seats } };
+  return { ...base, getSnapshot: () => next };
+}
+
+/** A fake client whose snapshot a test can change: push() swaps the snapshot and notifies subscribers like session. */
+export interface LiveClient extends FakeClient {
+  push(next: ClientSnapshot | ((current: ClientSnapshot) => ClientSnapshot)): void;
+}
+
+export function liveClient(scenario: string | ClientSnapshot): LiveClient {
+  const base = createFakeClient(typeof scenario === 'string' ? scenario : 'waiting');
+  let snap = typeof scenario === 'string' ? base.getSnapshot() : scenario;
+  const listeners = new Set<() => void>();
+  return {
+    ...base,
+    getSnapshot: () => snap,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    push(next) {
+      snap = typeof next === 'function' ? next(snap) : next;
+      for (const l of [...listeners]) l();
+    },
+  };
+}
+
+/** The snapshot with its view replaced (the rest kept). */
+export function withView(snap: ClientSnapshot, view: PlayerView): ClientSnapshot {
+  return { ...snap, view };
+}
+
+/** A view with parts replaced (room and me merged, the rest swapped). */
+export function patchView(view: PlayerView, over: { room?: Partial<PlayerView['room']>; me?: Partial<PlayerView['me']>; hand?: PlayerView['hand']; seats?: PlayerView['seats']; result?: PlayerView['result'] }): PlayerView {
+  return {
+    ...view,
+    ...(over.hand !== undefined ? { hand: over.hand } : {}),
+    ...(over.seats !== undefined ? { seats: over.seats } : {}),
+    ...(over.result !== undefined ? { result: over.result } : {}),
+    room: { ...view.room, ...over.room },
+    me: { ...view.me, ...over.me },
+  };
+}
+
+/** A fake client whose snapshot is `scenario` with the view changed by `edit` (stable reference). */
+export function editedClient(scenario: string, edit: (snap: ClientSnapshot) => ClientSnapshot): FakeClient {
+  const base = createFakeClient(scenario);
+  const next = edit(base.getSnapshot());
   return { ...base, getSnapshot: () => next };
 }

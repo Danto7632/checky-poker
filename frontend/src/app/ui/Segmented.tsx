@@ -1,8 +1,12 @@
 // Segmented single choice (components.md 1.6): Radix RadioGroup = role="radiogroup" + role="radio", arrow keys
 // move and select. 44 px items, tabular numbers, the selected item gets --ink-700 and a 2 px --text underline.
 // When the visible label is shortened ("30s"), `srLabel` gives the full accessible name ("30 seconds").
-// Items keep their 56 px minimum and wrap to a second row on very narrow screens (320 px at 200 % zoom) instead of
-// being clipped.
+// Width (components 1.6: 56 px minimum, flex-wrap when the items do not fit one row): every item starts from the same
+// 56 px basis and grows by an equal share, so a row's items are equal width. The minimum width is left to the label
+// (no min-w-*): a flex row breaks lines by each item's minimum, and an explicit 56 px minimum let a 76 px "250/500"
+// shrink to 71.5 px at 320 px instead of moving to the next row, where the group's overflow clip cut it (MS-R1 run 2
+// D-MS1R2-1). break-keep keeps a Japanese label whole like an English word; a label wider than the whole row — none
+// today — is capped at the row and wraps inside its item (max-w-full + break-words) rather than being cut.
 import { useId } from 'react';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 
@@ -46,7 +50,7 @@ export function Segmented<V extends string>({ label, options, value, onChange, d
             value={o.value}
             aria-label={o.srLabel}
             data-testid={o.testId}
-            className="num min-h-11 min-w-14 flex-1 border-b-2 border-transparent px-3 text-body text-muted-foreground transition-colors motion-transition hover:text-foreground data-[state=checked]:border-foreground data-[state=checked]:bg-ink-700 data-[state=checked]:text-foreground"
+            className="num min-h-11 max-w-full grow basis-14 border-b-2 break-words break-keep border-transparent px-3 text-body text-muted-foreground transition-colors motion-transition hover:text-foreground data-[state=checked]:border-foreground data-[state=checked]:bg-ink-700 data-[state=checked]:text-foreground"
           >
             {o.label}
           </RadioGroup.Item>

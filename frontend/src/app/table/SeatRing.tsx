@@ -1,13 +1,22 @@
 // Places every seat and its BetPill on the felt (layout.ts). Positions are CSS custom properties so one element
-// serves layout B (< 768, --bx/--by) and layouts A/C (>= 768, --x/--y) without re-rendering on resize.
+// serves layout B (< 768: --bx/--by + --bty, the block edge that sits on the place) and layouts A/C (>= 768: --x/--y,
+// the avatar centre) without re-rendering on resize.
+// BetPill: hung on the place wrapper, 4 px from what it sits against, so a growing block never meets it — B: below an
+// opponent's block, above mine (F-JN-B1); A and C minimum: layout.ts pillAnchorA — beside the avatar, 4 px outside its
+// turn ring (top-aligned with it: the A wrapper's top is the avatar's top and its centre the avatar's centre) or above the block
+// (w5-r1-design-pre 9.1 ⑤). Both pills are rendered and CSS shows the one of the current layout. Their wrappers are
+// flex boxes: as block boxes the inline-flex pill sat on a text baseline, up to 3 px off the edge it is measured from
+// (the ja font's taller line box brought the pill within 3.1 px of a D button — measured).
+// `muted` is given in friend rooms only: then every other seat gets its Popover (Seat `menu`).
 import type { CSSProperties } from 'react';
 import type { HandResult, HandView, PlayerView, RoomPhase } from '@checky/engine/protocol';
 import { defaults } from '@/config';
 import { BetPill } from './BetPill';
 import { handInPlay, seatTurnClock } from './format';
-import { betPillPoint, screenPosition, seatPointA, seatPointB } from './layout';
+import { pillAnchorA, screenPosition, seatPlaceB, seatPointA, type PillAnchorA, type PlaceB } from './layout';
 import { Seat } from './Seat';
 import { SeatEmpty } from './SeatEmpty';
+import { useTableActions } from './TableActionsContext';
 
 function wonBySeat(result: HandResult | null, seat: number): number | null {
   if (result === null) return null;
@@ -29,13 +38,24 @@ function lastActionOf(hand: HandView | null, seat: number) {
   return null;
 }
 
-const pos = (a: { x: number; y: number }, b: { x: number; y: number }): CSSProperties =>
-  ({ '--x': `${a.x}%`, '--y': `${a.y}%`, '--bx': `${b.x}%`, '--by': `${b.y}%` }) as CSSProperties;
+const pos = (a: { x: number; y: number }, b: PlaceB): CSSProperties =>
+  ({ '--x': `${a.x}%`, '--y': `${a.y}%`, '--bx': b.left, '--by': b.top, '--bty': b.anchor === 'bottom' ? '-100%' : '0%' }) as CSSProperties;
 
-const PLACE = 'absolute left-(--bx) top-(--by) -translate-x-1/2 -translate-y-1/2 md:left-(--x) md:top-(--y)';
+const PLACE = 'absolute left-(--bx) top-(--by) -translate-x-1/2 translate-y-(--bty) md:left-(--x) md:top-(--y) md:-translate-y-1/2';
+/**
+ * Layout A pill against the place wrapper, measured from its centre line (the avatar's): half the avatar + 8 px — the
+ * turn ring's 4 px outset (TurnTimer -inset-1) + a 4 px gap, so the pill clears the ring as well as the avatar (lead
+ * R1-L16; at 4 px from the avatar the ring touched the pill on every turn of that seat).
+ */
+const PILL_A: Record<PillAnchorA, string> = {
+  left: 'top-0 right-[calc(50%+var(--avatar)/2+var(--s-2))]',
+  right: 'top-0 left-[calc(50%+var(--avatar)/2+var(--s-2))]',
+  above: 'bottom-full left-1/2 mb-1 -translate-x-1/2',
+};
 
-export function SeatRing({ view, phase }: { view: PlayerView; phase: RoomPhase }) {
+export function SeatRing({ view, phase, muted = null }: { view: PlayerView; phase: RoomPhase; muted?: ReadonlySet<number> | null }) {
   const { seats, hand, result, room, me } = view;
+  const { role } = useTableActions();
   const count = seats.length;
   const turnKey = hand === null ? 'none' : `${hand.handId}:${hand.turnSeq}`;
   return (
@@ -43,35 +63,40 @@ export function SeatRing({ view, phase }: { view: PlayerView; phase: RoomPhase }
       {seats.map((s) => {
         const position = screenPosition(s.seat, me.seat, count);
         const a = seatPointA(position, count);
-        const b = seatPointB(position, count);
+        const b = seatPlaceB(position, count);
         const bet = s.occupant?.inHand?.bet ?? 0;
+        const anchor = pillAnchorA(position, count);
         return (
-          <div key={s.seat}>
-            <div className={PLACE} style={pos(a, b)}>
-              {s.occupant === null ? (
-                <SeatEmpty seat={s.seat} />
-              ) : (
-                <Seat
-                  seat={s.seat}
-                  occupant={s.occupant}
-                  isToAct={hand?.toAct === s.seat}
-                  turn={seatTurnClock(s, hand, room.settings, defaults)}
-                  turnKey={turnKey}
-                  frozen={phase === 'PAUSED'}
-                  inPlay={handInPlay(phase)}
-                  lastAction={lastActionOf(hand, s.seat)}
-                  isButton={hand?.buttonSeat === s.seat}
-                  isSB={hand?.sbSeat === s.seat}
-                  isBB={hand?.bbSeat === s.seat}
-                  wonAmount={wonBySeat(result, s.seat)}
-                />
-              )}
-            </div>
+          <div key={s.seat} className={PLACE} style={pos(a, b)} data-testid={`T-01.place${s.seat}`}>
             {bet > 0 ? (
-              <div className={`${PLACE} z-(--z-bet)`} style={pos(betPillPoint(a), betPillPoint(b))}>
-                <BetPill amount={bet} />
-              </div>
+              <>
+                <div className={`absolute left-1/2 z-(--z-bet) flex -translate-x-1/2 md:hidden ${position === 0 ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
+                  <BetPill amount={bet} />
+                </div>
+                <div className={`absolute z-(--z-bet) hidden md:flex ${PILL_A[anchor]}`} data-pill-anchor={anchor}>
+                  <BetPill amount={bet} />
+                </div>
+              </>
             ) : null}
+            {s.occupant === null ? (
+              <SeatEmpty seat={s.seat} />
+            ) : (
+              <Seat
+                seat={s.seat}
+                occupant={s.occupant}
+                isToAct={hand?.toAct === s.seat}
+                turn={seatTurnClock(s, hand, room.settings, defaults)}
+                turnKey={turnKey}
+                frozen={phase === 'PAUSED'}
+                inPlay={handInPlay(phase)}
+                lastAction={lastActionOf(hand, s.seat)}
+                isButton={hand?.buttonSeat === s.seat}
+                isSB={hand?.sbSeat === s.seat}
+                isBB={hand?.bbSeat === s.seat}
+                wonAmount={wonBySeat(result, s.seat)}
+                menu={muted !== null && !s.occupant.isMe ? { muted: muted.has(s.seat), canKick: role === 'host' && s.occupant.kind !== 'bot' } : null}
+              />
+            )}
           </div>
         );
       })}

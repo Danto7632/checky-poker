@@ -1,0 +1,195 @@
+// T-05 by role (AC-7 US12 AC4, AC-15 3, w5-r1-design-pre 4 c/d): practice / host / guest sections, the host's pause
+// row through the pause table, Change blinds, CLOSING_AFTER_HAND, Sit back in hidden at stack 0, Copy invite link.
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PlayerView } from '@checky/engine/protocol';
+import { createFakeClient, type FakeClient } from '@/session';
+import { renderI18n } from '../testing/render';
+import { editedClient, liveClient, patchView, withView } from '../testing/table-fixtures';
+import { Toaster } from '../ui/Toast';
+import { TableScreen } from './TableScreen';
+
+afterEach(cleanup);
+
+type Role = 'practice' | 'host' | 'guest';
+
+function show(client: FakeClient, role: Role, lang: 'en' | 'ja' = 'en') {
+  const onCloseRoom = vi.fn();
+  const common = { computeMetrics: undefined, liveOdds: false, onLiveOdds: vi.fn(), onLeave: vi.fn(), onRestart: vi.fn() };
+  renderI18n(
+    <>
+      <Toaster />
+      {role === 'practice' ? (
+        <TableScreen client={client} {...common} />
+      ) : (
+        <TableScreen client={client} room={{ role, host: role === 'host' ? client : null, onCloseRoom, onCancelWait: vi.fn() }} {...common} />
+      )}
+    </>,
+    lang,
+  );
+  return { onCloseRoom, count: (m: string) => client.calls.filter((c) => c.method === m).length, client };
+}
+
+async function openMenu() {
+  const menu = screen.getByTestId('T-01.menu');
+  menu.focus();
+  fireEvent.click(menu);
+  return { menu, sheet: await screen.findByTestId('T-05.sheet') };
+}
+
+const edit = (scenario: string, f: (v: PlayerView) => PlayerView) => editedClient(scenario, (s) => withView(s, f(s.view!)));
+const titles = (sheet: HTMLElement) => within(sheet).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+
+describe('sections by role', () => {
+  it.each([
+    ['practice', 'practice-my-turn', ['Room', 'Game', 'You', 'Help']],
+    ['host', 'my-turn', ['Room', 'Host tools', 'You', 'Help']],
+    ['guest', 'waiting-next', ['Room', 'You', 'Help']],
+  ] as const)('%s: %j', async (role, scenario, expected) => {
+    show(createFakeClient(scenario), role);
+    const { sheet } = await openMenu();
+    expect(titles(sheet)).toEqual(expected);
+    expect(within(sheet).queryByTestId('T-05.host') === null).toBe(role !== 'host');
+    // Friend rooms: Copy invite link for host AND guest (D28 / D-7), the live-odds status line, Is this fair?
+    expect(within(sheet).queryByTestId('T-05.copyInvite') === null).toBe(role === 'practice');
+    expect(within(sheet).queryByTestId('T-05.fair') === null).toBe(role === 'practice');
+  });
+
+  // R1 close (w5-r1-design-pre 9.7 1): two fixed sentences. The old "{state}" slot read "Live odds: off — everyone
+  // sees only their own" with odds off, a sentence that is only true while they are on.
+  it.each([
+    ['en', false, 'Live odds: off'],
+    ['en', true, 'Live odds: on — everyone sees only their own'],
+    ['ja', false, 'リアルタイム勝率：オフ'],
+    ['ja', true, 'リアルタイム勝率：オン（各自、自分の分だけ）'],
+  ] as const)('guest (%s), live odds %s: the status line reads %j; no toggle for a guest', async (lang, on, text) => {
+    show(edit('waiting-next', (v) => ({ ...v, room: { ...v.room, settings: { ...v.room.settings, liveEquity: on } } })), 'guest', lang);
+    const { sheet } = await openMenu();
+    expect(within(sheet).getByTestId('T-05.liveOddsStatus').textContent).toBe(text);
+    expect(within(sheet).queryByTestId('T-05.liveOdds')).toBeNull();
+  });
+
+  it('practice Help is Keyboard shortcuts only (no Is this fair?, no Connection tips — 9.7 8)', async () => {
+    show(createFakeClient('practice-my-turn'), 'practice');
+    const { sheet } = await openMenu();
+    const heading = within(sheet).getByRole('heading', { level: 3, name: 'Help' });
+    const after: Element[] = [];
+    for (let n = heading.nextElementSibling; n !== null && n.tagName !== 'H3'; n = n.nextElementSibling) after.push(n);
+    expect(after.filter((n) => n.querySelector('[role="switch"], button') !== null || n.matches('button')).map((n) => n.textContent?.trim())).toEqual(['Keyboard shortcuts']);
+    expect(within(sheet).queryByTestId('T-05.connectTips')).toBeNull();
+    expect(within(sheet).queryByTestId('T-05.liveOddsStatus')).toBeNull();
+  });
+});
+
+describe('host tools', () => {
+  it('Lock room, Change blinds (the four presets, from the next hand), Bot chatter, Live odds, Close room…', async () => {
+    const { count, client, onCloseRoom } = show(createFakeClient('my-turn'), 'host');
+    const { sheet } = await openMenu();
+    const host = within(sheet).getByTestId('T-05.host');
+    expect(within(host).getByText('Players already seated can still reconnect.')).toBeTruthy();
+    fireEvent.click(within(host).getByTestId('T-05.lock'));
+    expect(client.calls.find((c) => c.method === 'lock')!.args).toEqual([true]);
+    expect(within(host).getByText('Change blinds')).toBeTruthy();
+    expect(within(host).getByText('From the next hand')).toBeTruthy();
+    fireEvent.click(within(host).getByTestId('T-05.blinds500')); // the fixture's pending 100/200 is the current choice
+    expect(client.calls.find((c) => c.method === 'setBlinds')!.args).toEqual([250, 500]);
+    fireEvent.click(within(host).getByTestId('T-05.liveOdds'));
+    expect(client.calls.find((c) => c.method === 'setOption')!.args).toEqual([{ liveEquity: true }]);
+    fireEvent.click(within(host).getByTestId('T-05.close'));
+    expect(onCloseRoom).toHaveBeenCalledTimes(1);
+    expect(count('close')).toBe(0); // R-08 asks first
+  });
+
+  it('pending blinds show next to the Blinds line ("→ 100/200 next hand")', async () => {
+    show(edit('my-turn', (v) => patchView(v, { room: { pendingSettings: { sb: 100, bb: 200 } } })), 'host');
+    const { sheet } = await openMenu();
+    expect(within(sheet).getByTestId('T-05.blindsPending').textContent).toBe('→ 100/200 next hand');
+  });
+
+  it.each([
+    ['running, in a hand', (v: PlayerView) => patchView(v, { room: { phase: 'IN_HAND', paused: false } }), 'T-05.pause', 'Pause after this hand', 'pause'],
+    ['running, between hands', (v: PlayerView) => patchView(v, { room: { phase: 'BETWEEN_HANDS', paused: false }, me: { legal: null } }), 'T-05.pause', 'Pause', 'pause'],
+    ['pending', (v: PlayerView) => patchView(v, { room: { phase: 'IN_HAND', paused: true } }), 'T-05.keepPlaying', 'Keep playing', 'resume'],
+    ['paused', (v: PlayerView) => patchView(v, { room: { phase: 'PAUSED', paused: true }, me: { legal: null } }), 'T-05.resume', 'Resume', 'resume'],
+  ] as const)('pause row %s: "%s" -> %s', async (_, f, testId, label, method) => {
+    const { count, client } = show(edit('my-turn', f), 'host');
+    const { menu, sheet } = await openMenu();
+    const row = within(sheet).getByTestId(testId);
+    expect(row.textContent).toBe(label);
+    await act(async () => fireEvent.click(row));
+    expect(count(method)).toBe(1);
+    expect(screen.queryByTestId('T-05.sheet')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(menu));
+    expect(client.calls.filter((c) => c.method === 'pause' || c.method === 'resume')).toHaveLength(1);
+  });
+
+  it('Keep playing (host): "Pause cancelled" is read, and the menu\'s "Pausing" toast closes with the pending state', async () => {
+    const client = liveClient('my-turn');
+    show(client, 'host');
+    const { sheet } = await openMenu();
+    await act(async () => fireEvent.click(within(sheet).getByTestId('T-05.pause')));
+    const live = () => [...document.querySelectorAll('[data-sonner-toast]')].filter((el) => el.getAttribute('data-removed') !== 'true');
+    await waitFor(() => expect(live()).toHaveLength(1));
+    const running = client.getSnapshot();
+    act(() => client.push((s) => withView(s, patchView(s.view!, { room: { paused: true } }))));
+    act(() => client.push(running));
+    await waitFor(() => expect(live()).toHaveLength(0));
+    expect(screen.getByTestId('T-01.announcePolite').textContent).toBe('Pause cancelled');
+  });
+
+  it('CLOSING_AFTER_HAND: no pause row and no Change blinds; Lock, Bot chatter, Live odds and Close room… stay', async () => {
+    show(edit('my-turn', (v) => patchView(v, { room: { phase: 'CLOSING_AFTER_HAND', closingAfterHand: true } })), 'host');
+    const { sheet } = await openMenu();
+    const host = within(sheet).getByTestId('T-05.host');
+    for (const gone of ['T-05.pause', 'T-05.keepPlaying', 'T-05.resume', 'T-05.changeBlinds']) expect(within(host).queryByTestId(gone)).toBeNull();
+    for (const kept of ['T-05.lock', 'T-05.chatter', 'T-05.liveOdds', 'T-05.close']) expect(within(host).getByTestId(kept)).toBeTruthy();
+  });
+});
+
+describe('You: Sit out / Sit back in (US11 AC1; Sit back in hidden at stack 0 in every room — 4 d)', () => {
+  const sittingOut = (stack: number) => (v: PlayerView) => {
+    const seats = v.seats.map((s) => (s.occupant?.isMe ? { ...s, occupant: { ...s.occupant, status: 'SITTING_OUT' as const, stack, inHand: null } } : s));
+    return patchView(v, { seats, me: { status: 'SITTING_OUT', legal: null, holeCards: null } });
+  };
+
+  it.each([
+    ['practice', 'practice-my-turn'],
+    ['host', 'my-turn'],
+    ['guest', 'waiting-next'],
+  ] as const)('%s: sitting out with chips -> Sit back in; with 0 chips -> no Sit back in', async (role, scenario) => {
+    const { count } = show(edit(scenario, sittingOut(5000)), role);
+    let { sheet } = await openMenu();
+    fireEvent.click(within(sheet).getByTestId('T-05.sitIn'));
+    expect(count('sit')).toBe(1);
+    cleanup();
+    show(edit(scenario, sittingOut(0)), role);
+    ({ sheet } = await openMenu());
+    expect(within(sheet).queryByTestId('T-05.sitIn')).toBeNull();
+    expect(within(sheet).queryByText('Sit back in')).toBeNull();
+  });
+
+  it('playing: Sit out; the host\'s Leave table opens R-08 (a host closes the room, never leaves)', async () => {
+    const { client } = show(createFakeClient('my-turn'), 'host');
+    const { sheet } = await openMenu();
+    fireEvent.click(within(sheet).getByTestId('T-05.sitOut'));
+    expect(client.calls.find((c) => c.method === 'sit')!.args).toEqual(['out']);
+    cleanup();
+    const again = show(createFakeClient('my-turn'), 'host');
+    const second = await openMenu();
+    await act(async () => fireEvent.click(within(second.sheet).getByTestId('T-05.leave')));
+    expect(again.onCloseRoom).toHaveBeenCalledTimes(1);
+    expect(again.count('leave')).toBe(0);
+  });
+});
+
+describe('Help in the table: a sheet, no navigation (AC-10)', () => {
+  it('Is this fair? and Connection tips open the Help sheet over the table; the table stays', async () => {
+    show(createFakeClient('waiting-next'), 'guest');
+    const { sheet } = await openMenu();
+    fireEvent.click(within(sheet).getByTestId('T-05.fair'));
+    const help = await screen.findByTestId('S-03.sheet');
+    expect(within(help).getByText('Is this fair?', { selector: 'h3' })).toBeTruthy();
+    expect(within(help).getByTestId('S-03.connect')).toBeTruthy();
+    expect(screen.getByTestId('T-01.felt')).toBeTruthy();
+  });
+});

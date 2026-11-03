@@ -30,6 +30,19 @@ export function Toaster() {
   );
 }
 
-export function showToast(message: string): void {
-  toast(message);
+export type ToastId = string | number;
+
+/**
+ * One sentence, 4 s. `announce: false` is for a toast whose sentence the table's own polite region already reads at
+ * the same moment (TableAnnouncer — menu Pause's "Pausing before the next hand"): sonner's list is a polite live
+ * region too, so the sentence was read twice (MS-R0-3 fix 4 review O-17). The text stays on screen, hidden from the
+ * accessibility tree, and the announcer remains the one spoken copy.
+ */
+export function showToast(message: string, opts: { announce?: boolean } = {}): ToastId {
+  return toast(opts.announce === false ? <span aria-hidden="true">{message}</span> : message);
+}
+
+/** Closes a toast early — a toast that states a condition goes when the condition ends (components 1.10, run 4 O-1). */
+export function dismissToast(id: ToastId): void {
+  toast.dismiss(id);
 }

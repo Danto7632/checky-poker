@@ -1,16 +1,23 @@
-// TableScreen (T-01, T-02 result, T-05 menu, T-06 refill) — assembly only (design-handoff 4.1, <= 150 lines). One
-// subscription (useTableClient); children get props; commands go through TableActionsContext. States: view === null
-// -> 300 ms nothing, then skeletons · alert (E-ENG-INVARIANT) -> AlertScreen · else the table (worker crash: PracticeScreen).
+// TableScreen (T-01, T-02 result, T-05 menu, T-06 refill; friend room R-02 / R-06 / T-03 / T-04) — assembly only
+// (design-handoff 4.1). One subscription (useTableClient); children get props; commands go through
+// TableActionsContext. States: view === null -> 300 ms nothing, then skeletons · alert (E-ENG-INVARIANT) ->
+// AlertScreen · else the table (worker crash: PracticeScreen / HostScreen).
 // W5 R0-2 (R0-L19): the felt holds seats + FeltCentre (pot on the board) only; whatever can be pressed next lives in
 // the bottom slot (BottomSlot), my area row keeps hole cards, live odds and the hand result.
+// Practice when `room` is absent (the client is a PracticeTableClient); a friend room passes `room` and
+// room/useFriendTable adds its pieces. Live odds: practice = the player's toggle, friend room = the room setting
+// (each device computes only its own, SS21 — off by default, DV27).
 import { useCallback, useMemo, useState } from 'react';
-import { defaults } from '@/config';
-import type { PracticeTableClient } from '@/session';
+import { defaults, flags } from '@/config';
+import type { DevTap, PracticeTableClient, TableClient } from '@/session';
 import { useI18n } from '../i18n/useT';
+import { useFriendTable, type FriendRoom } from '../room/useFriendTable';
+import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/Dialog';
 import { ActionBar } from './ActionBar';
 import { AlertScreen } from './AlertScreen';
 import { BottomSlot } from './BottomSlot';
+import { DevPanel } from './DevPanel';
 import { Felt } from './Felt';
 import { FeltCentre } from './FeltCentre';
 import { formatChips, inLiveHand, mustRefill, pauseState, potTotal, seatTurnClock } from './format';
@@ -29,36 +36,51 @@ import { useShortcuts } from './useShortcuts';
 import { useTableClient } from './useTableClient';
 import { useTimeoutToast } from './useTimeoutToast';
 
-export interface TableScreenProps {
-  client: PracticeTableClient;
+interface Common {
   computeMetrics: ComputeMetrics | undefined;
   liveOdds: boolean;
   onLiveOdds: (on: boolean) => void;
   /** Leave + dispose + go home (owned by the route screen). */
   onLeave: () => void;
-  /** New table with the same settings. */
+  /** Practice: a new table with the same settings. */
   onRestart: () => void;
+  /** Dev server / E2E builds: this client's session dev tap. */
+  devTap?: (() => DevTap | null) | undefined;
 }
+export type TableScreenProps = Common & ({ client: PracticeTableClient; room?: undefined } | { client: TableClient; room: FriendRoom });
 
-export function TableScreen({ client, computeMetrics, liveOdds, onLiveOdds, onLeave, onRestart }: TableScreenProps) {
+const DEV = import.meta.env.DEV || flags.E2E;
+
+export function TableScreen(props: TableScreenProps) {
+  const { client, computeMetrics, liveOdds, onLiveOdds, onLeave, onRestart, devTap } = props;
+  const room = props.room ?? null;
+  // Who controls the pause: practice (the player) or the friend-room host; a guest controls nothing.
+  const controller = props.room === undefined ? props.client : props.room.host;
   const { t, lang } = useI18n();
   const snap = useTableClient(client);
   const view = snap.view;
+  const friend = useFriendTable(client, snap, room, onLeave);
   const [menuOpen, setMenuOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [shortcuts, setShortcuts] = useState(true);
 
   const actions = useMemo<TableActions>(
     () => ({
+      role: room === null ? 'practice' : room.role,
+      host: room?.host ?? null,
       act: (a) => client.act(a),
       sit: (m) => client.sit(m),
       refill: () => client.refill(),
-      pause: () => client.pause(),
-      resume: () => client.resume(),
-      setOption: (o) => client.setOption(o),
-      requestLeave: () => (inLiveHand(client.getSnapshot().view) ? setLeaveOpen(true) : onLeave()),
+      pause: () => controller?.pause(),
+      resume: () => controller?.resume(),
+      setOption: (o) => controller?.setOption(o),
+      requestLeave: () => (room?.role === 'host' ? room.onCloseRoom() : inLiveHand(client.getSnapshot().view) ? setLeaveOpen(true) : onLeave()),
+      closeRoom: () => room?.onCloseRoom(),
+      addHouseBot: friend.addHouseBot,
+      toggleMute: friend.toggleMute,
+      askKick: friend.askKick,
     }),
-    [client, onLeave],
+    [client, controller, room, onLeave, friend.addHouseBot, friend.toggleMute, friend.askKick],
   );
 
   const hand = view?.hand ?? null;
@@ -70,14 +92,15 @@ export function TableScreen({ client, computeMetrics, liveOdds, onLiveOdds, onLe
   const [preOn, setPreOn] = usePreAction({ handId: hand?.handId ?? '', legal, turnKey, seat, onAct: actPre });
   useShortcuts(shortcuts && view !== null, {
     p: () => {
-      if (view === null || mustRefill(view)) return; // refill first (R0-L3): RESUME would be dropped
-      if (pauseState(view.room.paused, view.room.phase) === 'running') client.pause();
-      else client.resume(); // pending -> keep playing (cancel), paused -> resume
+      if (room !== null || view === null || mustRefill(view)) return; // practice only (the host has no P); refill first (R0-L3)
+      if (pauseState(view.room.paused, view.room.phase) === 'running') actions.pause();
+      else actions.resume(); // pending -> keep playing (cancel), paused -> resume
     },
   });
 
   if (snap.alert !== null) {
-    return <AlertScreen code={snap.alert.code} onResume={() => client.resume()} onRestart={onRestart} onLeave={onLeave} />;
+    const exits = room?.role === 'host' ? { kind: 'host' as const, onCloseRoom: room.onCloseRoom } : { kind: 'practice' as const, onRestart, onLeave };
+    return <AlertScreen code={snap.alert.code} onResume={actions.resume} exits={exits} />;
   }
   if (view === null) return <TableLoading />;
 
@@ -86,36 +109,64 @@ export function TableScreen({ client, computeMetrics, liveOdds, onLiveOdds, onLe
   const myTurnClock = mySeatView ? seatTurnClock(mySeatView, hand, view.room.settings, defaults) : null;
   const pot = potTotal(hand, view.seats);
   const inHandNotMyTurn = legal === null && inLiveHand(view) && me?.inHand?.allIn !== true;
+  // Practice: the player's toggle; friend room: the host's room setting (SS21 — each player sees only their own).
+  const oddsOn = room === null ? liveOdds : view.room.settings.liveEquity;
+  const waitingNext = room?.role === 'guest' && view.me.status === 'WAITING_NEXT';
 
   return (
     <TableActionsContext.Provider value={actions}>
       <TableLayout
         seatCards={view.seats.some((s) => (s.occupant?.inHand?.cards ?? null) !== null)}
         seatCount={view.seats.length}
-        hud={<TableHud view={view} onOpenMenu={() => setMenuOpen(true)} />}
+        heroOdds={oddsOn && me !== null}
+        hud={<TableHud view={view} onOpenMenu={() => setMenuOpen(true)} friend={friend.hud} />}
+        banners={friend.banners}
+        overlay={friend.overlay}
+        side={friend.side}
         felt={
           <Felt>
-            <SeatRing view={view} phase={view.room.phase} />
+            <SeatRing view={view} phase={view.room.phase} muted={friend.muted} />
             <FeltCentre view={view} />
           </Felt>
         }
-        hero={
+        heroCards={view.me.holeCards ? <HoleCards cards={view.me.holeCards} /> : null}
+        heroInfo={
           <>
-            {view.me.holeCards ? <HoleCards cards={view.me.holeCards} /> : null}
-            <LiveOdds view={view} compute={computeMetrics} enabled={liveOdds} />
+            <LiveOdds view={view} compute={computeMetrics} enabled={oddsOn} />
             <HandResult view={view} />
+            {waitingNext ? (
+              <div className="flex items-center gap-3" data-testid="T-01.waitingNext">
+                <p className="text-body text-muted-foreground">{t('table.waitingNext')}</p>
+                <Button size="sm" onClick={room.onCancelWait} data-testid="T-01.cancelWait">
+                  {t('table.cancelWait')}
+                </Button>
+              </div>
+            ) : null}
           </>
         }
         actionBar={
           <BottomSlot
             view={view}
             notices={snap.notices}
+            disabled={snap.conn.reconnecting}
             act={legal !== null && me !== null ? <ActionBar legal={legal} seat={seat} pot={pot} myBet={me.inHand?.bet ?? 0} bb={view.room.settings.bb} turn={myTurnClock} turnKey={turnKey} shortcuts={shortcuts} onAct={actions.act} /> : null}
             pre={inHandNotMyTurn ? <PreActionToggle on={preOn} onChange={setPreOn} /> : null}
           />
         }
       />
-      <TableMenu open={menuOpen} onOpenChange={setMenuOpen} view={view} liveOdds={liveOdds} onLiveOdds={onLiveOdds} shortcuts={shortcuts} onShortcuts={setShortcuts} />
+      <TableMenu
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        view={view}
+        liveOdds={liveOdds}
+        onLiveOdds={onLiveOdds}
+        shortcuts={shortcuts}
+        onShortcuts={setShortcuts}
+        invite={friend.invite}
+        onHelp={friend.onHelp}
+        dev={DEV && devTap !== undefined ? <DevPanel tap={devTap} /> : null}
+      />
+      {friend.layers}
       <TableAnnouncer view={view} myTurn={legal !== null ? myTurnClock : null} />
       <ConfirmDialog
         open={leaveOpen}

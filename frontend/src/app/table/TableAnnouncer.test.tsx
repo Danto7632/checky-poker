@@ -278,3 +278,73 @@ describe('TableAnnouncer: repeats are inserted again, so they are read again (R0
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+// 2-3 K2 (lead R1 kickoff) — fix 4 review O-16 and the 3rd-round design items c and the guest rule of AC-7.
+describe('TableAnnouncer: pause lines (2-3 K2)', () => {
+  const paused = (v: PlayerView, over: Partial<PlayerView['room']>): PlayerView => ({ ...v, room: { ...v.room, ...over } });
+
+  it('O-16: Keep playing answered in the view that hands me the turn reads "Pause cancelled", then the turn line', () => {
+    const before = paused(withActions([]), { paused: true });
+    const after = myTurnAfter([{ seat: others[0]!, type: 'call', to: 100, added: 100 }]);
+    const { rerender } = renderI18n(<TableAnnouncer view={before} myTurn={null} />);
+    rerender(<TableAnnouncer view={after} myTurn={null} />);
+    expect(lines()).toEqual(['Pause cancelled', `${nameOf(others[0]!)}: Called 100`, `Your turn. To call ${toCall}.`]);
+  });
+
+  it('O-16: a pause booked in the view that hands me the turn reads "Pausing ...", then the turn line', () => {
+    const { rerender } = renderI18n(<TableAnnouncer view={withActions([])} myTurn={null} />);
+    rerender(<TableAnnouncer view={paused(myTurnAfter([]), { paused: true })} myTurn={null} />);
+    expect(lines()).toEqual(['Pausing before the next hand', `Your turn. To call ${toCall}.`]);
+  });
+
+  it('the hand ends and the booked pause stops the room in one view: the result, then "Paused"', () => {
+    const live = fakeView('practice-pausing');
+    const stopped = fakeView('practice-paused');
+    const { rerender } = renderI18n(<TableAnnouncer view={{ ...live, result: null }} myTurn={null} />);
+    rerender(<TableAnnouncer view={stopped} myTurn={null} />);
+    expect(lines()).toHaveLength(2);
+    expect(lines()[0]).toMatch(/ wins /);
+    expect(lines()[1]).toBe('Paused');
+  });
+
+  it('practice stopped because I sit out with chips: "Paused while you\'re sitting out" (table.paused.sitOut)', () => {
+    const stopped = fakeView('practice-paused');
+    const seats = stopped.seats.map((s) => (s.occupant?.isMe ? { ...s, occupant: { ...s.occupant, status: 'SITTING_OUT' as const } } : s));
+    const sitOut: PlayerView = { ...stopped, result: null, seats, me: { ...stopped.me, status: 'SITTING_OUT' } };
+    // The same hand one view earlier, still running (no new action in between).
+    const live: PlayerView = { ...sitOut, room: { ...sitOut.room, phase: 'IN_HAND', paused: false } };
+    const { rerender } = renderI18n(<TableAnnouncer view={live} myTurn={null} />);
+    rerender(<TableAnnouncer view={sitOut} myTurn={null} />);
+    expect(lines()).toEqual(["Paused while you're sitting out"]);
+    // ja: the ui-spec value.
+    cleanup();
+    const ja = renderI18n(<TableAnnouncer view={live} myTurn={null} />, 'ja');
+    ja.rerender(<TableAnnouncer view={sitOut} myTurn={null} />);
+    expect(lines()).toEqual(['離席中のため一時停止しています']);
+  });
+
+  it('a friend-room guest never hears the booked pause or its cancel, and hears "Paused by the host" when it stops', () => {
+    const guest = fakeView('waiting-next'); // friend room, me = seat 2, role player
+    expect([guest.room.kind, guest.me.role]).toEqual(['friend', 'player']);
+    const running = { ...guest, result: null };
+    const { rerender } = renderI18n(<TableAnnouncer view={running} myTurn={null} />);
+    rerender(<TableAnnouncer view={paused(running, { paused: true })} myTurn={null} />);
+    expect(polite()).toBe('');
+    rerender(<TableAnnouncer view={running} myTurn={null} />);
+    expect(polite()).toBe('');
+    rerender(<TableAnnouncer view={paused(running, { paused: true })} myTurn={null} />);
+    rerender(<TableAnnouncer view={paused(running, { paused: true, phase: 'PAUSED' })} myTurn={null} />);
+    expect(lines()).toEqual(['Paused by the host']);
+  });
+
+  it('the friend-room host hears the same lines as practice', () => {
+    const host = fakeView('paused'); // friend room, me = seat 0 = host, paused during a hand
+    expect([host.room.kind, host.me.role]).toEqual(['friend', 'host']);
+    const running = paused(host, { paused: false });
+    const { rerender } = renderI18n(<TableAnnouncer view={running} myTurn={null} />);
+    rerender(<TableAnnouncer view={host} myTurn={null} />);
+    expect(lines()).toEqual(['Pausing before the next hand']);
+    rerender(<TableAnnouncer view={running} myTurn={null} />);
+    expect(lines()).toEqual(['Pause cancelled']);
+  });
+});

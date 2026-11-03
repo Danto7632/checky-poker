@@ -8,6 +8,8 @@
 // HUD's and the menu's (a pending pause exists only during a hand, when the slot shows the action bar or Check/Fold).
 // When a `next` card (refill, sit-out) takes the slot the pill is not drawn; NextStatus carries its words, without
 // the button, onto the card's first line.
+// A friend-room guest controls nothing (US12 AC6): the countdown has no Pause, PAUSED reads "Paused by the host" with no
+// button, and a pending pause is never shown to them (ui-spec pause table, "no permission").
 import type { PlayerView } from '@checky/engine/protocol';
 import { useI18n } from '../i18n/useT';
 import { Button } from '../ui/Button';
@@ -36,20 +38,23 @@ function useNextHandText(view: PlayerView): string | null {
 export function NextStatus({ view }: { view: PlayerView }) {
   const t = useI18n().t;
   const { phase, paused } = view.room;
+  const guest = useTableActions().role === 'guest';
   const nextHand = useNextHandText(view);
-  const text = phase === 'PAUSED' ? t('table.paused.self') : phase !== 'BETWEEN_HANDS' ? null : paused ? t('table.pausing') : nextHand;
+  const text = phase === 'PAUSED' ? t(guest ? 'table.paused' : 'table.paused.self') : phase !== 'BETWEEN_HANDS' ? null : paused && !guest ? t('table.pausing') : nextHand;
   return text === null ? null : <span className="num text-small text-muted-foreground">{text}</span>;
 }
 
 export function BetweenHandsCountdown({ view }: { view: PlayerView }) {
   const { t } = useI18n();
   const actions = useTableActions();
+  const guest = actions.role === 'guest';
   const { phase, paused } = view.room;
   const state = pauseState(paused, phase);
   const nextHand = useNextHandText(view);
 
   if (state === 'paused') {
     if (seatedWithChips(view) < 2) return <span className={PILL} data-testid="T-01.pausedPill">{t('table.waitingPlayers')}</span>;
+    if (guest) return <span className={PILL} data-testid="T-01.pausedPill">{t('table.paused')}</span>;
     return (
       <span className={PILL} data-testid="T-01.pausedPill">
         {t('table.paused.self')}
@@ -60,13 +65,15 @@ export function BetweenHandsCountdown({ view }: { view: PlayerView }) {
     );
   }
   if (phase !== 'BETWEEN_HANDS') return null;
-  if (state === 'pending') return <span className={PILL}>{t('table.pausing')}</span>;
+  if (state === 'pending' && !guest) return <span className={PILL}>{t('table.pausing')}</span>;
   return (
     <span className={PILL} data-testid="T-01.countdown">
       <span className="num">{nextHand}</span>
-      <Button variant="ghost" size="sm" onClick={actions.pause} data-testid="T-01.pauseCountdown">
-        {t('table.pause')}
-      </Button>
+      {guest ? null : (
+        <Button variant="ghost" size="sm" onClick={actions.pause} data-testid="T-01.pauseCountdown">
+          {t('table.pause')}
+        </Button>
+      )}
     </span>
   );
 }

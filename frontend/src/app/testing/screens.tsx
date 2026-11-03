@@ -1,11 +1,11 @@
 // The screens this story owns, rendered with real providers for the cross-cutting suites (guardrails, test ids,
 // axe). Each entry resolves once its content is on screen. Tests only.
 import type { ReactElement } from 'react';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { DecisionMetrics } from '@checky/analysis';
 import type { Lang } from '@checky/engine/protocol';
-import { createFakeClient } from '@/session';
+import { createFakeClient, type FakeClient } from '@/session';
 import { AdultCheckSlot } from '../gate/AdultCheckSlot';
 import { AgeBlockedScreen } from '../gate/AgeBlockedScreen';
 import { DisclosureScreen } from '../gate/DisclosureScreen';
@@ -17,6 +17,16 @@ import { AppShell } from '../shell/AppShell';
 import { BootErrorScreen } from '../shell/BootErrorScreen';
 import { NotFoundScreen } from '../shell/NotFoundScreen';
 import { TableScreen } from '../table/TableScreen';
+import { CloseRoomDialog } from '../room/CloseRoomDialog';
+import { ConnectFailure } from '../room/ConnectFailure';
+import { JoiningScreen } from '../room/ConnectStepper';
+import { CreateRoomSheet } from '../room/CreateRoomSheet';
+import { JoinRejected } from '../room/JoinRejected';
+import { RoomClosedSummary } from '../room/RoomClosedSummary';
+import HelpConnectPage from '../settings/HelpConnectPage';
+import { LoadFailScreen } from '../shell/LoadFailScreen';
+import { useT } from '../i18n/useT';
+import { ConfirmDialog } from '../ui/Dialog';
 import { renderRoutes, type Harness } from './render';
 import { sittingOutClient } from './table-fixtures';
 
@@ -37,11 +47,28 @@ function table(scenario: string, metrics?: DecisionMetrics, client = createFakeC
   return <TableScreen client={client} computeMetrics={compute} liveOdds={metrics !== undefined} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} />;
 }
 
+function friend(scenario: string, role: 'host' | 'guest', client: FakeClient = createFakeClient(scenario)): ReactElement {
+  return <TableScreen client={client} room={{ role, host: role === 'host' ? client : null, onCloseRoom: vi.fn(), onCancelWait: vi.fn() }} computeMetrics={undefined} liveOdds={false} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} />;
+}
+/** The seat Popover's kick confirmation as useFriendTable opens it (ui/Dialog ConfirmDialog — the shared alertdialog). */
+function KickConfirm() {
+  const t = useT();
+  return <ConfirmDialog open onOpenChange={vi.fn()} title={t('kick.title', { name: 'Kenji' })} body={t('kick.body')} safeLabel={t('common.cancel')} confirmLabel={t('kick.cta')} onConfirm={vi.fn()} testId="T-01.kickDialog" />;
+}
+const noRejects = { retry: vi.fn(), useHere: vi.fn(), openRoom: vi.fn(), practice: vi.fn(), home: vi.fn(), reload: vi.fn(), close: vi.fn() };
+const DIAG = () => Promise.resolve({ relaysOpen: 0, relaysTotal: 8, natHint: 'unknown' as const, online: true });
+
 export interface ScreenCase {
   id: string;
   element: () => ReactElement;
   ready: () => Promise<unknown>;
   profile?: null;
+  /**
+   * An open modal (Sheet, Dialog, R-06): axe checks the dialog itself. Radix modals add focus-guard spans and set
+   * aria-hidden on the rest of the page while FocusScope traps focus, which axe reports as aria-hidden-focus on the
+   * hidden background; that background is unreachable by design (components 1.8 / 1.9).
+   */
+  modal?: true;
 }
 
 export const SCREENS: ScreenCase[] = [
@@ -64,6 +91,37 @@ export const SCREENS: ScreenCase[] = [
   { id: 'T-01 alert', element: () => table('alert'), ready: () => screen.findByTestId('T-01.alert') },
   { id: 'X-01 not found', element: () => <AppShell><NotFoundScreen /></AppShell>, ready: () => screen.findByTestId('X-01.notFound') },
   { id: 'X-01 boot', element: () => <BootErrorScreen />, ready: () => screen.findByTestId('X-01.boot') },
+  // Friend room (story 2-3).
+  { id: 'H-01 friends', element: () => <AppShell><AppHome /></AppShell>, ready: () => screen.findByTestId('H-01.friends') },
+  { id: 'R-01 open a room', modal: true, element: () => <CreateRoomSheet open onOpenChange={vi.fn()} prefill={null} onOpen={vi.fn(() => Promise.resolve())} error={null} />, ready: () => screen.findByTestId('R-01.open') },
+  { id: 'R-02 waiting (host)', element: () => friend('waiting', 'host'), ready: () => screen.findByTestId('R-02.card') },
+  { id: 'R-02 waiting (guest)', element: () => friend('guest-waiting', 'guest'), ready: () => screen.findByTestId('R-02.waitingHost') },
+  { id: 'R-03 joining', element: () => <JoiningScreen step="connect" display="K7M2Q-9XRT4" onCancel={vi.fn()} />, ready: () => screen.findByTestId('R-03.steps') },
+  { id: 'R-03 joining offline', element: () => <JoiningScreen step="connect" display="K7M2Q-9XRT4" notice="offline" onCancel={vi.fn()} />, ready: () => screen.findByTestId('R-03.offline') },
+  { id: 'R-03 joining, host lost', element: () => <JoiningScreen step="seat" display="K7M2Q-9XRT4" notice="hostLost" onCancel={vi.fn()} />, ready: () => screen.findByTestId('R-03.hostLost') },
+  { id: 'R-04 direct', element: () => <ConnectFailure code="E-NET-ICE-FAILED" stages={[{ stage: 'finding_room', ms: 900 }]} diagnose={DIAG} onRetry={vi.fn()} onPractice={vi.fn()} />, ready: () => screen.findByTestId('R-04.direct') },
+  { id: 'R-04 relay', element: () => <ConnectFailure code="E-NET-RELAY-UNREACHABLE" stages={[]} diagnose={DIAG} onRetry={vi.fn()} onPractice={vi.fn()} />, ready: () => screen.findByTestId('R-04.relay') },
+  { id: 'R-05 full', element: () => <JoinRejected variant="full" actions={noRejects} />, ready: () => screen.findByTestId('R-05.full') },
+  { id: 'R-05 host tab', element: () => <JoinRejected variant="other_tab_host" actions={noRejects} />, ready: () => screen.findByTestId('R-05.otherTabHost') },
+  { id: 'R-06 host lost', modal: true, element: () => friend('host-lost', 'guest'), ready: () => screen.findByTestId('R-06.card') },
+  { id: 'R-07 closed', element: () => <RoomClosedSummary summary={createFakeClient('closed').getSnapshot().closed!} onNewRoom={vi.fn()} onPractice={vi.fn()} onHome={vi.fn()} />, ready: () => screen.findByTestId('R-07.screen') },
+  { id: 'R-08 close room', modal: true, element: () => <CloseRoomDialog open onOpenChange={vi.fn()} handInPlay onClose={vi.fn()} />, ready: () => screen.findByTestId('R-08.dialog') },
+  { id: 'R-08 close room, no hand', modal: true, element: () => <CloseRoomDialog open onOpenChange={vi.fn()} handInPlay={false} onClose={vi.fn()} />, ready: () => screen.findByTestId('R-08.dialog') },
+  { id: 'T-01 kick confirm', modal: true, element: () => <KickConfirm />, ready: () => screen.findByTestId('T-01.kickDialog') },
+  // The leave confirmation through its real path (HUD Leave during a hand), so the dialog sweep sees every alertdialog.
+  {
+    id: 'T-01 leave confirm',
+    modal: true,
+    element: () => table('practice-my-turn'),
+    ready: async () => {
+      fireEvent.click(await screen.findByTestId('T-01.leave'));
+      return screen.findByTestId('T-01.leaveDialog');
+    },
+  },
+  { id: 'T-01 friend host my turn', element: () => friend('my-turn', 'host'), ready: () => screen.findByTestId('T-01.actionBar') },
+  { id: 'T-01 friend guest reconnecting', element: () => friend('reconnecting', 'guest'), ready: () => screen.findByTestId('T-01.reconnecting') },
+  { id: 'S-03 connection tips page', element: () => <HelpConnectPage />, ready: () => screen.findByTestId('S-03.connect') },
+  { id: 'X-01 load failed', element: () => <LoadFailScreen onRetry={() => Promise.resolve()} onHome={vi.fn()} />, ready: () => screen.findByTestId('X-01.loadFail') },
 ];
 
 export async function renderScreen(c: ScreenCase, lang: Lang): Promise<Harness> {

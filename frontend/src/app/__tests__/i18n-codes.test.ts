@@ -80,6 +80,26 @@ describe('C11 contract codes -> i18n', () => {
       ['err.E-ENG-INVARIANT', 'invariant.title'],
       ['err.E-LLM-CAP', 'notice.N-LLM-CAP'],
       ['notice.N-REFILL-HINT', 'refill.title'],
+      // Friend room screens (story 2-3).
+      ['err.E-JOIN-CODE-FORMAT', 'home.code.err.chars'],
+      ['err.E-ROOM-START-MIN-PLAYERS', 'invite.start.disabled'],
+      ['err.E-UI-CLIPBOARD', 'invite.clipboardFail'],
+      ['err.E-NET-RELAY-REGISTER', 'fail.relay.title'],
+      ['err.E-NET-RELAY-UNREACHABLE', 'fail.relay.title'],
+      ['err.E-NET-HOST-NOT-FOUND', 'fail.room.title'],
+      ['err.E-NET-ICE-FAILED', 'fail.direct.title'],
+      ['err.E-NET-SEAT-TIMEOUT', 'fail.seat.title'],
+      ['err.E-NET-HOST-LOST', 'hostLost.title'],
+      ['err.E-NET-HOST-GONE', 'closed.title.host_lost'],
+      ['err.E-NET-OFFLINE', 'table.offline'],
+      ['err.E-CHAT-RATE', 'chat.err.rate'],
+      ['err.E-CHAT-TOO-LONG', 'chat.err.long'],
+      ['err.E-CHAT-BLOCKED', 'chat.err.blocked'],
+      ['err.E-ROOM-SEATS-FULL', 'err.seatsFull'],
+      ['notice.N-KICKED', 'err.E-JOIN-KICKED'],
+      ['notice.N-OTHER-TAB', 'err.E-JOIN-OTHER-TAB'],
+      ['notice.N-PAUSED', 'table.paused'],
+      ['table.waitingHost', 'invite.waitingHost'],
     ];
     for (const d of Object.values(dicts)) for (const [canonical, alias] of aliases) expect(d[alias], alias).toBe(d[canonical]);
   });

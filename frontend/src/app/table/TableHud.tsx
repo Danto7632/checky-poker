@@ -1,6 +1,12 @@
-// TableHud, practice variant (components.md 3.14, ui-spec T-01): Leave · room chip "Practice · 50/100" (no code, no
-// connection dot) · PauseControl in the connection dot's place (>= 768) · menu button. No refill button (R0-L25).
-import { ArrowLeft, Menu } from 'lucide-react';
+// TableHud (components.md 3.14, ui-spec T-01). Left: Leave (host: opens R-08 — a host closes, never leaves).
+// Middle: the room chip — practice "Practice · 50/100" (no code); friend room "Blinds 50/100 · K7QX2-MA9XP", a button
+// that opens the menu (its Room section has Copy invite link: the address bar is never an invite). Right:
+//   practice     PauseControl in the connection dot's place (>= 768) + menu
+//   friend room  the connection dot ("Connected" / "Reconnecting…", label from 768) + chat (< 1024 only, with its
+//                unread badge, "9+" at most — the side panel shows chat from 1024) + menu. No pause control here
+//                for the host either (ui-spec pause table: the dot owns this place; the slot pill and the menu pause).
+// No refill button (R0-L25).
+import { ArrowLeft, Menu, MessageCircle } from 'lucide-react';
 import type { PlayerView } from '@checky/engine/protocol';
 import { useI18n } from '../i18n/useT';
 import { Button } from '../ui/Button';
@@ -9,26 +15,60 @@ import { formatChips, mustRefill } from './format';
 import { PauseControl } from './PauseControl';
 import { useTableActions } from './TableActionsContext';
 
-export function TableHud({ view, onOpenMenu }: { view: PlayerView; onOpenMenu: () => void }) {
+export interface HudFriend {
+  /** XXXXX-XXXXX, or null (shown as "—") while the host's room opens: the code exists, but R-02 loading withholds it. */
+  code: string | null;
+  reconnecting: boolean;
+  /** < 1024: the chat bottom sheet. */
+  chat: { unread: number; onOpen: () => void };
+}
+
+const CHIP = 'num truncate rounded-pill border border-border px-3 py-1 text-small text-muted-foreground';
+
+export function TableHud({ view, onOpenMenu, friend = null }: { view: PlayerView; onOpenMenu: () => void; friend?: HudFriend | null }) {
   const { t, lang } = useI18n();
   const actions = useTableActions();
-  const { sb, bb } = view.room.settings;
+  const sb = formatChips(view.room.settings.sb, lang);
+  const bb = formatChips(view.room.settings.bb, lang);
+  const unread = friend?.chat.unread ?? 0;
   return (
-    <header className="z-(--z-hud) flex h-12 items-center justify-between gap-4 border-b border-border bg-background px-2 md:h-14 md:px-4">
+    <header className="z-(--z-hud) flex h-12 items-center justify-between gap-2 border-b border-border bg-background px-2 md:h-14 md:gap-4 md:px-4">
       <Button variant="ghost" size="sm" icon={<ArrowLeft aria-hidden="true" width={20} height={20} />} onClick={actions.requestLeave} data-testid="T-01.leave">
         {t('table.leave')}
       </Button>
-      <span className="num truncate rounded-pill border border-border px-3 py-1 text-small text-muted-foreground" data-testid="T-01.roomChip">
-        {t('table.roomChip.practice', { sb: formatChips(sb, lang), bb: formatChips(bb, lang) })}
-      </span>
-      <div className="flex items-center gap-2">
-        <PauseControl
-          paused={view.room.paused}
-          phase={view.room.phase}
-          mustRefill={mustRefill(view)}
-          onPause={actions.pause}
-          onResume={actions.resume}
-        />
+      {friend === null ? (
+        <span className={CHIP} data-testid="T-01.roomChip">
+          {t('table.roomChip.practice', { sb, bb })}
+        </span>
+      ) : (
+        <button type="button" onClick={onOpenMenu} className={`${CHIP} min-h-11 hover:text-foreground`} data-testid="T-01.roomChip">
+          {t('table.roomChip', { sb, bb, code: friend.code ?? '—' })}
+        </button>
+      )}
+      <div className="flex items-center gap-1 md:gap-2">
+        {friend === null ? (
+          <PauseControl paused={view.room.paused} phase={view.room.phase} mustRefill={mustRefill(view)} onPause={actions.pause} onResume={actions.resume} />
+        ) : (
+          <>
+            <span className="flex items-center gap-2 px-1 text-small text-muted-foreground" data-testid="T-01.connection" data-state={friend.reconnecting ? 'reconnecting' : 'connected'}>
+              <span aria-hidden="true" className={`size-2 rounded-pill ${friend.reconnecting ? 'bg-warn' : 'bg-good'}`} />
+              <span className="sr-only md:not-sr-only">{t(friend.reconnecting ? 'seat.reconnecting' : 'table.connected')}</span>
+            </span>
+            <span className="relative lg:hidden">
+              <IconButton
+                label={unread > 0 ? t('table.chat.openNew', { n: new Intl.NumberFormat(lang).format(unread) }) : t('table.chat.open')}
+                icon={<MessageCircle width={20} height={20} />}
+                onClick={friend.chat.onOpen}
+                data-testid="T-01.chat"
+              />
+              {unread > 0 ? (
+                <span aria-hidden="true" className="num pointer-events-none absolute -top-0.5 -right-0.5 rounded-pill bg-primary px-1.5 text-micro font-bold text-primary-foreground" data-testid="T-01.chatBadge">
+                  {unread > 9 ? '9+' : unread}
+                </span>
+              ) : null}
+            </span>
+          </>
+        )}
         <IconButton label={t('table.menu.open')} icon={<Menu width={20} height={20} />} onClick={onOpenMenu} data-testid="T-01.menu" />
       </div>
     </header>

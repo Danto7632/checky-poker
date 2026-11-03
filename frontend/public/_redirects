@@ -1,0 +1,9 @@
+# App routes served by the app shell (ADR-0013, routes.v1). 200 = rewrite: the address bar keeps the path.
+/host  /app  200
+/join  /app  200
+/practice  /app  200
+/arena  /app  200
+/replay  /app  200
+/history  /app  200
+/settings  /app  200
+/help/connect  /app  200

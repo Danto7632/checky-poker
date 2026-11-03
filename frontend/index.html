@@ -1,7 +1,8 @@
 <!doctype html>
-<!-- Temporary static landing (en) until the full L-01 page (5-3). No JavaScript (AF-31). No robots meta here:
-     pre-launch noindex comes from the `X-Robots-Tag: noindex` header in _headers (2-3, ADR-0013). Copy comes from
-     ui-spec L-01 (land.* keys). -->
+<!-- Temporary static landing (en) until the full L-01 page (5-3). No JavaScript (AF-31). No indexing meta tag here:
+     the pre-launch noindex is a response header in public/_headers (2-3, ADR-0013). Copy comes from
+     ui-spec L-01 (land.* keys): land.cta.friends -> /app (H-01, where a room is opened or a code entered — 2-3), and
+     land.cta.practice -> /practice. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -16,7 +17,7 @@
     <main class="landing">
       <h1>Poker night with your friends — and GPT, Claude and Gemini at the table.</h1>
       <p class="sub">They trash-talk, they bluff, and after every hand they show you what they were thinking.</p>
-      <p><a class="cta" href="/practice">Practice</a></p>
+      <p class="ctas"><a class="cta" href="/app">Play with friends</a> <a class="cta cta-secondary" href="/practice">Practice</a></p>
       <p class="meta">Free · No sign-up · Nothing to install</p>
     </main>
     <footer class="landing-footer">

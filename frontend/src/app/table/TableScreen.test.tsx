@@ -2,11 +2,14 @@
 // pause pending / paused, engine alert, showdown + countdown, sitting out, loading — plus the practice menu.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PlayerView } from '@checky/engine/protocol';
 import { createFakeClient, type FakeClient } from '@/session';
 import { readRepoFile } from '../testing/node-fs';
 import { renderI18n } from '../testing/render';
-import { fakeView, sittingOutClient } from '../testing/table-fixtures';
-import { LAYOUT_A, seatPointB, type Point } from './layout';
+import { editedClient, fakeView, liveClient, sittingOutClient, withView } from '../testing/table-fixtures';
+import { Toaster } from '../ui/Toast';
+import { B_PLACES, COLUMN_PAD, EDGE_SLACK, FELT, feltCap, LAYOUT_A, pillAnchorA, screenPosition, SIDE_GAP, sideInset } from './layout';
+import { Seat } from './Seat';
 import { TableLayout } from './TableLayout';
 import { TableScreen } from './TableScreen';
 
@@ -429,74 +432,245 @@ describe('menu Pause row and the refill window (T-05, R0-L25)', () => {
   });
 });
 
-// R0-L28 (MS-R0-3 run 2 D-R2-3). Layout is measured in real Chrome (frontend.md §16.2); what a unit test can
-// hold is the contract that measurement relies on: the scroll column never centres with justify-content (what it
-// pushed out at the top could not be scrolled to), it centres with auto margins instead, and the room above and below
-// the felt follows whether a seat block shows its cards (the blocks are taller then).
-describe('table column: safe centring and room for the seat blocks (R0-L28)', () => {
+// F-JN-B1 (Jonnathan w5-r1-design-pre section 2; replaces the R0-L28 per-state room and the D-R3-1 SIDE_ROOM steps).
+// Layout is measured in real Chrome (frontend.md R1 section); what a unit test holds is the contract that measurement
+// relies on, read from what is really rendered and from theme.css — not from constants repeated here (NF-3):
+//   - the column centres with auto margins (never justify-content: center — what it pushed out at the top could not
+//     be scrolled to), and the room above / below the felt is the same in every state (cards are drawn over avatars);
+//   - those paddings, theme.css's felt budget and layout.ts FELT are the same numbers;
+//   - the A side cap keeps the side seat blocks inside the column, recomputed from the rendered column padding and the
+//     rendered seat block width, and a cap is only applied where a side block would pass the column.
+describe('table column and felt budget (F-JN-B1)', () => {
+  const SPACING_PX = 4; // --spacing = --s-1
+  /** Tailwind spacing class `<prefix>-N` (whole class, `md:` allowed, a leading `-` for negatives) -> px, or null. */
+  const spacing = (className: string, prefix: string) => {
+    const m = new RegExp(`(?:^|\\s)${prefix.replace(':', '\\:')}-(\\d+)(?:\\s|$)`).exec(className);
+    return m ? Number(m[1]) * SPACING_PX : null;
+  };
   const shows = (scenario: string) => fakeView(scenario).seats.some((s) => (s.occupant?.inHand?.cards ?? null) !== null);
+  const layoutOf = (count: number) => {
+    renderI18n(<TableLayout hud={null} felt={null} heroCards={null} heroInfo={null} actionBar={null} seatCards={false} seatCount={count} />);
+    const out = { column: screen.getByTestId('T-01.scroll').className, row: screen.getByTestId('T-01.feltRow'), hero: screen.getByTestId('T-01.hero').className };
+    return { ...out, cap: out.row.style.getPropertyValue('--felt-cap') };
+  };
 
-  it('the fixtures cover both states', () => {
+  it('the fixtures cover both states (cards shown / not)', () => {
     expect(['practice-my-turn', 'showdown', 'bot-reveal', 'practice-paused'].map(shows)).toContain(true);
     expect(['practice-my-turn', 'showdown', 'bot-reveal', 'practice-paused'].map(shows)).toContain(false);
   });
 
-  it.each(['practice-my-turn', 'showdown', 'bot-reveal', 'practice-paused'])('%s: auto-margin centring, room per seat-card state', (scenario) => {
+  it.each(['practice-my-turn', 'showdown', 'bot-reveal', 'practice-paused'])('%s: auto-margin centring, the same room in every state', (scenario) => {
     setup(scenario);
     const column = screen.getByTestId('T-01.scroll');
-    const [feltRow, heroRow] = [...column.children] as HTMLElement[];
+    const feltRow = screen.getByTestId('T-01.feltRow');
+    const hero = screen.getByTestId('T-01.hero');
     expect(column.className).not.toMatch(/\bjustify-center\b/);
     expect(column.className).toContain('overflow-y-auto');
-    expect(feltRow!.className).toContain('mt-auto');
-    expect(heroRow!.className).toContain('mb-auto');
-    const cards = shows(scenario);
-    expect(column.dataset.seatCards).toBe(String(cards));
-    // During a hand: 60 / 80 px above, 96 / 72 below (B / A); with cards shown: 88 / 112 above, 96 below.
-    expect(column.className.split(' ').filter((c) => /^(md:)?pt-\d+$/.test(c))).toEqual(cards ? ['pt-22', 'md:pt-28'] : ['pt-15', 'md:pt-20']);
-    expect(feltRow!.className.split(' ').filter((c) => /^(md:)?pb-\d+$/.test(c))).toEqual(cards ? ['pb-24'] : ['pb-24', 'md:pb-18']);
-  });
-});
-
-// D-R3-1 (MS-R0-3 run 3). The geometry is measured in real Chrome (frontend.md §17.2); this recomputes the side room
-// from layout.ts, so moving a seat point or changing the block width or the column padding without the room fails.
-describe('table column: side room for the side seat blocks (D-R3-1)', () => {
-  const COLUMN_PX = 16; // the scroll column's px-4
-  const SPACING_PX = 4; // --spacing = --s-1
-  /** Felt-row padding a side per layout, read from its classes (md:px-N wins from 768). */
-  function room(className: string): { a: number; b: number } {
-    const px = (re: RegExp) => {
-      const m = re.exec(className);
-      return m ? Number(m[1]) * SPACING_PX : null;
-    };
-    const b = px(/(?:^|\s)px-(\d+)(?:\s|$)/) ?? 0;
-    return { a: px(/(?:^|\s)md:px-(\d+)(?:\s|$)/) ?? b, b };
-  }
-  /** How far the side block closest to a felt side reaches past it: half a block minus the point's inset. */
-  const reach = (points: readonly Point[], halfBlock: number, feltW: number) => halfBlock - (Math.min(...points.map((p) => Math.min(p.x, 100 - p.x))) / 100) * feltW;
-  // The narrowest width of each layout where the felt fills the column, from the lead's widths (360 ... 1920): A at
-  // 768, also minus a classic vertical scrollbar (17 px) for when the column overflows; B at 360.
-  const LAYOUTS = [
-    { layout: 'a', halfBlock: 56, narrowest: 768 - 17, measured: 768, points: (n: number) => LAYOUT_A[n]! },
-    { layout: 'b', halfBlock: 48, narrowest: 360, measured: 360, points: (n: number) => Array.from({ length: n }, (_, i) => seatPointB(i, n)) },
-  ] as const;
-
-  it.each([2, 3, 4, 5, 6])('%i seats: side room only where a side block would pass the column, and enough of it', (count) => {
-    renderI18n(<TableLayout hud={null} felt={null} hero={null} actionBar={null} seatCards={false} seatCount={count} />);
-    const extra = room(screen.getByTestId('T-01.feltRow').className);
-    for (const { layout, halfBlock, narrowest, measured, points } of LAYOUTS) {
-      const side = COLUMN_PX + extra[layout];
-      const fits = reach(points(count), halfBlock, narrowest - 2 * side) <= side;
-      const needed = reach(points(count), halfBlock, measured - 2 * COLUMN_PX) > COLUMN_PX;
-      expect({ layout, fits, extraOnlyIfNeeded: extra[layout] === 0 || needed }).toEqual({ layout, fits: true, extraOnlyIfNeeded: true });
+    expect(feltRow.className).toContain('mt-auto');
+    expect(hero.className).toContain('mb-auto');
+    expect(column.dataset.seatCards).toBe(String(shows(scenario)));
+    expect([spacing(column.className, 'pt'), spacing(column.className, 'md:pt'), spacing(feltRow.className, 'pb'), spacing(feltRow.className, 'md:pb')]).toEqual([FELT.bTop, FELT.aTop, FELT.bBelow, FELT.aBelow]);
+    // Revealed cards sit over the avatar, not between it and the name plate.
+    for (const s of fakeView(scenario).seats) {
+      if ((s.occupant?.inHand?.cards ?? null) === null) continue;
+      expect(screen.getByTestId(`T-01.seatCards${s.seat}`).parentElement!.className).toContain('size-(--avatar)');
     }
   });
 
-  it('TableScreen passes its seat count (practice-my-turn)', () => {
-    setup('practice-my-turn');
-    const fromScreen = screen.getByTestId('T-01.feltRow').className;
+  it('A my area: the 3-column grid beside my seat, its top pulled up over the felt row padding to the felt bottom + 8', () => {
+    const { hero, column } = layoutOf(4);
+    expect(hero).toContain('md:grid-cols-(--hero-cols)');
+    expect(hero).toContain('min-h-(--hero-min-h)');
+    const gap = spacing(column, 'gap')!; // the column gap between the felt row and my area
+    expect(-spacing(hero, 'md:-mt')! + FELT.aBelow + gap).toBe(gap); // top = felt bottom + aBelow - aBelow + gap = + 8
+    expect(gap).toBe(8);
+    expect(readRepoFile('frontend/src/styles/theme.css')).toMatch(/--hero-cols:\s*1fr 128px 1fr;/);
+  });
+
+  it('theme.css felt budget = layout.ts FELT (and the C minimum floor)', () => {
+    const css = readRepoFile('frontend/src/styles/theme.css');
+    const px = (name: string) => Number(new RegExp(`--${name}:\\s*(\\d+)px;`).exec(css)?.[1]);
+    expect([px('felt-a-chrome'), px('felt-a-min-h'), px('felt-a-max-h'), px('felt-b-chrome'), px('felt-b-min-w'), px('felt-side-gap')]).toEqual([FELT.aChrome, FELT.aMinH, FELT.aMaxH, FELT.bChrome, FELT.bMinW, SIDE_GAP]);
+    // My area's reserved height: B first, A in the >= 768 block, then B with LiveOdds on (data-odds="on", R1 close ⑦).
+    expect([...css.matchAll(/--hero-min-h:\s*(\d+)px;/g)].map((m) => Number(m[1]))).toEqual([FELT.bHero, FELT.aHero, FELT.bHeroOdds]);
+    expect(/\[data-odds='on'\]\s*\{\s*--hero-min-h:\s*(\d+)px;\s*\}/.exec(css)?.[1]).toBe(String(FELT.bHeroOdds));
+    const c = /@media \(orientation: landscape\) and \(max-height: 499px\) \{\s*:root \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(c).toContain(`--felt-a-min-h: ${FELT.cMinH}px;`);
+    // C minimum uses B's sizes: the same values tokens.css gives below 768.
+    const tokens = readRepoFile('frontend/src/styles/tokens.css');
+    const b = /@media \(max-width: 767px\) \{\s*:root \{([^}]*)\}/.exec(tokens)?.[1] ?? '';
+    for (const token of ['--card-w', '--card-h', '--board-card-w', '--board-card-h', '--avatar', '--rail-w']) {
+      const value = new RegExp(`${token}:\\s*([^;]+);`).exec(b)?.[1];
+      expect(c, token).toContain(`${token}: ${value};`);
+    }
+  });
+
+  it.each([2, 3, 4, 5, 6])('%i seats: the A side cap keeps the side blocks inside the column (recomputed from the rendered classes)', (count) => {
+    const { column, cap } = layoutOf(count);
     cleanup();
-    renderI18n(<TableLayout hud={null} felt={null} hero={null} actionBar={null} seatCards={false} seatCount={fakeView('practice-my-turn').seats.length} />);
-    expect(fromScreen).toBe(screen.getByTestId('T-01.feltRow').className);
-    expect(room(fromScreen)).not.toEqual({ a: 0, b: 0 }); // the fixture is a table that needs room (4 seats)
+    const seat = fakeView('practice-my-turn').seats.find((s) => s.occupant !== null && !s.occupant.isMe)!;
+    renderI18n(<Seat seat={seat.seat} occupant={seat.occupant!} isToAct={false} turn={null} turnKey="none" frozen={false} inPlay lastAction={null} isButton={false} isSB={false} isBB={false} wonAmount={null} />);
+    const block = screen.getByTestId(`T-01.seat${seat.seat}`).className;
+    const columnPx = spacing(column, 'px')!;
+    const halfA = spacing(block, 'md:w')! / 2;
+    expect(cap).toBe(feltCap(count));
+    expect(SIDE_GAP).toBe(2 * halfA - 2 * (columnPx - EDGE_SLACK)); // the cap's constant follows the rendered sizes
+    const s = sideInset(count);
+    for (const row of [768 - 17 - 2 * columnPx, 1024 - 360 - 2 * columnPx, 1920 - 360 - 2 * columnPx]) {
+      const width = s === null ? row : Math.min(row, (row - SIDE_GAP) / (1 - 2 * s));
+      const reach = Math.max(...LAYOUT_A[count]!.slice(1).map((pt) => halfA - (Math.min(pt.x, 100 - pt.x) / 100) * width));
+      // The felt is centred in its row: beside it there is (row - width) / 2, then the column's padding less the slack.
+      expect(reach, `${count} seats, row ${row}`).toBeLessThanOrEqual((row - width) / 2 + columnPx - EDGE_SLACK + 1e-9);
+    }
+    // No cap where no side block would pass the column (2 seats), so those tables keep the whole row.
+    if (s === null) expect(cap).toBe('100%');
+  });
+
+  it('B: a compact opponent block (72) at a corner place (x >= 20 px) never passes the column (16)', () => {
+    const seat = fakeView('practice-my-turn').seats.find((s) => s.occupant !== null && !s.occupant.isMe)!;
+    renderI18n(<Seat seat={seat.seat} occupant={seat.occupant!} isToAct={false} turn={null} turnKey="none" frozen={false} inPlay lastAction={null} isButton={false} isSB={false} isBB={false} wonAmount={null} />);
+    const halfB = spacing(screen.getByTestId(`T-01.seat${seat.seat}`).className, 'w')! / 2;
+    expect(halfB).toBe(36);
+    expect(B_PLACES[0]!.left).toBe('max(8%, 20px)');
+    expect(halfB - 20).toBeLessThanOrEqual(COLUMN_PAD);
+  });
+
+  // R1 close ⑦ (w5-r1-design-pre 9.1): B's LiveOdds (142) joins my cards on my turn only; with 98 reserved the centred
+  // felt moved 4.2 px at 375x667 and ~22 px (computed) on tall phones every turn. Reserve 142 when it can appear.
+  it.each([
+    ['practice, live odds on -> on', true, undefined, 'on'],
+    ['practice, live odds off -> off', false, undefined, 'off'],
+    ['friend room, the host turned them on -> on', false, true, 'on'],
+    ['friend room, off (the default) -> off', true, false, 'off'],
+  ] as const)('my area reserves LiveOdds\' height (data-odds): %s', (_, practiceOdds, roomOdds, expected) => {
+    const client =
+      roomOdds === undefined
+        ? createFakeClient('practice-my-turn')
+        : editedClient('my-turn', (snap) => withView(snap, { ...snap.view!, room: { ...snap.view!.room, settings: { ...snap.view!.room.settings, liveEquity: roomOdds } } }));
+    const room = roomOdds === undefined ? undefined : { role: 'guest' as const, host: null, onCloseRoom: vi.fn(), onCancelWait: vi.fn() };
+    renderI18n(room === undefined ? <TableScreen client={client} computeMetrics={undefined} liveOdds={practiceOdds} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} /> : <TableScreen client={client} room={room} computeMetrics={undefined} liveOdds={practiceOdds} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} />);
+    expect(screen.getByTestId('T-01.hero').dataset.odds).toBe(expected);
+  });
+
+  it('not seated (spectator view): nothing to reserve for, data-odds=off', () => {
+    const watching = editedClient('practice-my-turn', (snap) => {
+      const v = snap.view!;
+      return withView(snap, { ...v, seats: v.seats.map((s) => (s.occupant?.isMe ? { ...s, occupant: null } : s)), me: { ...v.me, seat: null, legal: null, holeCards: null } });
+    });
+    renderI18n(<TableScreen client={watching} computeMetrics={undefined} liveOdds onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} />);
+    expect(screen.getByTestId('T-01.hero').dataset.odds).toBe('off');
+  });
+
+  // R1 close ⑤: A pills hung at 30% toward the felt centre overlapped the board (-19.9 px at 1366x657) and their own
+  // plates at the 544 x 272 felt floor. Now each pill is inside its own seat place, on the side pillAnchorA gives.
+  it('every A BetPill hangs on its own seat place with the anchor of pillAnchorA (6 seats, everyone betting)', () => {
+    const v = fakeView('practice-my-turn');
+    const betting = { ...v, seats: v.seats.map((s) => (s.occupant?.inHand ? { ...s, occupant: { ...s.occupant, inHand: { ...s.occupant.inHand, bet: 100 } } } : s)) };
+    setup('practice-my-turn', editedClient('practice-my-turn', (snap) => withView(snap, betting)));
+    const pills = [...document.querySelectorAll('[data-pill-anchor]')];
+    expect(pills).toHaveLength(betting.seats.filter((s) => s.occupant?.inHand).length);
+    expect(pills.length).toBeGreaterThanOrEqual(4);
+    for (const pill of pills) {
+      const place = pill.parentElement!;
+      const seat = Number(place.dataset.testid!.replace('T-01.place', ''));
+      const anchor = pillAnchorA(screenPosition(seat, v.me.seat, v.seats.length), v.seats.length);
+      expect(place.dataset.testid, `pill parent of seat ${seat}`).toBe(`T-01.place${seat}`);
+      expect(pill.getAttribute('data-pill-anchor')).toBe(anchor);
+      expect(pill.className).toContain(anchor === 'above' ? 'bottom-full' : 'top-0');
+      // Beside = 4 px outside the turn ring (TurnTimer -inset-1 = 4 px outset), not 4 px from the avatar (lead R1-L16).
+      if (anchor !== 'above') expect(pill.className).toContain(`${anchor === 'left' ? 'right' : 'left'}-[calc(50%+var(--avatar)/2+var(--s-2))]`);
+      expect(pill.querySelector('[data-bet-pill]')).not.toBeNull();
+      // Flex wrappers (A and B): a block wrapper put the inline-flex pill on a text baseline, off its edge by the
+      // font's line box (3.1 px from a D button in ja, measured).
+      expect(pill.className.split(' ')).toContain('md:flex');
+      const pillB = [...place.children].find((n) => n !== pill && n.querySelector('[data-bet-pill]'));
+      expect(pillB?.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'md:hidden']));
+    }
+    // The 8 px above is the ring's outset (-inset-1 = 4 px) + 4: if the ring grows, the pill offset must follow.
+    expect(screen.getAllByTestId('T-01.turnTimer')[0]!.className.split(' ')).toContain('-inset-1');
+    // No pill left at a felt percentage (the old --x/--y point outside the place wrappers).
+    expect([...document.querySelectorAll('[data-bet-pill]')].every((p) => p.closest('[data-testid^="T-01.place"]') !== null)).toBe(true);
+  });
+
+  it('TableScreen passes its seat count (practice-my-turn, 6 seats)', () => {
+    setup('practice-my-turn');
+    expect(screen.getByTestId('T-01.feltRow').style.getPropertyValue('--felt-cap')).toBe(feltCap(fakeView('practice-my-turn').seats.length));
+    expect(fakeView('practice-my-turn').seats).toHaveLength(6);
+  });
+});
+
+// MS run 4 O-1 (Jonnathan: w5-r1-design-pre section 3) and fix 4 review O-17: the menu's "Pausing before the next
+// hand" toast states a condition, so it goes when the pause stops being pending; and it is visual only, because
+// TableAnnouncer reads the same sentence (sonner's list is a polite live region too).
+describe('menu Pause toast lives while the pause is pending (run 4 O-1, O-17)', () => {
+  const visibleToasts = () => [...document.querySelectorAll('[data-sonner-toast]')].filter((el) => el.getAttribute('data-removed') !== 'true');
+  const pending = (v: PlayerView): PlayerView => ({ ...v, room: { ...v.room, paused: true } });
+
+  async function pauseFromMenu(scenario: string) {
+    const client = liveClient(scenario);
+    renderI18n(
+      <>
+        <Toaster />
+        <TableScreen client={client} computeMetrics={undefined} liveOdds={false} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} />
+      </>,
+    );
+    fireEvent.click(screen.getByTestId('T-01.menu'));
+    await act(async () => {
+      fireEvent.click(within(await screen.findByTestId('T-05.sheet')).getByTestId('T-05.pause'));
+    });
+    await waitFor(() => expect(visibleToasts()).toHaveLength(1));
+    const running = client.getSnapshot();
+    act(() => client.push((s) => withView(s, pending(s.view!))));
+    return { client, running };
+  }
+
+  it('Keep playing: the toast closes with the pending state, "Pause cancelled" is read once', async () => {
+    const { client, running } = await pauseFromMenu('practice-my-turn');
+    expect(visibleToasts()).toHaveLength(1); // still pending
+    expect(visibleToasts()[0]!.textContent).toBe('Pausing before the next hand');
+    act(() => client.push(running));
+    await waitFor(() => expect(visibleToasts()).toHaveLength(0));
+    expect(screen.getByTestId('T-01.announcePolite').textContent).toBe('Pause cancelled');
+  });
+
+  it('the hand ends and the room stops: the toast closes as PAUSED arrives', async () => {
+    const { client } = await pauseFromMenu('practice-my-turn');
+    act(() => client.push((s) => withView(s, { ...s.view!, room: { ...s.view!.room, phase: 'PAUSED' } })));
+    await waitFor(() => expect(visibleToasts()).toHaveLength(0));
+  });
+
+  it('the toast is not read: its sentence is hidden from the accessibility tree, the announcer reads it once', async () => {
+    await pauseFromMenu('practice-my-turn');
+    const toast = visibleToasts()[0]!;
+    expect(toast.querySelector('[aria-hidden="true"]')?.textContent).toBe('Pausing before the next hand');
+    expect(screen.getByTestId('T-01.announcePolite').textContent).toBe('Pausing before the next hand');
+  });
+});
+
+// 2-3 K2: ConfirmDialog gives focus back on close (components 1.9). Chrome before: HUD Leave -> Stay -> BODY.
+describe('Leave confirmation: focus after Stay (components 1.9)', () => {
+  it('opened from the HUD Leave button: Stay gives focus back to that button', async () => {
+    setup('practice-my-turn');
+    const leave = screen.getByTestId('T-01.leave');
+    leave.focus();
+    fireEvent.click(leave);
+    const dialog = await screen.findByTestId('T-01.leaveDialog');
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Stay'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stay' }));
+    await waitFor(() => expect(document.activeElement).toBe(leave));
+  });
+
+  it('opened from the menu row (its sheet closed): Stay gives focus to the table <main>', async () => {
+    setup('practice-my-turn');
+    const menu = screen.getByTestId('T-01.menu');
+    menu.focus();
+    fireEvent.click(menu);
+    await act(async () => {
+      fireEvent.click(within(await screen.findByTestId('T-05.sheet')).getByTestId('T-05.leave'));
+    });
+    const dialog = await screen.findByTestId('T-01.leaveDialog');
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Stay'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stay' }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'));
   });
 });

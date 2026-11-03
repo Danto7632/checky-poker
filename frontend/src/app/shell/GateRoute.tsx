@@ -3,7 +3,9 @@
 // boot.ts) stays as it is (FS-GATE-6).
 //
 // Steps: G-01 notice (consent.get() !== NOTICE_VERSION) -> G-03 adult step (only if the UI language is listed in
-// flags.ADULT_CHECK) -> P-01 nickname (no profile) -> the route. Consent is re-read on every render so a full wipe
+// flags.ADULT_CHECK) -> P-01 nickname (no profile) -> P-01 confirm ("Join as {name}?") when this tab opened an invite
+// link (/join with the fragment boot moved to cp.boot.v1 — FS-GATE-7; a typed code or a same-tab reload goes
+// straight in) -> the route. Consent is re-read on every render so a full wipe
 // (4-3) sends the user back to G-01. Nothing on this path imports session or ai before the gate: once it is passed,
 // PracticeWarmup (practice/warmup.ts) wraps the route and loads them for the tab through composition.loadGameServices
 // (R0-L29: one shell warm-up, whichever gated screen the tab entered on), so relay and LLM code is not even evaluated
@@ -19,6 +21,7 @@ import { NicknameScreen } from '../gate/NicknameScreen';
 import { NOTICE_VERSION } from '../gate/notice';
 import { useT } from '../i18n/useT';
 import { PracticeWarmup } from '../practice/warmup';
+import { readBootInvite } from './boot';
 import { Banner } from '../ui/Banner';
 import { GateLoading } from './GateLoading';
 import { useServices } from './ServicesProvider';
@@ -47,6 +50,8 @@ export function GateRoute() {
   const [storageWarn, setStorageWarn] = useState(false);
   const [adultPassed, setAdultPassed] = useState(false);
   const [underage, setUnderage] = useState(false);
+  // An invite link asks "Join as {name}?" once per tab (tab memory, like the steps above).
+  const [joinConfirmed, setJoinConfirmed] = useState(false);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
 
   if (underage) return <AgeBlockedScreen />;
@@ -83,7 +88,10 @@ export function GateRoute() {
   }
 
   if (profile === undefined) return <GateLoading />;
-  if (profile === null) return <NicknameScreen />;
+  const inviteLink = pathname === '/join' && !joinConfirmed && readBootInvite() !== null;
+  // A nickname made on the way in is the answer to "join as?" too: no second question.
+  if (profile === null) return <NicknameScreen onDone={() => setJoinConfirmed(true)} />;
+  if (inviteLink) return <NicknameScreen confirm onDone={() => setJoinConfirmed(true)} />;
 
   return (
     <PracticeWarmup>

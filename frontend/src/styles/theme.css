@@ -117,9 +117,46 @@
   :root {
     /* Sheet height cap (components.md 1.8: 90vh, dynamic viewport so mobile browser chrome is excluded). */
     --sheet-max-h: 90dvh;
-    /* Vertical space the table needs besides the felt (ui-spec T-01: HUD 56 + action bar 112 + seat and hero rows),
-       used to cap the felt width so a 2:1 felt also fits short viewports. */
-    --felt-chrome: calc(56px + 112px + var(--s-16) * 4);
+    /* Felt budget (F-JN-B1, w5-r1-design-pre section 2.2; the same numbers as table/layout.ts FELT — checked by
+       TableScreen.test.tsx). A: height clamp(272, 100dvh - 414, 560), width min(side cap, 2 x height). B: width
+       min(100%, max(280, (100dvh - 426) x 1.5)). The side cap (--felt-cap) is set per seat count on the felt row. */
+    --felt-a-chrome: 414px;
+    --felt-a-min-h: 272px;
+    --felt-a-max-h: 560px;
+    --felt-b-chrome: 426px;
+    --felt-b-min-w: 280px;
+    --felt-side-gap: 84px;
+    /* A's my-area row: my cards | my seat column | live odds or the result. */
+    --hero-cols: 1fr 128px 1fr;
+    /* My area's budgeted height (B: my cards + the rank line 98; A: LiveOdds 142), kept even when it holds less, so the
+       centred column — and the felt in it — does not move when LiveOdds gives way to the result (showdown y shift 0). */
+    --hero-min-h: 98px;
+  }
+  @media (min-width: 768px) {
+    :root {
+      --hero-min-h: 142px;
+    }
+  }
+  /* B in a room with LiveOdds on (T-01.hero data-odds="on"): it joins my cards on my turn, so reserve its 142 here too
+     (w5-r1-design-pre 9.1 ⑦; A is 142 already). */
+  [data-odds='on'] {
+    --hero-min-h: 142px;
+  }
+  /* Layout C minimum (landscape phone, height < 500): B-size cards, board and avatar (tokens.css < 768 values), and a
+     lower felt floor so the felt is never 0 wide (844 x 390 -> 360 x 180). */
+  /* ponytail: C minimum only — my cards and LiveOdds sit below the fold (reached by scrolling), no right-hand action
+     column (148) or 40 px HUD; build the full ui-spec layout C when landscape phones enter the MS width set or a user
+     reports it (Jonnathan w5-r1-design-pre 2.1-5, 7.1; lead R1-L9). */
+  @media (orientation: landscape) and (max-height: 499px) {
+    :root {
+      --felt-a-min-h: 180px;
+      --card-w: 56px;
+      --card-h: 78px;
+      --board-card-w: 44px;
+      --board-card-h: 62px;
+      --avatar: 40px;
+      --rail-w: 10px;
+    }
   }
   #root {
     min-height: 100dvh;
@@ -155,12 +192,24 @@
   .motion-shimmer {
     animation: cp-shimmer 1.2s var(--ease-in-out) infinite alternate;
   }
+  /* The felt's size (F-JN-B1): from the viewport budget, not a fixed chrome height. */
+  .table-felt {
+    aspect-ratio: 3 / 2;
+    width: min(100%, max(var(--felt-b-min-w), calc((100dvh - var(--felt-b-chrome)) * 1.5)));
+  }
+  @media (min-width: 768px) {
+    .table-felt {
+      aspect-ratio: 2 / 1;
+      width: min(var(--felt-cap, 100%), calc(clamp(var(--felt-a-min-h), calc(100dvh - var(--felt-a-chrome)), var(--felt-a-max-h)) * 2));
+    }
+  }
 }
 
 /* Headings that receive focus programmatically (tabindex=-1, gate and error screens) start the screen-reader at the
-   title; they are not interactive, so no focus ring. Unlayered on purpose: tokens.css' global :focus-visible is
+   title, and the table's <main> takes focus back from a closed confirmation whose opener is gone (ui/return-focus.ts);
+   they are not interactive, so no focus ring. Unlayered on purpose: tokens.css' global :focus-visible is
    unlayered too and would otherwise win over any Tailwind utility. */
-:where(h1, h2)[tabindex='-1']:focus-visible {
+:where(h1, h2, main)[tabindex='-1']:focus-visible {
   outline: none;
 }
 

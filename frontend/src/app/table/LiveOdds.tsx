@@ -9,6 +9,8 @@
 // newer request replaces it (Stephen, ml.md D-ML-9), so the panel keeps its state and waits for that newer result.
 // SC4: exact -> value only, no badge (T2-005); estimate -> "≈" + "Estimate ±x%" badge. The visible value and badge are
 // aria-hidden and one hidden sentence (odds.sr.*) is read instead of relying on "≈".
+// Width: 176 below 768 (it sits beside my cards in layout B's row), 208 from 768 — at 176 the ja labels ("コールに必要な
+// 勝率", "ランダムな…に対して") wrapped and the panel grew ~46 px past F-JN-B1's 142 budget (1280x757 ja, measured).
 import { useEffect, useRef, useState } from 'react';
 import type { DecisionMetrics, MetricsView } from '@checky/analysis';
 import type { PlayerView } from '@checky/engine/protocol';
@@ -65,7 +67,7 @@ export function LiveOdds({ view, compute, enabled }: { view: PlayerView; compute
     </Badge>
   ) : null;
   return (
-    <section aria-label={t('menu.liveOdds')} className="flex w-44 flex-col gap-1 rounded-md bg-raised/90 p-3 text-small shadow-e1" data-testid="T-01.liveOdds">
+    <section aria-label={t('menu.liveOdds')} className="flex w-44 flex-col gap-1 rounded-md bg-raised/90 p-3 text-small shadow-e1 md:w-52" data-testid="T-01.liveOdds">
       <dl className="flex flex-col gap-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2">
           <dt className="text-muted-foreground">{t('odds.win')}</dt>

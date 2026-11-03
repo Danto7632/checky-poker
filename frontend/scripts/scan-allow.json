@@ -15,7 +15,9 @@
     { "prefix": "https://reactrouter.com/", "why": "text of react-router invariant messages; never fetched" },
     { "prefix": "https://radix-ui.com/primitives/docs/", "why": "text of Radix accessibility warnings; never fetched" },
     { "prefix": "https://tailwindcss.com", "why": "Tailwind licence banner comment in the CSS" },
-    { "prefix": "http://localhost", "why": "react-router URL-parsing base for new URL(); never fetched" }
+    { "prefix": "http://localhost", "why": "react-router URL-parsing base for new URL(); never fetched" },
+    { "prefix": "https://feross.org/opensource", "why": "licence banner of safe-buffer, bundled inside Trystero's net runtime chunk; comment text, never fetched" },
+    { "prefix": "https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE", "why": "licence banner of @babel/runtime helpers, bundled inside Trystero's net runtime chunk; comment text, never fetched" }
   ],
   "currency": "[$₩¥€£]\\s?\\d|\\d\\s?[$₩¥€£]",
   "banned_everywhere": ["GTO", "optimal", "guaranteed", "unbeatable", "hack-proof", "jackpot", "prize", "reward", "free coins", "最適", "必勝", "賞金", "buy", "purchase", "shop", "ショップ", "top up"],
@@ -41,7 +43,12 @@
     ],
     "outside": [
       { "chunk": "_checky-i18n-off", "why": "default build's empty ko dictionary (vite.config koSwitch): imported only when FEATURE_KO is on, which this build is not" },
-      { "chunk": "ko", "why": "FEATURE_KO builds: I18nProvider loads the ko dictionary at app start, before any practice screen" }
+      { "chunk": "ko", "why": "FEATURE_KO builds: I18nProvider loads the ko dictionary at app start, before any practice screen" },
+      { "chunk": "HostScreen", "why": "/host (friend room host, story 2-3): a friend room needs the network — not part of the offline practice flow" },
+      { "chunk": "JoinScreen", "why": "/join (friend room guest, story 2-3): joining needs the network" },
+      { "chunk": "CreateRoomSheet", "why": "R-01 'Open a room' sheet, fetched on 'Play with friends' (kept out of the pre-gate entry); opening a room needs the network" },
+      { "chunk": "HelpConnectPage", "why": "/help/connect (connection tips for friend rooms, opened from R-04 and links); not the practice flow" },
+      { "chunk": "runtime", "why": "session's net runtime (Trystero + Nostr/MQTT relays, WebRTC): loaded only when a friend room is opened or joined (net module_shape, RL-07)" }
     ],
     "computed_imports": [
       { "near": "Error loading route module", "why": "react-router's framework-mode loadRouteModule (import(route.module) of a HydratedRouter manifest). routes.tsx is a createBrowserRouter data router with no route `lazy` and no route modules, so this never runs" }

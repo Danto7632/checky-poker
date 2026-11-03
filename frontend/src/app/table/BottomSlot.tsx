@@ -34,6 +34,8 @@ export interface BottomSlotProps {
   act: ReactNode;
   /** The Check/Fold row while I am in the hand and waiting, else null. */
   pre: ReactNode;
+  /** My connection is reconnecting (friend room): the slot stays in view but cannot be used (ui-spec T-01 error row). */
+  disabled?: boolean;
 }
 
 /** Keeps --toast-bottom (and click-through toasts) in step with the slot while it is mounted. */
@@ -78,10 +80,16 @@ function pick({ view, notices, act, pre }: BottomSlotProps, done: number | null)
 export function BottomSlot(props: BottomSlotProps) {
   const ref = useRef<HTMLDivElement>(null);
   useToastsAbove(ref);
+  const disabled = props.disabled === true;
+  // `inert` (no focus, no clicks, hidden from the accessibility tree's actions) — set on the element because React 18
+  // has no inert prop.
+  useLayoutEffect(() => {
+    if (ref.current !== null) ref.current.inert = disabled;
+  }, [disabled]);
   const done = useRefillDone(props.view);
   const [mode, key, content] = pick(props, done);
   return (
-    <div ref={ref} className="flex min-h-29 flex-col md:min-h-28" data-testid="T-01.slot" data-mode={mode}>
+    <div ref={ref} className={`flex min-h-29 flex-col md:min-h-28 ${disabled ? 'opacity-45' : ''}`} data-testid="T-01.slot" data-mode={mode} data-disabled={disabled}>
       {mode === 'act' ? (
         content
       ) : (

@@ -1,0 +1,13 @@
+# Security headers (ADR-0014 is the source of the values). connect-src = 'self' + analytics + the relay origins
+# (session relayOrigins(), net/relays.ts) + the BYOK provider hosts (ai PROVIDER_HOSTS) + local model loopback.
+# app/__tests__/csp.contract.test.ts checks this file against those lists. The pre-launch noindex header line below
+# stays until launch (ADR-0013 D30); the lead removes that one line after R4, with its assertion in the contract test.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self'; worker-src 'self'; manifest-src 'self'; connect-src 'self' https://cloudflareinsights.com wss://bendernostur.duckdns.org:8443 wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://nos.lol wss://nostr.chaima.info wss://public.cloud.shiftr.io wss://relay.bullishbounty.com wss://relay.nostrmap.net https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com http://localhost:* http://127.0.0.1:* http://[::1]:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  X-Robots-Tag: noindex
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

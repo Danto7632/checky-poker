@@ -35,6 +35,20 @@
 .landing .cta:hover {
   background: var(--accent-hover);
 }
+.landing .ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+/* The second CTA: one accent button per screen (components 1.1); Practice uses the secondary look. */
+.landing .cta-secondary {
+  background: var(--ink-800);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+}
+.landing .cta-secondary:hover {
+  background: var(--ink-700);
+}
 .landing-footer {
   max-width: var(--measure);
   margin: 0 auto;

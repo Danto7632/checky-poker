@@ -7,6 +7,7 @@ import type { Lang } from '@checky/engine/protocol';
 import type { LocalProfile } from '@/storage';
 import { createAppServices, type AppServices } from '../composition';
 import { I18nProvider } from '../i18n/useT';
+import { TableSessionProvider } from '../room/TableSessionProvider';
 import { ServicesProvider } from '../shell/ServicesProvider';
 import { TooltipProvider } from '../ui/Tooltip';
 import { createMemoryStorage, type MemoryStorage } from './memory-storage';
@@ -40,7 +41,9 @@ export function renderRoutes(
   const result = render(
     <ServicesProvider services={made.services}>
       <TooltipProvider>
-        <RouterProvider router={router} />
+        <TableSessionProvider>
+          <RouterProvider router={router} />
+        </TableSessionProvider>
       </TooltipProvider>
     </ServicesProvider>,
   );

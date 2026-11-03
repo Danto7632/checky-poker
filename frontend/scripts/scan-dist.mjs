@@ -34,6 +34,12 @@
 //      preloaded by the shell warm-up or declared       output `[name]-[hash8].js`. A preload entry that no
 //      outside the practice flow (scan-allow practice_flow) longer matches a reachable chunk is a finding too, and
 //                                                           so is a computed import() without a listed signature
+//   S10 hosting files: dist/_headers with a `/*` CSP that   dist (copied from public/; 2-3 story task 1.3)
+//      has connect-src, and dist/_redirects
+// S3's allow list has two sources: scan-allow.json external_urls (namespaces, error-message links, the origin, the
+// source link) and the connect-src sources of dist/_headers (relays, BYOK providers, analytics, local loopback with
+// any port). The second is read from the built file, so the hosts the app may contact are listed in ONE place —
+// _headers, which app/__tests__/csp.contract.test.ts ties to session relayOrigins() and ai PROVIDER_HOSTS.
 // The final version (landing, SEO rules) is 5-3's.
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -56,11 +62,14 @@ function wordRe(word) {
   return latin(word) ? new RegExp(`(?<![A-Za-z0-9])${escapeRe(word)}(?![A-Za-z0-9])`, 'gi') : new RegExp(escapeRe(word), 'g');
 }
 
+// Pages config files without an extension (read for S3's allow list and S10, not scanned as content).
+const HOSTING_FILES = new Set(['_headers', '_redirects']);
+
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const p = path.join(dir, name);
     if (statSync(p).isDirectory()) walk(p, out);
-    else if (TEXT_EXT.has(path.extname(name).toLowerCase())) out.push(p);
+    else if (TEXT_EXT.has(path.extname(name).toLowerCase()) || HOSTING_FILES.has(name)) out.push(p);
   }
   return out;
 }
@@ -90,6 +99,9 @@ export function allowedUrl(raw, allowList) {
     return false;
   }
   return allowList.some(({ prefix }) => {
+    // A CSP source with a wildcard port (`http://localhost:*`): same scheme and host, any port, any path.
+    const anyPort = /^([a-z][a-z0-9+.-]*):\/\/(.+):\*$/i.exec(prefix);
+    if (anyPort) return url.protocol === `${anyPort[1].toLowerCase()}:` && url.hostname === anyPort[2].toLowerCase();
     const allow = new URL(prefix);
     if (url.origin !== allow.origin) return false;
     const base = allow.pathname;
@@ -215,6 +227,46 @@ function findAll(re, text, rule, where, out) {
   for (const m of text.matchAll(re.global ? re : new RegExp(re.source, `${re.flags}g`))) out.push(hit(rule, where, m.index, text));
 }
 
+/** The `/*` block's Content-Security-Policy of a Pages `_headers` file, or null. */
+function siteCsp(headersText) {
+  let inSite = false;
+  for (const line of headersText.split('\n')) {
+    if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
+    if (!/^\s/.test(line)) {
+      inSite = line.trim() === '/*';
+      continue;
+    }
+    const m = /^\s+Content-Security-Policy:\s*(.+)$/i.exec(line);
+    if (inSite && m) return m[1];
+  }
+  return null;
+}
+
+/** S3 allow entries from the connect-src of dist/_headers: every URL-like source ('self' and keywords skipped). */
+export function connectSrcAllowList(headersText) {
+  const csp = siteCsp(headersText) ?? '';
+  const directive = csp.split(';').map((d) => d.trim().split(/\s+/)).find(([name]) => name === 'connect-src') ?? [];
+  return directive.slice(1).filter((t) => /^[a-z][a-z0-9+.-]*:\/\//i.test(t)).map((prefix) => ({ prefix, why: 'dist/_headers connect-src (CSP, csp.contract.test.ts)' }));
+}
+
+/**
+ * S10: the Pages hosting files are in dist, and _headers has a site-wide CSP with connect-src, each directive once.
+ * A repeated directive is ignored by browsers (the first wins, CSP3), while a reader of the file may take the later one
+ * — S3's allow list above reads the first, like a browser, so S10 makes the duplicate itself a violation.
+ */
+export function scanHostingFiles(files) {
+  const out = [];
+  const headersText = files.get('_headers');
+  const csp = headersText === undefined ? null : siteCsp(headersText);
+  if (headersText === undefined) out.push(hit('S10', '_headers', 0, 'dist/_headers is missing (frontend/public/_headers)'));
+  else if (!/(?:^|;)\s*connect-src\s/.test(csp ?? '')) out.push(hit('S10', '_headers', 0, 'no /* Content-Security-Policy with connect-src'));
+  const names = (csp ?? '').split(';').map((d) => d.trim().split(/\s+/)[0].toLowerCase()).filter((n) => n !== '');
+  const twice = names.find((n, i) => names.indexOf(n) !== i);
+  if (twice !== undefined) out.push(hit('S10', '_headers', 0, `CSP ${twice} twice (browsers use the first)`));
+  if (!files.has('_redirects')) out.push(hit('S10', '_redirects', 0, 'dist/_redirects is missing (frontend/public/_redirects)'));
+  return out;
+}
+
 /** Scans one dist text file (S1, S2, S3, S4, S7 and, for HTML, S5/S6 on the visible text). */
 export function scanFile(name, raw, rules, opts) {
   const out = [];
@@ -261,7 +313,9 @@ export async function scan({ dist, i18nDir, rules = loadRules(), ko = false, e2e
   const findings = [];
   // Dist-relative POSIX paths, so S8 can follow `./x.js` imports the way the browser resolves them.
   const files = new Map(walk(dist).map((file) => [path.relative(dist, file).split(path.sep).join('/'), readFileSync(file, 'utf8')]));
-  for (const [name, text] of files) findings.push(...scanFile(name, text, rules, { ko, e2e }));
+  const withHeaders = { ...rules, external_urls: [...rules.external_urls, ...connectSrcAllowList(files.get('_headers') ?? '')] };
+  for (const [name, text] of files) if (name !== '_headers' && name !== '_redirects') findings.push(...scanFile(name, text, withHeaders, { ko, e2e }));
+  findings.push(...scanHostingFiles(files));
   findings.push(...scanPreGate(files));
   findings.push(...scanPracticeFlow(files, rules.practice_flow));
   for (const lang of ['en', 'ja']) {
@@ -272,7 +326,7 @@ export async function scan({ dist, i18nDir, rules = loadRules(), ko = false, e2e
 }
 
 function report(findings) {
-  const rules = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9'];
+  const rules = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10'];
   for (const r of rules) {
     const list = findings.filter((f) => f.rule === r);
     console.log(`${r}: ${list.length} violation(s)`);
@@ -327,10 +381,20 @@ async function selfTest() {
       ['S9', 'assets/app-AAAAAAAA.js', 'const p=()=>import("./PracticeScreen-BBBBBBBB.js"),s=()=>import("./BetSizer-CCCCCCCC.js")'],
       ['S9', 'assets/app-computed-AAAAAAAA.js', 'const k=n=>import(n)'],
       ['S9', 'assets/PracticeScreen-BBBBBBBB.js', 'import"./app-AAAAAAAA.js";new Worker(new URL("/assets/sound-DDDDDDDD.js",import.meta.url),{type:"module"})'],
+      // S3 + _headers: a relay not in connect-src, a wildcard-port host look-alike, a provider path on another host.
+      ['S3', 'assets/s3-relay.js', 'const r=["wss://nos.lol","wss://relay.not-listed.example"]'],
+      ['S3', 'assets/s3-anyport.js', 'fetch("http://localhost.evil.example:11434/api/tags")'],
+      // S10: the dirty tree has a _headers (its connect-src drives the S3 cases above) but no _redirects.
+      ['S10', '_redirects', null],
     ];
     writeFileSync(path.join(dist, 'app.html'), '<script type="module" crossorigin src="/assets/app-AAAAAAAA.js"></script><script type="module" src="/assets/app-computed-AAAAAAAA.js"></script>');
     writeFileSync(path.join(dist, 's8.html'), '<script type="module" crossorigin src="/assets/s8-entry.js"></script>');
-    for (const [, file, body] of cases) writeFileSync(path.join(dist, file), body);
+    for (const [, file, body] of cases) if (body !== null) writeFileSync(path.join(dist, file), body);
+    writeFileSync(path.join(dist, '_headers'), "/*\n  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://nos.lol http://localhost:*\n");
+    // S10 also catches a _headers whose CSP is not site-wide (only under another path).
+    const noSiteCsp = scanHostingFiles(new Map([['_headers', "/app\n  Content-Security-Policy: connect-src 'self'\n"], ['_redirects', '']])).some((f) => f.rule === 'S10' && f.where === '_headers');
+    // ...and a site-wide CSP that repeats connect-src (browsers enforce the first, which lets evil.example through).
+    const dupCsp = scanHostingFiles(new Map([['_headers', "/*\n  Content-Security-Policy: connect-src 'self' https://evil.example; Connect-Src 'self' wss://nos.lol\n"], ['_redirects', '']])).some((f) => f.rule === 'S10' && /twice/.test(f.snippet));
     // Clean dictionaries plus one dictionary-only violation per text rule.
     writeFileSync(path.join(i18n, 'en.ts'), "export const en = { 'gate.item.chips': \"Chips have no cash value and can't be bought.\", 'x.bad': 'Get 100\u20AC', 'y.bad': 'cash prize' };\n");
     writeFileSync(path.join(i18n, 'ja.ts'), "export const ja = { 'a.ok': '\u904A\u3073\u7528\u30C1\u30C3\u30D7' };\n");
@@ -361,6 +425,10 @@ async function selfTest() {
     // Strings that look URL-ish but are not external references: bare "//" (URL parsing), an allowed origin in upper
     // case and escaped, a root-relative path. The socket opens on a computed URL (2-x relay), not a literal.
     writeFileSync(path.join(cleanDist, 'assets', 'game.js'), 'new Worker(new URL("./w.js",import.meta.url));new WebSocket(relayUrl);u.startsWith("//")||u.split("//");const h="HTTPS://CHECKYPOKER.PAGES.DEV/app",e="https:\\/\\/checkypoker.pages.dev\\/join",r="/assets/x.js"');
+    // Hosting files: S3 allows exactly the connect-src hosts (a relay with a path, a loopback port) and S10 passes.
+    writeFileSync(path.join(cleanDist, '_headers'), "# comment\n/*\n  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://nos.lol wss://broker.emqx.io:8084 http://localhost:*\n  X-Robots-Tag: noindex\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n");
+    writeFileSync(path.join(cleanDist, '_redirects'), '/join  /app  200\n');
+    writeFileSync(path.join(cleanDist, 'assets', 'net.js'), 'const r=["wss://nos.lol","wss://broker.emqx.io:8084/mqtt"];fetch("http://localhost:11434/api/tags")');
     writeFileSync(path.join(cleanI18n, 'en.ts'), "export const en = { 'a': 'Pot 1,200' };\n");
     writeFileSync(path.join(cleanI18n, 'ja.ts'), "export const ja = { 'a': '\u30dd\u30c3\u30c8 1,200' };\n");
     // The practice flow as the real build emits it: app.html -> app chunk -> lazy PracticeScreen, game-services and
@@ -378,8 +446,8 @@ async function selfTest() {
     const staleFlow = { ...rules.practice_flow, preloaded: [...rules.practice_flow.preloaded, { chunk: 'gone', how: 'self-test' }] };
     const cleanFiles = new Map(walk(cleanDist).map((file) => [path.relative(cleanDist, file).split(path.sep).join('/'), readFileSync(file, 'utf8')]));
     const staleCaught = scanPracticeFlow(cleanFiles, staleFlow).some((f) => f.rule === 'S9' && f.where === 'app.html');
-    const ok = missed.length === 0 && dictCurrency && dictWord && disclosureAllowed && strictByDefault && staleCaught && clean.length === 0;
-    console.log(`self-test: cases caught ${cases.length - missed.length}/${cases.length} (S1-S9)${missed.length ? ` (missed ${missed.join(', ')})` : ''}; dictionary S5 ${dictCurrency}, S6 ${dictWord}; disclosure key allowed ${disclosureAllowed}; env does not relax ${strictByDefault}; stale preload entry caught ${staleCaught}; clean sample findings ${clean.length}`);
+    const ok = missed.length === 0 && noSiteCsp && dupCsp && dictCurrency && dictWord && disclosureAllowed && strictByDefault && staleCaught && clean.length === 0;
+    console.log(`self-test: cases caught ${cases.length - missed.length}/${cases.length} (S1-S10)${missed.length ? ` (missed ${missed.join(', ')})` : ''}; S10 non-site CSP ${noSiteCsp}, repeated directive ${dupCsp}; dictionary S5 ${dictCurrency}, S6 ${dictWord}; disclosure key allowed ${disclosureAllowed}; env does not relax ${strictByDefault}; stale preload entry caught ${staleCaught}; clean sample findings ${clean.length}`);
     for (const f of clean) console.log(`  clean finding ${f.rule} ${f.where}: ${f.snippet}`);
     console.log(ok ? 'self-test: PASS' : 'self-test: FAIL');
     return ok ? 0 : 1;

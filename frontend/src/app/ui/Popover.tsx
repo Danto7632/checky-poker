@@ -1,7 +1,10 @@
-// Popover (components.md 1.11) for required explanations behind an (i) IconButton; Radix Popover handles focus
-// and Esc. Seat popovers (mute, kick) arrive with chat in 2-3.
+// Popover (components.md 1.11) for required explanations behind an (i) IconButton, the seat menu (Mute chat, the
+// host's Remove from room…) and the host's add-seat menu; Radix Popover handles focus and Esc. Menu items wrap
+// themselves in PopoverClose so a choice closes the popover.
 import type { ReactElement, ReactNode } from 'react';
 import * as RadixPopover from '@radix-ui/react-popover';
+
+export const PopoverClose = RadixPopover.Close;
 
 export function Popover({ trigger, children }: { trigger: ReactElement; children: ReactNode }) {
   return (

@@ -1,5 +1,8 @@
 // Banner (components.md 1.13): icon + title + body + up to two actions, full *-soft background with a 1 px border
-// of the same colour. Warnings and errors use role="alert" (announced once on mount); info uses role="status".
+// of the same colour. Warnings and errors use role="alert", info uses role="status". Both are read on mount and again
+// whenever their text changes. A banner whose text ticks (FriendBanners' isolated countdown) passes `live={false}`:
+// no live role, the visible sentence is the accessible text (a reader moving to it hears the current value), and a
+// separate live region of its own decides what is announced (accessibility.md 4.1.3).
 import type { ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { CircleAlert, Info, TriangleAlert, X } from 'lucide-react';
@@ -21,13 +24,15 @@ export interface BannerProps {
   onDismiss?: (() => void) | undefined;
   dismissLabel?: string | undefined;
   testId?: string | undefined;
+  /** false = no live role (the owner announces through its own region). Default true. */
+  live?: boolean | undefined;
 }
 
-export function Banner({ tone, title, children, actions, onDismiss, dismissLabel, testId }: BannerProps) {
+export function Banner({ tone, title, children, actions, onDismiss, dismissLabel, testId, live = true }: BannerProps) {
   const Icon = tone === 'critical' ? CircleAlert : tone === 'warn' ? TriangleAlert : Info;
   return (
     <div
-      role={tone === 'warn' || tone === 'critical' ? 'alert' : 'status'}
+      role={!live ? undefined : tone === 'warn' || tone === 'critical' ? 'alert' : 'status'}
       data-testid={testId}
       className={clsx('flex items-start gap-3 rounded-md border px-4 py-3', TONE[tone])}
     >

@@ -1,6 +1,11 @@
 // TableAnnouncer (components.md 3.13): one visually hidden polite region and one assertive region.
 // polite: my turn starting ("Your turn. To call 2,400."), other seats' actions, each new street's board, the result,
 //   pause pending / pause cancelled / paused.
+//   The pause lines follow who controls the pause (ui-spec T-01 pause table). Practice and the friend-room host hear
+//   "Pausing before the next hand", "Pause cancelled" and "Paused" — or "Paused while you're sitting out" when practice
+//   stopped because I sit out with chips (W5-U2, table.paused.sitOut; it used to read plain "Paused"). A friend-room
+//   guest never sees the booked pause ("no permission" row), so its pending and cancelled lines are not read either;
+//   the guest hears "Paused by the host" once the room stops (2-3 AC-7).
 //   Other seats' actions are throttled to one per second, leading + trailing: the first is read at once; actions
 //   that arrive inside the second are collapsed and the LAST of them is read when the second ends (review m6), so a
 //   quick run of bot actions ends on the most recent one. Any other announcement (turn, board, result, pause) is newer
@@ -18,6 +23,8 @@
 //   place as before ("Your turn." after a check-check street). Both regions therefore go through useLiveRegion:
 //   lines that repeat anything shown are put in after the region was empty for a moment. ("Pausing before the next
 //   hand" after Keep playing -> Pause is no repeat any more: "Pause cancelled" is shown in between.)
+// A pause line never swallows the rest of its snapshot (fix 4 review O-16): Keep playing answered in the same view
+//   that hands me the turn reads "Pause cancelled" and then the turn lines, in one update.
 // Focus never moves on my turn (a half-typed chat message must not be stolen).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlayerView } from '@checky/engine/protocol';
@@ -81,6 +88,30 @@ function useLiveRegion(): [readonly string[], (lines: readonly string[]) => void
   return [lines, announce];
 }
 
+/**
+ * The pause line for the change from `before` to `view`, or null (ui-spec T-01 pause table, "read" column).
+ *   controller (practice, friend host): -> pending "Pausing before the next hand" · pending -> running "Pause
+ *     cancelled" (Keep playing; the menu sheet closes on it, D-R3-2, so this is its confirmation) · -> PAUSED "Paused",
+ *     or "Paused while you're sitting out" for practice stopped with me sitting out with chips (sitout_rule).
+ *     Resume from PAUSED reads nothing: the deal and the turn line follow at once.
+ *   friend guest: -> PAUSED "Paused by the host" only.
+ */
+function pauseLineOf(before: PlayerView, view: PlayerView): MessageKey | null {
+  const state = pauseState(view.room.paused, view.room.phase);
+  const was = pauseState(before.room.paused, before.room.phase);
+  if (state === was) return null;
+  const guest = view.room.kind === 'friend' && view.me.role !== 'host';
+  if (state === 'paused') {
+    if (guest) return 'table.paused';
+    const mine = view.seats.find((s) => s.occupant?.isMe)?.occupant;
+    const sitOut = view.room.kind === 'practice' && view.me.status === 'SITTING_OUT' && (mine?.stack ?? 0) > 0;
+    return sitOut ? 'table.paused.sitOut' : 'table.paused.self';
+  }
+  if (guest) return null;
+  if (state === 'pending') return 'table.pausing';
+  return was === 'pending' ? 'table.pauseCancelled' : null;
+}
+
 export function TableAnnouncer({ view, myTurn }: { view: PlayerView; myTurn: TurnClock | null }) {
   const { t, lang } = useI18n();
   const cardLabel = useCardLabel();
@@ -109,17 +140,13 @@ export function TableAnnouncer({ view, myTurn }: { view: PlayerView; myTurn: Tur
     };
     const h = view.hand;
     const bh = before.hand;
-    const state = pauseState(view.room.paused, view.room.phase);
-    const beforeState = pauseState(before.room.paused, before.room.phase);
-    if (state !== beforeState && state !== 'running') return say(t(state === 'pending' ? 'table.pausing' : 'table.paused.self'));
-    // Keep playing (HUD, menu or P) cancelled the pause booked for the end of this hand (ui-spec T-01 pause table).
-    // The menu sheet closes on it (D-R3-2), so this line is the confirmation; Resume from PAUSED reads nothing (the
-    // deal and the turn line follow at once).
-    if (beforeState === 'pending' && state === 'running') return say(t('table.pauseCancelled'));
+    const pauseLine = pauseLineOf(before, view);
+    const pause = pauseLine === null ? [] : [t(pauseLine)];
     if (view.result !== null && before.result === null) {
       const pot = view.result.pots[0];
       const winner = pot?.winners[0];
-      if (pot && winner !== undefined) return say(t('result.wins', { name: nameOf(winner), n: formatChips(pot.shares[0] ?? pot.amount, lang) }));
+      // The hand ended first, then the booked pause stopped the room: result, then "Paused".
+      if (pot && winner !== undefined) return say(t('result.wins', { name: nameOf(winner), n: formatChips(pot.shares[0] ?? pot.amount, lang) }), ...pause);
     }
     const sameHand = h !== null && bh !== null && h.handId === bh.handId;
     // The newest action of another seat in this snapshot (blinds and my own actions are never read).
@@ -131,9 +158,11 @@ export function TableAnnouncer({ view, myTurn }: { view: PlayerView; myTurn: Tur
     if (mine && (bh === null || h.turnSeq !== bh.turnSeq || h.handId !== bh.handId)) {
       const toCall = view.me.legal?.call?.amount ?? 0;
       const turnLine = toCall > 0 ? t('table.sr.turn', { n: formatChips(toCall, lang) }) : t('table.yourTurn');
-      // R0-L21: what handed me the turn comes first, the turn line last — all in this one polite update.
-      return say(...[actionLine, boardLine, turnLine].filter((line): line is string => line !== null));
+      // R0-L21: what handed me the turn comes first, the turn line last — all in this one polite update. A pause
+      // change in the same view (my Keep playing, answered with the turn) is read before them (O-16).
+      return say(...pause, ...[actionLine, boardLine, turnLine].filter((line): line is string => line !== null));
     }
+    if (pause.length > 0) return say(...pause, ...[actionLine, boardLine].filter((line): line is string => line !== null));
     if (boardLine !== null) return say(boardLine);
     if (actionLine !== null) {
       const wait = THROTTLE_MS - (Date.now() - lastSpoken.current);

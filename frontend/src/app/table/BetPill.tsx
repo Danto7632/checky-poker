@@ -7,7 +7,7 @@ export function BetPill({ amount }: { amount: number }) {
   const { lang } = useI18n();
   if (amount <= 0) return null;
   return (
-    <span className="num inline-flex h-6 items-center rounded-pill bg-raised px-2 text-small font-semibold text-foreground shadow-e1">
+    <span className="num inline-flex h-6 items-center rounded-pill bg-raised px-2 text-small font-semibold text-foreground shadow-e1" data-bet-pill="">
       {formatChips(amount, lang, true)}
     </span>
   );

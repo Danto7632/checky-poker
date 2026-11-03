@@ -1,6 +1,7 @@
-// Seat geometry tests: ui-spec T-01 coordinate table, rotation formula and the BetPill 30% point.
+// Seat geometry tests: ui-spec T-01 coordinate table, rotation formula, the B places and the A BetPill anchors
+// (w5-r1-design-pre 9.1 ⑤ ⑥).
 import { describe, expect, it } from 'vitest';
-import { betPillPoint, LAYOUT_A, screenPosition, seatPointA, seatPointB } from './layout';
+import { B_ME, B_PLACES, feltCap, LAYOUT_A, pillAnchorA, screenPosition, seatPlaceB, seatPointA, sideInset } from './layout';
 
 describe('layout A matches ui-spec T-01', () => {
   it.each([
@@ -32,21 +33,64 @@ describe('screen position = (seat - me + n) % n', () => {
   });
 });
 
-describe('layout B rail', () => {
-  it('uses all five rail points for a full table and the middle one heads-up', () => {
-    expect([1, 2, 3, 4, 5].map((pos) => seatPointB(pos, 6))).toEqual([
-      { x: 8, y: 40 }, { x: 24, y: 6 }, { x: 50, y: 0 }, { x: 76, y: 6 }, { x: 92, y: 40 },
+describe('layout B places (F-JN-B1, w5-r1-design-pre 2.4)', () => {
+  // R1 close ⑥: the corners start 13 px under the board (56% + 31), 8 + the 5 a revealed card stands above the avatar
+  // — at 39 the revealed corner cards came within 3 px of FeltCentre (M5, 360/375 x 5-6 seats).
+  it('the top row grows up from 12 px inside the felt; the corners (board bottom + 13) and I grow down from under the board', () => {
+    expect(B_PLACES.map((p) => [p.left, p.top, p.anchor])).toEqual([
+      ['max(8%, 20px)', 'calc(56% + 44px)', 'top'],
+      ['24%', '12px', 'bottom'],
+      ['50%', '12px', 'bottom'],
+      ['76%', '12px', 'bottom'],
+      ['min(92%, calc(100% - 20px))', 'calc(56% + 44px)', 'top'],
     ]);
-    expect(seatPointB(1, 2)).toEqual({ x: 50, y: 0 });
-    expect(seatPointB(0, 4)).toEqual({ x: 50, y: 104 });
+    expect(B_ME).toEqual({ left: '50%', top: 'calc(56% + 67px)', anchor: 'top' });
+  });
+
+  it.each([
+    [2, [2]],
+    [3, [1, 3]],
+    [4, [1, 2, 3]],
+    [5, [0, 1, 3, 4]],
+    [6, [0, 1, 2, 3, 4]],
+  ] as const)('%i seats (seatCount - 1 places, empty seats included): %j', (count, picks) => {
+    expect(seatPlaceB(0, count)).toBe(B_ME);
+    expect(Array.from({ length: count - 1 }, (_, i) => seatPlaceB(i + 1, count))).toEqual(picks.map((i) => B_PLACES[i]));
+    expect(() => seatPlaceB(count, count)).toThrow(RangeError);
   });
 });
 
-describe('BetPill point', () => {
-  it('is 30% of the way from the seat to the felt centre', () => {
-    expect(betPillPoint({ x: 50, y: 104 })).toEqual({ x: 50, y: 104 - 0.3 * 54 });
-    const p = betPillPoint({ x: 6, y: 76 });
-    expect(p.x).toBeCloseTo(19.2);
-    expect(p.y).toBeCloseTo(68.2);
+describe('layout A side cap (F-JN-B1, ui-spec T-01 A)', () => {
+  it.each([
+    [2, null, '100%'],
+    [3, 0.12, 'min(100%, calc((100% - var(--felt-side-gap)) / 0.76))'],
+    [4, 0.02, 'min(100%, calc((100% - var(--felt-side-gap)) / 0.96))'],
+    [5, 0.06, 'min(100%, calc((100% - var(--felt-side-gap)) / 0.88))'],
+    [6, 0.06, 'min(100%, calc((100% - var(--felt-side-gap)) / 0.88))'],
+  ] as const)('%i seats: s = %s -> %s', (count, s, cap) => {
+    expect(sideInset(count)).toBe(s);
+    expect(feltCap(count)).toBe(cap);
+  });
+});
+
+describe('layout A BetPill anchors (R1 close ⑤ — on the seat place, not a felt % point)', () => {
+  it.each([
+    [2, ['left', 'right']],
+    [3, ['left', 'right', 'left']],
+    [4, ['left', 'above', 'right', 'above']],
+    [5, ['left', 'above', 'right', 'left', 'above']],
+    [6, ['left', 'above', 'right', 'right', 'left', 'above']],
+  ] as const)('%i seats: %j', (count, anchors) => {
+    expect(Array.from({ length: count }, (_, i) => pillAnchorA(i, count))).toEqual(anchors);
+  });
+
+  it('the rule: me left; top row (y <= 14) toward the felt centre (x <= 50 -> right); lower side seats above', () => {
+    for (const count of [2, 3, 4, 5, 6]) {
+      for (let i = 1; i < count; i++) {
+        const { x, y } = seatPointA(i, count);
+        expect(pillAnchorA(i, count), `${count}:${i}`).toBe(y <= 14 ? (x <= 50 ? 'right' : 'left') : 'above');
+        if (y > 14) expect(y, `${count}:${i}`).toBeGreaterThanOrEqual(50); // no seat point between the two rules
+      }
+    }
   });
 });

@@ -12,7 +12,7 @@
 export interface BootDestination {
   /** Path the app was opened on, e.g. "/join". */
   route: string;
-  /** Invite code (join) or share payload (replay) taken from the fragment; null otherwise. */
+  /** Invite code (join) or share payload (replay) taken from the fragment; null otherwise (and once consumed). */
   secret: string | null;
 }
 
@@ -56,3 +56,33 @@ export function captureBootDestination(env: BootEnv = defaultEnv()): BootDestina
 
 export const bootDestination: BootDestination =
   typeof window === 'undefined' ? { route: '/', secret: null } : captureBootDestination();
+
+/**
+ * The invite code moved off the URL at boot (/join#CODE): sessionStorage cp.boot.v1 — it survives a reload until the
+ * guest client exists — else this page load's own capture. Null when this tab did not open an invite link.
+ */
+export function readBootInvite(): string | null {
+  try {
+    const raw = typeof window === 'undefined' ? null : window.sessionStorage.getItem(BOOT_KEY);
+    if (raw !== null) {
+      const v: unknown = JSON.parse(raw);
+      if (typeof v === 'object' && v !== null && (v as { route?: unknown }).route === '/join') {
+        const secret = (v as { secret?: unknown }).secret;
+        if (typeof secret === 'string' && secret !== '') return secret;
+      }
+    }
+  } catch {
+    // unreadable storage or a damaged value: fall back to this page's capture
+  }
+  return bootDestination.route === '/join' ? bootDestination.secret : null;
+}
+
+/** Called right after the guest client is made (storage.webstorage.v1: session moves the code to cp.session.v1). */
+export function clearBootInvite(): void {
+  try {
+    window.sessionStorage.removeItem(BOOT_KEY);
+  } catch {
+    // nothing to remove when storage is unavailable
+  }
+  bootDestination.secret = null;
+}

@@ -108,13 +108,17 @@ async function freshGraph(opts: { consented?: boolean } = {}) {
   const composition = await vi.importActual<typeof import('../composition')>('../composition');
   const memory = await vi.importActual<typeof import('../testing/memory-storage')>('../testing/memory-storage');
   const { TooltipProvider } = await vi.importActual<typeof import('../ui/Tooltip')>('../ui/Tooltip');
+  // The app's friend-room session sits above the router (App.tsx); imported from the same fresh graph as the routes.
+  const { TableSessionProvider } = await vi.importActual<typeof import('../room/TableSessionProvider')>('../room/TableSessionProvider');
   const services = composition.createAppServices(memory.createMemoryStorage({ profile: PROFILE, consentVersion: opts.consented ? NOTICE_VERSION : null, lang: 'en' }));
   const render = (routes: Parameters<typeof router.createMemoryRouter>[0], path: string) =>
     rtl.render(
       React.createElement(ServicesProvider, {
         services,
         children: React.createElement(TooltipProvider, {
-          children: React.createElement(router.RouterProvider, { router: router.createMemoryRouter(routes, { initialEntries: [path] }) }),
+          children: React.createElement(TableSessionProvider, {
+            children: React.createElement(router.RouterProvider, { router: router.createMemoryRouter(routes, { initialEntries: [path] }) }),
+          }),
         }),
       }),
     );
@@ -127,7 +131,7 @@ describe('module evaluation watch (session/ai only after the gate)', () => {
     watch.ai = false;
   });
 
-  it.each(['/app', '/practice', '/settings'])('real routes.tsx %s: nothing evaluated before the notice', async (path) => {
+  it.each(['/app', '/practice', '/settings', '/host', '/join', '/help/connect'])('real routes.tsx %s: nothing evaluated before the notice', async (path) => {
     const g = await freshGraph();
     const { routes } = await vi.importActual<typeof import('../routes')>('../routes');
     g.render(routes, path);
@@ -466,8 +470,45 @@ describe('invite link boot (US1 AC5, R0 part)', () => {
     const memory = h.router;
     expect(screen.getByTestId('G-01.destination').textContent).toBe("You're joining a friend's room");
     fireEvent.click(screen.getByTestId('G-01.ctaAdult'));
+    // FS-GATE-7: a profile is saved, so the invite link asks "Join as Mina?" once, then the join screen.
+    await waitFor(() => expect(screen.getByTestId('P-01.confirm')).toBeTruthy());
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Join as Mina?');
+    fireEvent.click(screen.getByTestId('P-01.takeSeat'));
     await waitFor(() => expect(screen.getByText('join screen')).toBeTruthy());
     expect(memory.state.location.pathname).toBe('/join');
     expect(JSON.parse(sessionStorage.getItem('cp.boot.v1') ?? 'null')).toEqual({ route: '/join', secret: 'K7Q2MA9XPB' });
+  });
+});
+
+// P-01 confirm variant (AC-4 US5 AC2, FS-GATE-7): only for an invite link this tab opened (cp.boot.v1).
+describe('P-01 confirm for an invite link', () => {
+  afterEach(() => sessionStorage.removeItem('cp.boot.v1'));
+
+  it('one click: Take a seat -> the join screen; Change nickname -> the create variant, saved -> the join screen', async () => {
+    sessionStorage.setItem('cp.boot.v1', JSON.stringify({ route: '/join', secret: 'K7Q2MA9XPB' }));
+    const h = renderRoutes(gateRoutes(), '/join');
+    expect(await screen.findByTestId('P-01.confirm')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('P-01.change'));
+    const field = screen.getByTestId('P-01.nickname') as HTMLInputElement;
+    expect(field.value).toBe('Mina');
+    fireEvent.change(field, { target: { value: 'Mina K' } });
+    fireEvent.click(screen.getByTestId('P-01.continue'));
+    await waitFor(() => expect(screen.getByText('join screen')).toBeTruthy());
+    expect((await h.storage.profile.get())?.nickname).toBe('Mina K');
+  });
+
+  it('a typed code (no invite link in this tab) and a same-tab reload go straight to the join screen', async () => {
+    renderRoutes(gateRoutes(), '/join');
+    expect(await screen.findByText('join screen')).toBeTruthy();
+    expect(screen.queryByTestId('P-01.confirm')).toBeNull();
+  });
+
+  it('no profile yet: the create variant is the only question', async () => {
+    sessionStorage.setItem('cp.boot.v1', JSON.stringify({ route: '/join', secret: 'K7Q2MA9XPB' }));
+    renderRoutes(gateRoutes(), '/join', { profile: null });
+    fireEvent.change(await screen.findByTestId('P-01.nickname'), { target: { value: 'Rex' } });
+    fireEvent.click(screen.getByTestId('P-01.continue'));
+    await waitFor(() => expect(screen.getByText('join screen')).toBeTruthy());
+    expect(screen.queryByTestId('P-01.confirm')).toBeNull();
   });
 });
