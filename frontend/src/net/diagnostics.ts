@@ -7,7 +7,10 @@
 //   one port per socket -> 'stun_ok' · two ports for one socket -> 'symmetric_suspected'
 //   no srflx at all     -> 'no_srflx' (UDP blocked)  · anything throws -> 'unknown'
 // Grouping by the local port (rport) keeps a machine with two interfaces from looking symmetric.
-import { STUN_SERVERS } from './ice';
+//
+// turn (U-R1-7): whether this tab's last attempt had TURN entries in its ICE servers (A-NET-ICE turnState()). It
+// does not say whether a relay pair was actually chosen.
+import { STUN_SERVERS, turnState } from './ice';
 import type { RoomConnection } from './transport';
 
 export type NatHint = 'stun_ok' | 'symmetric_suspected' | 'no_srflx' | 'unknown';
@@ -17,6 +20,7 @@ export interface Diagnosis {
   relaysTotal: number;
   natHint: NatHint;
   online: boolean;
+  turn: 'on' | 'off';
 }
 
 // The room connection the page is using now (one room per tab), set by createTransport's join.
@@ -69,5 +73,6 @@ export async function diagnose(opts: { rtc?: typeof RTCPeerConnection; timeoutMs
     relaysTotal: relays.total,
     natHint: Rtc === undefined ? 'unknown' : await natHint(Rtc, opts.timeoutMs ?? GATHER_TIMEOUT_MS),
     online: typeof navigator === 'undefined' ? true : navigator.onLine,
+    turn: turnState(),
   };
 }

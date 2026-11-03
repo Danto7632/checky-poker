@@ -8,6 +8,8 @@ export interface Diagnosis {
   relaysTotal: number;
   natHint: 'stun_ok' | 'symmetric_suspected' | 'no_srflx' | 'unknown';
   online: boolean;
+  /** Whether the last attempt's ICE servers had TURN entries (U-R1-7). For the diagnostics copy only; nothing on screen. */
+  turn: 'on' | 'off';
 }
 
 export async function diagnose(): Promise<Diagnosis> {
