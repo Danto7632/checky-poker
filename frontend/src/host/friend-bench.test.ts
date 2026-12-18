@@ -1,8 +1,10 @@
 // Story 2-1 performance item (ADR-0007: one input -> effects, per-recipient projection, verifyView, encoding; p95 <=
 // 20 ms with 6 players) for the FRIEND room: the real shell with the host seat and 5 guest conns, 100+ hands. It also
-// measures what the 16 ms view coalescing of ADR-0007 would save (the trigger of the shell's `ponytail:` — review R1
-// m7): how many H.VIEW frames reach a conn within 16 ms of its previous one. Players answer 300 ms after the view that
-// gives them the turn (a fast human), so bursts come from the room itself, not from a zero-latency test driver.
+// counts H.VIEW frames that reach a recipient within 16 ms of its previous one, and how many of those came out of
+// the SAME drain — story 3-1 AC-17 (view_coalescing, R1-L2): that count must be 0 now (2-1 measured 14.7 % of views
+// in the bot room). Players answer 300 ms after the view that gives them the turn (a fast human), so bursts come from
+// the room itself, not from a zero-latency test driver. The 16 ms window stays unbuilt (ponytail in shell.ts: trigger =
+// 6-player Worker p95 > 20 ms).
 import { describe, expect, it } from 'vitest';
 import type { Envelope, PlayerView, TableConfig, WorkerInbound, WorkerOutbound } from '@checky/engine/protocol';
 import { createSeededRng } from '@checky/engine/util';
@@ -129,8 +131,11 @@ describe('Worker processing time, friend room (ADR-0007, 6 players)', () => {
     console.log(
       `[bench] friend (${name}) worker per-input p95 = ${p95.toFixed(3)} ms over ${durations.length} inputs (max ${durations.at(-1)!.toFixed(3)} ms, assert ${assertBench ? 'on' : 'off'}); ` +
         `H.VIEW ${stats.views} (guest ${stats.guestViews}, avg ${Math.round(stats.guestBytes / Math.max(1, stats.guestViews))} B); ` +
-        `within ${BURST_MS} ms of the previous view to the same recipient: ${stats.bursts} (${((100 * stats.bursts) / Math.max(1, stats.views)).toFixed(1)} %, by input ${JSON.stringify(Object.fromEntries(burstBy))}, out of one input ${sameInput}, guest bytes ${stats.burstGuestBytes}); hands ${stats.hands}`,
+        `within ${BURST_MS} ms of the previous view to the same recipient: ${stats.bursts} (${((100 * stats.bursts) / Math.max(1, stats.views)).toFixed(1)} %, by input ${JSON.stringify(Object.fromEntries(burstBy))}, guest bytes ${stats.burstGuestBytes}); superseded views sent out of one drain: ${sameInput}; hands ${stats.hands}`,
     );
+    expect(sameInput).toBe(0); // AC-17: one H.VIEW per recipient per drain
     if (assertBench) expect(p95).toBeLessThanOrEqual(20);
-  });
+    // 100 hands take ~2 s alone but passed the 5 s default under a loaded full suite (5,665 ms, R2 closing round): the
+    // same rule as the wall-clock bound above — the run time measures the machine, so it gets room, not a verdict.
+  }, 60_000);
 });

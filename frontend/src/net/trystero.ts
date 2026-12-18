@@ -19,6 +19,44 @@ import type { RelayConfig, RoomConnection, SignalingTransport } from './transpor
 export const APP_ID = 'checky-poker-v1';
 
 type Log = (code: 'E-PROTO-MALFORMED' | 'E-NET-ICE-FAILED') => void;
+
+/** The two members of a Trystero room that leaving uses. */
+export interface LeavableRoom {
+  leave(): Promise<void>;
+  getPeers(): Record<string, { close(): void }>;
+}
+
+/**
+ * Leaves the room AND closes its peer connections (R2 kickoff L1 (a)). Trystero 0.26.0 keeps a left room's
+ * RTCPeerConnections open for reuse by another room of the same app (shared peer pool, idle timeout 123,333 ms —
+ * @trystero-p2p/core strategy.mjs `sharedPeerIdleMsDefault`): a closed table stayed `connected` for ~2 minutes in the
+ * field (94 s+ observed), holding a TURN allocation when relayed. This app has one room per tab, so nothing reuses
+ * them. The peers are read before leave() (it forgets them), and closed after it resolved — leave() first sends
+ * Trystero's own leave notice over those channels (99 ms). A failure of either step never throws (room end path).
+ * ponytail: getPeers() lists only peers past Trystero's handshake; a peer still mid-handshake at leave keeps its
+ * connection until the 123 s idle timer. Pass Trystero's `_test_only_sharedPeerIdleMs: 0` (or a public option if a
+ * release adds one) if field checks still see a connected RTCPeerConnection after a room ends.
+ */
+export async function leaveAndClose(room: LeavableRoom): Promise<void> {
+  let peers: { close(): void }[] = [];
+  try {
+    peers = Object.values(room.getPeers());
+  } catch {
+    // nothing to close
+  }
+  try {
+    await room.leave();
+  } catch {
+    // the leave notice is best effort; the connections still go below
+  }
+  for (const pc of peers) {
+    try {
+      pc.close(); // ends ICE (and a TURN allocation) and every DataChannel on it
+    } catch {
+      // already closed
+    }
+  }
+}
 type Sockets = () => Record<string, { readyState: number }>;
 
 /**
@@ -67,7 +105,7 @@ function strategy(join: JoinRoom, sockets: Sockets, urls: readonly string[], ice
           action.send(bytes, { target: to }).catch(() => log('E-NET-ICE-FAILED'));
         },
         relayStatus: () => ({ open: Object.values(sockets()).filter((s) => s.readyState === 1).length, total: urls.length }),
-        leave: () => void room.leave().catch(() => undefined),
+        leave: () => void leaveAndClose(room),
       };
       return conn;
     },

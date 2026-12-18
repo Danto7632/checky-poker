@@ -10,14 +10,17 @@ import { WORKER_OUTBOUND_TYPES, validateEnvelope, type Envelope, type TableConfi
 import type { Clock, TableState, Viewer } from '@checky/engine/table';
 import { createSeededRng } from '@checky/engine/util';
 import { collectCardLeaks } from '../../../packages/engine/test/helpers/card-leak';
-import { fractionalClock, tableConfig, ruleBot } from '../../../packages/engine/test/helpers/table';
+import { arenaConfig, fractionalClock, llmBot, tableConfig, ruleBot } from '../../../packages/engine/test/helpers/table';
 import { createInProcessHostPort, type InProcessHostPort } from '@/host/testing';
 import { createShell } from './shell';
 import type { TimerPort } from './timers';
 
 const HOST = { rpk: 'practice-rpk-0000000000', nick: 'Mina', avatarSeed: 3, lang: 'en' as const };
 
-/** Cards seat 0 may see in `t`, derived independently from the truth. A dealt board stays public after a void. */
+/**
+ * Cards `viewerSeat` may see in `t`, derived independently from the truth. A dealt board stays public after a void.
+ * "Own" and "bot" are facts of the deal (TableSeat.dealt, TableState.handBots), not of the seat's current occupant.
+ */
 function allowedFor(t: TableState, viewerSeat: number | null): Set<string> {
   const out = new Set<string>();
   const hand = t.hand;
@@ -26,8 +29,9 @@ function allowedFor(t: TableState, viewerSeat: number | null): Set<string> {
   if (hand.street === 'VOIDED') return out;
   const shown = new Set(hand.result?.showdown.map((x) => x.seat) ?? []);
   for (const p of hand.seats) {
-    const bot = t.seats[p.seat]?.kind === 'bot';
-    if (p.seat === viewerSeat || (hand.street === 'SHOWDOWN' && !p.folded) || (hand.street === 'COMPLETE' && (shown.has(p.seat) || bot))) {
+    const bot = t.handBots.includes(p.seat);
+    const own = p.seat === viewerSeat && t.seats[p.seat]?.dealt === true;
+    if (own || (hand.street === 'SHOWDOWN' && !p.folded) || (hand.street === 'COMPLETE' && (shown.has(p.seat) || bot))) {
       for (const c of p.hole) out.add(cardString(c));
     }
   }
@@ -36,20 +40,22 @@ function allowedFor(t: TableState, viewerSeat: number | null): Set<string> {
 
 interface Run {
   port: InProcessHostPort;
-  localTruth: TableState[];
+  /** The table each local (seat 0) projection was made from, by the view object it returned. */
+  localTruth: Map<PlayerView, TableState>;
   botCaptures: { input: BotInput; truth: TableState }[];
   views: PlayerView[];
 }
 
 async function runPractice(hands: number, seed: string, project?: (t: TableState, v: Viewer) => PlayerView, clock: Clock = { nowMs: () => Date.now() }): Promise<Run> {
-  const localTruth: TableState[] = [];
+  const localTruth = new Map<PlayerView, TableState>();
   const botTruth: TableState[] = [];
   const botCaptures: Run['botCaptures'] = [];
   const views: PlayerView[] = [];
   const wrapped = (t: TableState, v: Viewer): PlayerView => {
-    if (v.kind === 'seat') localTruth.push(t);
     if (v.kind === 'bot') botTruth.push(t);
-    return (project ?? projectView)(t, v);
+    const view = (project ?? projectView)(t, v);
+    if (v.kind === 'seat') localTruth.set(view, t);
+    return view;
   };
   const port = createInProcessHostPort({
     rng: createSeededRng(seed),
@@ -108,7 +114,7 @@ describe('AC-10 MS-R0-5: Worker egress over 200 practice hands', () => {
     expect(msgs.filter((m) => m.t === 'W.OUT' && m.to !== 'local')).toHaveLength(0);
     expect(msgs.filter((m) => m.t === 'W.FATAL')).toHaveLength(0);
 
-    let viewIndex = 0;
+    let localViews = 0;
     let showdowns = 0;
     let foldWins = 0;
     let midTurnViews = 0;
@@ -127,7 +133,9 @@ describe('AC-10 MS-R0-5: Worker egress over 200 practice hands', () => {
           expect(ms > 0 && ms <= 60000, `turnMs ${ms}`).toBe(true);
         }
         if (env.t === 'H.VIEW') {
-          const truth = localTruth[viewIndex++]!;
+          // `captured` keeps the posted object: a sent view IS its projection (superseded ones are never sent, AC-17).
+          const truth = localTruth.get(env.b.view)!;
+          localViews += 1;
           expect(collectCardLeaks(env, allowedFor(truth, 0))).toEqual([]);
           if (env.b.view.result) (env.b.view.result.showdown.length > 0 ? (showdowns += 1) : (foldWins += 1));
         } else {
@@ -137,7 +145,8 @@ describe('AC-10 MS-R0-5: Worker egress over 200 practice hands', () => {
         expect(collectCardLeaks(m, new Set())).toEqual([]);
       }
     }
-    expect(viewIndex).toBe(localTruth.length);
+    expect(localViews).toBeGreaterThan(0);
+    expect(localViews).toBeLessThanOrEqual(localTruth.size);
     expect(midTurnViews).toBeGreaterThan(50);
     expect(showdowns).toBeGreaterThan(0);
     expect(foldWins).toBeGreaterThan(0);
@@ -178,7 +187,10 @@ describe('AC-14 bot input built in the Worker from the bot\'s own seat view', ()
     expect(botCaptures.length).toBeGreaterThan(50);
     const perHand = new Map<string, number>();
     for (const { input, truth } of botCaptures) {
-      expect(input.view).toEqual(projectView(truth, { kind: 'seat', seat: input.seat }));
+      // The bot view is that seat's view with human names replaced by 'Seat N' (bot_names, R1-L4).
+      const seatView = projectView(truth, { kind: 'seat', seat: input.seat });
+      expect(input.view).toEqual({ ...seatView, seats: seatView.seats.map((x) => (x.occupant?.kind === 'human' ? { ...x, occupant: { ...x.occupant, name: `Seat ${x.seat + 1}` } } : x)) });
+      expect(JSON.stringify(input)).not.toContain(HOST.nick);
       expect(input.legal).toEqual(legalActions(truth.hand!, input.seat));
       expect(input.metrics.basis).toBe('vs_random_hands');
       expect(input.metrics.equity.opponents).toBeGreaterThanOrEqual(1);
@@ -425,5 +437,178 @@ describe('Worker processing time (ADR-0007: one input -> effects, projection, se
     const assertBench = import.meta.env.CHECKY_BENCH === '1';
     console.log(`[bench] worker per-input p95 = ${p95.toFixed(3)} ms over ${durations.length} inputs (max ${durations.at(-1)!.toFixed(3)} ms, assert ${assertBench ? 'on' : 'off'})`);
     if (assertBench) expect(p95).toBeLessThanOrEqual(20);
+  }, 120_000);
+});
+
+// Story 3-1 AC-11 (SC2 · D6, W1-R5): rooms WITH LLM bots. Every Worker -> main message is captured; the only object
+// part that may hold a card other than the viewer's own and the shown ones is W.BOT_REQ.input — and there only the
+// asking LLM bot's own two cards (ADR-0003, D28). Rule bots never leave the Worker (no W.BOT_REQ for them). In an arena
+// the bot cards on the main thread are those of the arena projection only.
+describe('AC-11 LLM rooms: whitelisted egress, a bot request carries only that bot\'s cards', () => {
+  /** The main thread's side of the bridge, played by the test: every W.BOT_REQ is answered at once (check/call). */
+  function answerBots(port: InProcessHostPort, seen: { input: BotInput }[]): void {
+    port.onMessage((raw) => {
+      const m = raw as WorkerOutbound;
+      if (m.t !== 'W.BOT_REQ') return;
+      const input = m.input as BotInput;
+      seen.push({ input });
+      port.post({ t: 'W.BOT_RESULT', reqId: m.reqId, decision: { action: input.legal.check ? 'check' : 'call', amount: null, reason: 'mock', confidence: 0.5, chat: 'gl', source: 'llm', fallbackCode: null, usage: null }, code: null });
+    });
+  }
+
+  // T-003 for the third-party exit (Michael SEC-R2-01, Thomas m-2): W.BOT_REQ.input goes on to an LLM provider and
+  // cannot be called back, so line of defence 2 — verifyView in buildBotInput — gets its own mutation proof here (the
+  // seat-viewer T-003 above never taints a bot view). Every bot view gets another seat's hole cards added, so with
+  // verifyView in place no W.BOT_REQ may leave at all; each blocked turn is reported as E-PROJ-LEAK-BLOCKED and played
+  // by the reducer's safe row (check when free, else fold), and the hands go on. Delete that verifyView line and this
+  // test fails: every LLM turn then posts a W.BOT_REQ carrying a foreign card.
+  it.each([
+    { room: 'practice (me + 2 LLM bots)', config: tableConfig('practice', { seatCount: 3 }), host: HOST, llmSeats: [1, 2] },
+    { room: 'arena (2 LLM + 1 rule bot)', config: arenaConfig([llmBot('Claude'), llmBot('GPT', { provider: 'openai', model: 'gpt-5-mini' }), ruleBot('Ada')]), host: null, llmSeats: [0, 1] },
+  ])('T-003 bot viewer, $room: a bot view with another seat\'s cards never leaves as W.BOT_REQ', async ({ config, host, llmSeats }) => {
+    vi.useFakeTimers();
+    const leaky = (t: TableState, v: Viewer): PlayerView => {
+      const view = projectView(t, v);
+      if (v.kind !== 'bot' || t.hand === null) return view;
+      const other = t.hand.seats.find((p) => p.seat !== v.seat)!;
+      const cards = [cardString(other.hole[0]), cardString(other.hole[1])];
+      return {
+        ...view,
+        seats: view.seats.map((x) => (x.seat === other.seat && x.occupant?.inHand ? { ...x, occupant: { ...x.occupant, inHand: { ...x.occupant.inHand, cards } } } : x)),
+      } as PlayerView;
+    };
+    const port = createInProcessHostPort({ rng: createSeededRng('t003-bot'), clock: { nowMs: () => Date.now() }, project: leaky });
+    let hands = 0;
+    let last: PlayerView | null = null;
+    port.onMessage((raw) => {
+      const m = raw as WorkerOutbound;
+      // The main thread's bridge, played by the test: a request that did leave is answered like a model would.
+      if (m.t === 'W.BOT_REQ') {
+        const input = m.input as BotInput;
+        port.post({ t: 'W.BOT_RESULT', reqId: m.reqId, decision: { action: input.legal.check ? 'check' : 'call', amount: null, reason: 'mock', confidence: 0.5, chat: null, source: 'llm', fallbackCode: null, usage: null }, code: null });
+        return;
+      }
+      if (m.t !== 'W.OUT' || m.to !== 'local' || m.env.t !== 'H.VIEW') return;
+      const v = m.env.b.view;
+      last = v;
+      hands = v.room.handsPlayed;
+      if (v.me.legal && v.hand) port.post({ t: 'W.CMD', cmd: { t: 'ACT', handId: v.hand.handId, turnSeq: v.hand.turnSeq, action: { seat: 0, type: v.me.legal.check ? 'check' : 'call' } } });
+      if (v.me.canRefill) port.post({ t: 'W.CMD', cmd: { t: 'REFILL' } });
+    });
+    port.post({ t: 'W.INIT', config, host });
+    if (host !== null) {
+      for (const bot of [llmBot('Claude'), llmBot('GPT', { provider: 'openai', model: 'gpt-5-mini' })]) port.post({ t: 'W.CMD', cmd: { t: 'ADD_BOT', seat: null, bot } });
+      port.post({ t: 'W.CMD', cmd: { t: 'START' } });
+    }
+    const botActs: string[] = [];
+    const seenActs = new Set<string>();
+    for (let guard = 0; guard < 5_000 && hands < 5; guard += 1) {
+      await vi.advanceTimersByTimeAsync(1000);
+      for (const a of (last as PlayerView | null)?.hand?.actions ?? []) {
+        const key = `${(last as PlayerView | null)!.hand!.handId}:${a.i}`;
+        if (llmSeats.includes(a.seat) && !seenActs.has(key)) botActs.push(a.type);
+        seenActs.add(key);
+      }
+    }
+    expect(hands).toBeGreaterThanOrEqual(5); // blocked turns never stall the room
+    const msgs = port.captured.map((x) => x.msg as WorkerOutbound);
+    const reqs = msgs.filter((m): m is Extract<WorkerOutbound, { t: 'W.BOT_REQ' }> => m.t === 'W.BOT_REQ');
+    const foreign = reqs.filter((m) => {
+      const input = m.input as BotInput;
+      return input.view.seats.some((x) => x.seat !== input.seat && (x.occupant?.inHand?.cards ?? null) !== null);
+    });
+    expect(foreign).toHaveLength(0);
+    expect(reqs).toHaveLength(0); // every bot view was tainted, so not one request may leave
+    expect(msgs.filter((m) => m.t === 'W.ERROR' && m.code === 'E-PROJ-LEAK-BLOCKED').length).toBeGreaterThanOrEqual(llmSeats.length);
+    // Played by the safe row, not by any model answer (blinds are posted by the engine).
+    expect(botActs.filter((a) => a !== 'post_sb' && a !== 'post_bb').length).toBeGreaterThan(0);
+    for (const a of botActs) expect(['post_sb', 'post_bb', 'check', 'fold']).toContain(a);
+    port.terminate();
+  }, 120_000);
+
+  it('practice (me + 2 LLM + 2 rule bots, 20 hands): whitelisted types; W.BOT_REQ only for LLM seats, with only their own cards', async () => {
+    vi.useFakeTimers();
+    const botTruth = new Map<PlayerView, TableState>();
+    const localTruth = new Map<PlayerView, TableState>();
+    const port = createInProcessHostPort({
+      rng: createSeededRng('llm-egress'),
+      clock: { nowMs: () => Date.now() },
+      project: (t, v) => {
+        const view = projectView(t, v);
+        if (v.kind === 'bot') botTruth.set(view, t);
+        if (v.kind === 'seat') localTruth.set(view, t);
+        return view;
+      },
+    });
+    const seen: { input: BotInput }[] = [];
+    answerBots(port, seen);
+    let views = 0;
+    port.onMessage((raw) => {
+      const m = raw as WorkerOutbound;
+      if (m.t !== 'W.OUT' || m.to !== 'local' || m.env.t !== 'H.VIEW') return;
+      const v = m.env.b.view;
+      views = v.room.handsPlayed;
+      if (v.me.legal && v.hand) port.post({ t: 'W.CMD', cmd: { t: 'ACT', handId: v.hand.handId, turnSeq: v.hand.turnSeq, action: { seat: 0, type: v.me.legal.check ? 'check' : 'call' } } });
+      if (v.me.canRefill) port.post({ t: 'W.CMD', cmd: { t: 'REFILL' } });
+      if (v.room.phase === 'PAUSED') port.post({ t: 'W.CMD', cmd: { t: 'RESUME' } });
+    });
+    port.post({ t: 'W.INIT', config: tableConfig('practice', { seatCount: 5 }), host: HOST });
+    for (const bot of [llmBot('Claude'), llmBot('GPT', { provider: 'openai', model: 'gpt-5-mini' }), ruleBot('Ada'), ruleBot('Rex')]) port.post({ t: 'W.CMD', cmd: { t: 'ADD_BOT', seat: null, bot } });
+    port.post({ t: 'W.CMD', cmd: { t: 'START' } });
+    for (let guard = 0; guard < 20_000 && views < 20; guard += 1) await vi.advanceTimersByTimeAsync(1000);
+    expect(views).toBeGreaterThanOrEqual(20);
+    const msgs = port.captured.map((x) => x.msg);
+    for (const t of new Set(msgs.map((m) => m.t))) expect(WORKER_OUTBOUND_TYPES).toContain(t);
+    const reqs = msgs.filter((m): m is Extract<WorkerOutbound, { t: 'W.BOT_REQ' }> => m.t === 'W.BOT_REQ');
+    expect(reqs.length).toBeGreaterThan(40);
+    for (const m of reqs) {
+      const input = m.input as BotInput;
+      expect([1, 2]).toContain(input.seat); // LLM seats only; rule bots (3, 4) decide inside the Worker
+      const truth = botTruth.get(input.view)!;
+      expect(collectCardLeaks(m, allowedFor(truth, input.seat))).toEqual([]);
+      expect(input.view.me.holeCards).toEqual(truth.hand!.seats.find((p) => p.seat === input.seat)!.hole.map(cardString));
+    }
+    for (const m of msgs) {
+      if (m.t === 'W.OUT' && m.to === 'local' && m.env.t === 'H.VIEW') expect(collectCardLeaks(m.env, allowedFor(localTruth.get(m.env.b.view)!, 0))).toEqual([]);
+      else if (m.t === 'W.OUT') expect(m.to === 'local' ? collectCardLeaks(m.env, new Set()) : []).toEqual([]);
+      else if (m.t !== 'W.BOT_REQ') expect(collectCardLeaks(m, new Set())).toEqual([]);
+    }
+    expect(msgs.filter((m) => m.t === 'W.OUT' && m.to !== 'local')).toHaveLength(0); // practice: no guest bytes
+  }, 120_000);
+
+  it('arena (2 LLM + 2 rule bots): local views are arena projections — bot cards only there; W.BOT_REQ inputs hold one bot\'s cards', async () => {
+    vi.useFakeTimers();
+    const arenaTruth = new Map<PlayerView, TableState>();
+    const botTruth = new Map<PlayerView, TableState>();
+    const port = createInProcessHostPort({
+      rng: createSeededRng('arena-egress'),
+      clock: { nowMs: () => Date.now() },
+      project: (t, v) => {
+        const view = projectView(t, v);
+        if (v.kind === 'arena') arenaTruth.set(view, t);
+        if (v.kind === 'bot') botTruth.set(view, t);
+        return view;
+      },
+    });
+    const seen: { input: BotInput }[] = [];
+    answerBots(port, seen);
+    port.post({ t: 'W.INIT', config: arenaConfig([llmBot('Claude'), llmBot('GPT', { provider: 'openai', model: 'gpt-5-mini' }), ruleBot('Ada'), ruleBot('Rex')]), host: null });
+    await vi.advanceTimersByTimeAsync(120_000);
+    const msgs = port.captured.map((x) => x.msg);
+    const views = msgs.filter((m) => m.t === 'W.OUT' && m.to === 'local' && m.env.t === 'H.VIEW') as Extract<WorkerOutbound, { to: 'local' }>[];
+    expect(views.length).toBeGreaterThan(20);
+    for (const m of views) {
+      const v = (m.env as Envelope<'H.VIEW'>).b.view;
+      expect(v.me.role).toBe('spectator');
+      const t = arenaTruth.get(v)!;
+      const all = new Set([...(t.hand?.board ?? []), ...(t.hand?.seats.flatMap((p) => [...p.hole]) ?? [])].map(cardString));
+      expect(collectCardLeaks(m.env, all)).toEqual([]);
+    }
+    expect(seen.length).toBeGreaterThan(5);
+    for (const { input } of seen) expect([0, 1]).toContain(input.seat);
+    for (const m of msgs.filter((x): x is Extract<WorkerOutbound, { t: 'W.BOT_REQ' }> => x.t === 'W.BOT_REQ')) {
+      expect(collectCardLeaks(m, allowedFor(botTruth.get((m.input as BotInput).view)!, (m.input as BotInput).seat))).toEqual([]);
+    }
+    port.terminate();
   }, 120_000);
 });

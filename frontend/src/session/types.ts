@@ -71,12 +71,14 @@ export interface PracticeTableClient extends TableClient {
   pause(): void;
   /** Pending pause: cancel it. PAUSED: resume (sits me back in first when I was sitting out). */
   resume(): void;
-  /** Applied with the next H.VIEW (room.settings) plus a local N-SETTINGS (implemented in 3-1, MA-R1-07). */
+  /** Applied with the next H.VIEW (room.settings) plus a local N-SETTINGS (MA-R1-07). */
   setOption(opt: { liveEquity?: boolean; botChatter?: boolean }): void;
 }
 
 export interface ArenaTableClient extends TableClient {
+  /** Stops before the next bot decision (pause_rule.arena); hiding the tab does the same. */
   pause(): void;
+  /** Cancels a pending pause, or continues from where it stopped (+ N-RESUMED). Never automatic. */
   resume(): void;
 }
 
@@ -102,7 +104,10 @@ export interface HostTableClient extends TableClient {
 export type AppConfig = Pick<typeof ConfigModule, 'defaults' | 'APP_VERSION' | 'debugLog' | 'getE2EHooks'>;
 
 export interface SessionDeps {
-  /** Optional (M3A-12). Without it, llm BotSpecs are decided by the rule bot (D-P11). */
+  /**
+   * Optional (M3A-12). LLM bots of rooms this device runs (host, practice, arena) ask it through the room's bot bridge;
+   * without it they are decided by the rule bot (source 'rule', D-P11). Its notices go to this device's snapshot.
+   */
   botDecider?: BotDecider;
   hands: HandStore;
   device: DeviceStore;
@@ -120,6 +125,13 @@ export interface HostOptions {
 export interface GuestOptions {
   code: string;
   profile: LocalProfile;
+  deps: SessionDeps;
+}
+
+/** A-SES-ARENA (I-18). bots: 2..6 (seatCount = bots.length); settings.turnSeconds is not used (no human turn). */
+export interface ArenaOptions {
+  settings: RoomSettings;
+  bots: BotSpec[];
   deps: SessionDeps;
 }
 

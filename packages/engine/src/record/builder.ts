@@ -40,8 +40,9 @@ export function createRecordBuilder(ctx: { mode: RecordMode; appVersion: string 
       const result = v.result;
       if (hand.street !== 'COMPLETE' || result === null || result.handId !== hand.handId) return null;
       done.add(hand.handId);
-      const meSeat = v.me.seat;
-      const dealt = new Set(hand.startStacks.map((x) => x.seat));
+      // My seat in THIS hand: only if I was dealt into it (own cards shown). A guest seated between hands is shown the
+      // finished hand at a seat someone else played — that record is a spectator's.
+      const meSeat = v.me.seat !== null && v.me.holeCards !== null && hand.startStacks.some((x) => x.seat === v.me.seat) ? v.me.seat : null;
       const record: HandRecordV1 = {
         v: 1,
         id: hand.handId,
@@ -60,11 +61,16 @@ export function createRecordBuilder(ctx: { mode: RecordMode; appVersion: string 
           bbSeat: hand.bbSeat,
         },
         seats: hand.startStacks.map((x) => {
+          // Who played the seat: its occupant only if dealt in (inHand) — the seat may have been emptied or retaken
+          // since — else the bot revealed for it (a bot removed from this hand), else an unnamed human who left.
           const o = v.seats[x.seat]?.occupant ?? null;
-          const kind = x.seat === meSeat ? ('me' as const) : o?.kind === 'bot' ? ('bot' as const) : ('human' as const);
-          return { seat: x.seat, kind, name: o?.name ?? '', bot: o?.bot ? { ...o.bot } : null, startStack: x.stack };
+          const played = o?.inHand ? o : null;
+          const rev = result.botReveals.find((r) => r.seat === x.seat);
+          const bot = played?.bot ? { ...played.bot } : rev ? { engine: rev.engine, provider: rev.provider, model: rev.model, label: rev.name, style: rev.style } : null;
+          const kind = x.seat === meSeat ? ('me' as const) : played?.kind === 'bot' || rev !== undefined ? ('bot' as const) : ('human' as const);
+          return { seat: x.seat, kind, name: played?.name ?? rev?.name ?? '', bot, startStack: x.stack };
         }),
-        me: { seat: meSeat !== null && dealt.has(meSeat) ? meSeat : null, holeCards: meSeat !== null && dealt.has(meSeat) ? v.me.holeCards : null },
+        me: { seat: meSeat, holeCards: meSeat === null ? null : v.me.holeCards },
         actions: hand.actions.map((a) => ({ ...a })),
         board: [...hand.board],
         showdown: result.showdown.map((x) => ({ seat: x.seat, cards: [...x.cards], rank: x.rank })),

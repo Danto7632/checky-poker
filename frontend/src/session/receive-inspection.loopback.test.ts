@@ -9,7 +9,7 @@ import { createSeededRng } from '@checky/engine/util';
 import { createInProcessHostPort } from '@/host/testing';
 import { createLoopbackNetwork } from '@/net/loopback';
 import { collectCardLeaks } from '../../../packages/engine/test/helpers/card-leak';
-import { friendRig, playPassively, recordingProjector, settle, until, type Projection } from './testing';
+import { friendRig, playPassively, recordingProjector, settle, takeProjection, until, type Projection } from './testing';
 import type { TableClient } from './types';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }));
@@ -57,7 +57,8 @@ describe('AC-2 ① guest receive inspection (6 seats, 10 hands, 2 joins mid-hand
         if (env.t === 'H.VIEW') {
           const v = env.b.view;
           const key = v.me.role === 'waiting' ? `waiting:${conn}` : `seat:${v.me.seat}`;
-          const truth = queues.get(key)?.shift();
+          // Views superseded within a drain are never sent (view_coalescing): the match skips them.
+          const truth = takeProjection(queues.get(key), v);
           expect(truth, `${conn} view #${views} has a projection`).toBeDefined();
           expect(v).toEqual(truth!.view); // this recipient's projection, nothing else
           expect(collectCardLeaks(env, truth!.allowed)).toEqual([]);

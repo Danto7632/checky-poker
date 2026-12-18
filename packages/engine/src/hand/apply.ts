@@ -29,8 +29,11 @@ export function applyAction(state: HandState, action: EngineAction): Applied {
   return applyActionWith(state, action, undefined);
 }
 
-/** applyAction plus the log marker for actions the table makes on a player's behalf (timeout check/fold). */
-export function applyActionWith(state: HandState, action: EngineAction, auto: AutoReason | undefined): Applied {
+/**
+ * applyAction plus the log markers: `auto` for actions the table makes on a player's behalf (timeout check/fold),
+ * `fallback` for a bot move the rule bot made because the LLM did not answer usefully (US28 AC1 "Backup move").
+ */
+export function applyActionWith(state: HandState, action: EngineAction, auto: AutoReason | undefined, fallback = false): Applied {
   if (!isBettingStreet(state.street) || state.toAct === null || action.seat !== state.toAct) {
     throw new CheckyError('E-ACT-NOT-YOUR-TURN');
   }
@@ -113,6 +116,7 @@ export function applyActionWith(state: HandState, action: EngineAction, auto: Au
     to: p.bet,
     added: action.type === 'fold' ? 0 : added,
     ...(auto === undefined ? {} : { auto }),
+    ...(fallback ? { fallback: true } : {}),
   });
   events.push({ t: 'Acted', seat: p.seat, index });
   return { state: s, events: advance(s, events, p.seat) };

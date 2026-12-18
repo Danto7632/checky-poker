@@ -26,7 +26,8 @@ export function cancelTurnTimer(t: TableState, fx: Effect[]): void {
 /**
  * Called whenever `hand.toAct` may have changed. Human turn: start the turn timer unless the room has no limit
  * (practice turnSeconds null — no timer, no timeout, no strikes, AF-01). Bot turn: open a bot request and a
- * thinking delay picked from botThinkMs with the injected rng. Bots never use the human timer.
+ * thinking delay picked from botThinkMs with the injected rng (LLM bots too: an instant answer still "thinks").
+ * Bots never use the human timer.
  */
 export function scheduleTurn(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
   cancelTurnTimer(t, fx);
@@ -47,7 +48,10 @@ export function scheduleTurn(t: TableState, fx: Effect[], ctx: ReduceCtx): void 
   const reqId = randomId(ctx.rng, 9);
   const [lo, hi] = t.config.botThinkMs;
   const think = lo + randomInt(ctx.rng, Math.max(0, hi - lo) + 1);
-  t.pendingBot = { reqId, seat: seat.seat, handId: hand.handId, turnSeq: hand.turnSeq, arrived: false, decision: null, thinkDone: false };
+  // An LLM bot's turn shows the DV9 deadline (AF-26): the shell's W.BOT_REQ timer runs the same llmDecisionTimeoutMs
+  // from this input, so the ring and the fallback end together. A rule bot's thinking delay is not shown (null).
+  const deadline = seat.bot?.engine === 'llm' ? t.nowMs + t.config.llmDecisionTimeoutMs : null;
+  t.pendingBot = { reqId, seat: seat.seat, handId: hand.handId, turnSeq: hand.turnSeq, arrived: false, decision: null, thinkDone: false, deadline };
   fx.push({ t: 'BOT_REQUEST', reqId, seat: seat.seat, deadlineMs: t.config.llmDecisionTimeoutMs });
   fx.push({ t: 'TIMER_START', id: botTimerId(reqId), ms: think });
 }

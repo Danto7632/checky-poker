@@ -1,14 +1,14 @@
 // TableState, inputs and effects (api.engine.table.v1). One table = one room run by the host Worker.
 //
-// TableState holds no card outside `hand` (the HandState the shell seals between reducer calls, ADR-0003):
-// seats, stacks, nicknames, rpk and timer deadlines are plain. Time never comes from a global clock: each input
+// TableState holds no card and no bot thought outside `hand` and `bots` (the two parts the shell seals between
+// reducer calls, ADR-0003): seats, stacks, nicknames, rpk and timer deadlines are plain. Time never comes from a global clock: each input
 // records ctx.clock.nowMs(), floored to whole ms, in `nowMs`; timers store absolute deadlines on that clock, and
 // projection reports "deadline - nowMs" as the remaining ms — an int (api-contracts section 0: remaining time,
 // never absolute time, on the wire; R0-L14).
 import type { HandState } from '../hand/state';
 import type { ErrorCode } from '../protocol/codes';
 import type { Envelope, HostCommand, HostIdentity, MessageBodies, TableConfig } from '../protocol/messages';
-import type { BotSpec, ChatLine, EngineActionType, RoomPhase, SeatIndex, SeatStatus } from '../protocol/view-types';
+import type { ActionType, BotReveal, BotSpec, ChatLine, EngineActionType, MetricsLite, RoomPhase, SeatIndex, SeatStatus, Street } from '../protocol/view-types';
 import type { Rng } from '../util/rng';
 
 export interface Clock {
@@ -35,6 +35,14 @@ export interface TableSeat {
   bot: BotSpec | null;
   /** Leaves the table when the running hand ends (a guest who left or was kicked mid-hand, a bot removed). */
   leaving?: true;
+  /** UPDATE_BOT during a hand this bot plays: the new spec (and label) from the next hand on (US29 AC3). */
+  nextBot?: BotSpec;
+  /**
+   * This occupant was dealt into `TableState.hand` (set by startHand). A seat emptied after the deal and taken by
+   * someone new (between hands) carries no flag, so the finished hand's seat data — its cards above all — is never
+   * shown as the newcomer's. Never projected.
+   */
+  dealt?: true;
 }
 
 /** A friend-room connection the host admitted (2-1): seated (`seat`) or on the waiting list (`seat` null). */
@@ -63,19 +71,58 @@ export interface PendingBot {
   seat: SeatIndex;
   handId: string;
   turnSeq: number;
-  /** The decision arrives right away for rule bots (decided in the Worker) and later for LLM bots (3-1). */
+  /** The decision arrives right away for rule bots (decided in the Worker) and later for LLM bots (W.BOT_RESULT). */
   arrived: boolean;
-  /** null after arrival = the request failed: the safe default (check, else fold) is played. */
+  /** null after arrival = the rule bot failed: nearestLegal's safe default (check, else fold) is played. */
   decision: TableBotDecision | null;
   /** The "thinking" delay (DV25) has elapsed. The decision is applied once both are true. */
   thinkDone: boolean;
+  /** LLM bot: the DV9 deadline on the table clock (HandView.turnMs counts down to it, AF-26). Rule bot: null. */
+  deadline: number | null;
 }
 
-/** The part of bot.io.v1 BotDecision the table needs (analysis owns the full type). */
+/**
+ * The part of bot.io.v1 BotDecision the table needs (analysis owns the full type). The shell fills the optional
+ * fields; a bare {action, amount} (tests, R0 callers) is a rule decision with no thought, metrics or chat.
+ */
 export interface TableBotDecision {
   action: EngineActionType;
   amount: number | null;
+  /** BotDecision.reason: the LLM's thought or the rule bot's sentence. Cut to thoughtMaxLen when stored. */
+  thought?: string;
+  /** Cut to botChatMaxLen; dropped when room.settings.botChatter is false. */
+  chat?: string | null;
+  /** The decision's BotInput.metrics as MetricsLite (bot.io.v1 worker_rules). */
+  metrics?: MetricsLite | null;
+  /** Non-null = the rule bot played instead of the LLM (BotDecision source 'fallback'): ActionLogEntry.fallback. */
+  fallbackCode?: ErrorCode | null;
 }
+
+/** One applied bot decision as BotReveal / ArenaView show it (actionIndex = its ActionLogEntry.i). */
+export interface BotDecisionMemo {
+  actionIndex: number;
+  street: Street;
+  /** The logged action type (a capped all-in shows as the call it was — P-M2). */
+  action: ActionType;
+  /** The logged `to`. */
+  amount: number;
+  thought: string;
+  metrics: MetricsLite | null;
+  fallback: boolean;
+  fallbackCode: ErrorCode | null;
+}
+
+/**
+ * Sealed bot memory of the current hand (D16, ADR-0003): each bot's decisions and chat lines, and — once the hand is
+ * COMPLETE — the BotReveal[] every viewer gets (assembled and trimmed once, reveal_budget). Never projected while the
+ * hand runs except to the arena spectator. Emptied when the next hand starts.
+ */
+export interface BotMemory {
+  seats: Record<SeatIndex, { decisions: BotDecisionMemo[]; chat: { actionIndex: number; text: string }[] }>;
+  reveals: BotReveal[] | null;
+}
+
+export const emptyBotMemory = (): BotMemory => ({ seats: {}, reveals: null });
 
 export interface TableState {
   config: TableConfig;
@@ -95,11 +142,20 @@ export interface TableState {
   handsPlayed: number;
   /** Current or last hand. Plain only during a reducer call; the shell keeps it sealed otherwise. */
   hand: HandState | null;
+  /**
+   * Seats that were bots when `hand` was dealt (startHand; replaced, never mutated). A bot removed from that hand is
+   * still revealed with it after its seat is emptied (US29 AC2), so "was a bot" cannot be read from `seats`.
+   */
+  handBots: SeatIndex[];
+  /** Bot thoughts of `hand`. Plain only during a reducer call; sealed with the hand otherwise. Never mutated in place. */
+  bots: BotMemory;
   nowMs: number;
   turnDeadline: number | null;
   turnTimerId: string | null;
   countdownDeadline: number | null;
   pendingBot: PendingBot | null;
+  /** Arena paused between hands (pause_rule.arena): the countdown ms left, given back on RESUME. */
+  pausedCountdownMs: number | null;
   /** (handId:turnSeq:seat) keys already applied this hand — ACT idempotency (SS8 rule 4). */
   appliedActs: string[];
   voidedHandId: string | null;
@@ -127,7 +183,9 @@ export type TableInput =
   | { t: 'PEER_GONE'; conn: string }
   | { t: 'ONLINE'; online: boolean }
   | { t: 'TIMER'; id: string }
-  | { t: 'BOT_DECISION'; reqId: string; decision: TableBotDecision | null; code: ErrorCode | null };
+  | { t: 'BOT_DECISION'; reqId: string; decision: TableBotDecision | null; code: ErrorCode | null }
+  /** Arena tab hidden (W.VISIBILITY): the same stop as HOST_CMD PAUSE; visible again changes nothing (pause_rule.arena). */
+  | { t: 'VISIBILITY'; hidden: boolean };
 
 /**
  * Effects the shell executes. `SEND.env.s` is a placeholder: the shell stamps the per-recipient sequence number.

@@ -350,15 +350,22 @@ describe('createPracticeClient (AC-13)', () => {
     expect(client.getSnapshot().conn).toMatchObject({ stage: 'failed', error: 'E-WORKER-CRASH' });
   });
 
-  it('engine "llm" bots without a decider are decided inside the Worker by the rule bot (D-P11): they act, no W.BOT_REQ', async () => {
+  // Story 3-1: an LLM seat always goes through W.BOT_REQ (the R1 in-Worker shortcut is gone); with no decider on the
+  // device the room's bridge answers W.BOT_RESULT{decision: null, code: null} and the Worker's rule bot plays as itself.
+  it('engine "llm" bots without a decider are decided by the rule bot (D-P11): W.BOT_REQ answered null/null, they act, no fallback mark', async () => {
     vi.useFakeTimers();
     const { client, port } = setup({ rng: createSeededRng('llm-fallback'), bots: bots(3, 'llm') });
     let botActions = 0;
+    let fallbacks = 0;
     await play(client, 5, (v) => {
       botActions = Math.max(botActions, v.hand?.actions.filter((a) => a.seat !== 0 && a.type !== 'post_sb' && a.type !== 'post_bb').length ?? 0);
+      fallbacks += v.hand?.actions.filter((a) => a.fallback === true).length ?? 0;
     });
     expect(botActions).toBeGreaterThan(0);
-    expect(port.captured.some((x) => x.msg.t === 'W.BOT_REQ')).toBe(false);
+    expect(fallbacks).toBe(0);
+    const reqs = port.captured.filter((x) => x.msg.t === 'W.BOT_REQ').length;
+    expect(reqs).toBeGreaterThan(0);
+    expect(port.captured.some((x) => x.msg.t === 'W.BOT_CANCEL')).toBe(false); // answered at once, never at the deadline
     expect(port.captured.flatMap((x) => (x.msg.t === 'W.OUT' && x.msg.to === 'local' && x.msg.env.t === 'H.VIEW' ? x.msg.env.b.view.seats.map((s) => s.occupant?.bot?.engine) : []))).toContain('llm');
     client.dispose();
   });

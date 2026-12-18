@@ -5,7 +5,7 @@ import { projectView, type PlayerView } from '@checky/engine/projection';
 import { decodeEnvelope, envelope, validateEnvelope, type WorkerOutbound } from '@checky/engine/protocol';
 import { createTable, type TableState, type Viewer } from '@checky/engine/table';
 import { act, newHand, rig } from '../../../packages/engine/test/helpers/hand';
-import { HOST, ruleBot, tableConfig } from '../../../packages/engine/test/helpers/table';
+import { HOST, asDealt, ruleBot, tableConfig } from '../../../packages/engine/test/helpers/table';
 import { collectCardLeaks } from '../../../packages/engine/test/helpers/card-leak';
 import { createPeerExit, type Post } from './shell';
 
@@ -22,7 +22,7 @@ function friendTable(): TableState {
   hand = act(hand, 0, 'call');
   hand = act(hand, 1, 'call');
   hand = act(hand, 2, 'check');
-  return { ...base, phase: 'IN_HAND', seats: [base.seats[0]!, human(1, 'Kenji'), human(2, 'Sora'), bot(3, 'Ada'), bot(4, 'Rex')], hand, handNo: 1 };
+  return asDealt({ ...base, phase: 'IN_HAND', seats: [base.seats[0]!, human(1, 'Kenji'), human(2, 'Sora'), bot(3, 'Ada'), bot(4, 'Rex')], hand, handNo: 1 });
 }
 
 const VIEWERS: Record<string, Viewer> = { c1: { kind: 'seat', seat: 1 }, c2: { kind: 'seat', seat: 2 } };

@@ -19,7 +19,7 @@ import { createTable } from '../../src/table/reduce';
 import type { TableState } from '../../src/table/state';
 import { createSeededRng, randomInt, type Rng } from '../../src/util/rng';
 import { collectCardLeaks } from '../helpers/card-leak';
-import { HOST, practice, ruleBot, tableConfig } from '../helpers/table';
+import { HOST, asDealt, practice, ruleBot, tableConfig } from '../helpers/table';
 
 const ROOM_CODE = 'K7M2Q9XRT4';
 const HUMAN_CHAT = 'my secret plan is to bluff';
@@ -130,7 +130,7 @@ describe('② 3 humans + 3 bots: 200 hands recorded from every human seat', () =
       // Blinds come from the room settings, as the reducer does (the record copies room.settings.sb/bb).
       const { sb, bb } = table.config.settings;
       let hand = createHand({ handId: `hand${String(n).padStart(18, '0')}`, seats: dealt, buttonSeat: dealt[n % dealt.length]!.seat, sb, bb }, rng);
-      table = { ...table, phase: 'IN_HAND', hand, handNo: n };
+      table = asDealt({ ...table, phase: 'IN_HAND', hand, handNo: n });
       const chat = (line: Omit<ChatLine, 'id' | 'atMs' | 'handId'>) => {
         const full: ChatLine = { id: `c${n}`, atMs: 0, handId: hand.handId, ...line };
         builders.forEach((b) => b.onChat(full));

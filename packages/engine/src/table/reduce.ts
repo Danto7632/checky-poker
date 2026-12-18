@@ -20,11 +20,19 @@
 //   WAITING / BETWEEN_HANDS / PAUSED + CLOSE   -> CLOSED
 //   CLOSED + anything, CLOSING_AFTER_HAND + CLOSE after_hand -> dropped (R0 m2)
 // Friend rooms use the same PAUSE/RESUME rows (R0-L6) but not the sit-out rows (sitout_rule is practice only).
+// Arena (story 3-1, pause_rule.arena F-JN-02, arena_start PH-21) — bots from TableConfig.arenaSeats, no host seat:
+//   IN_HAND + PAUSE / VISIBILITY{hidden:true} -> pending; the bot request already out is applied, then PAUSED instead
+//                                               of the next BOT_REQUEST (hand kept, no timer) + N-PAUSED
+//   BETWEEN_HANDS + PAUSE / VISIBILITY hidden -> PAUSED now, the countdown left is kept
+//   PAUSED + RESUME                            -> back where it stopped (that bot's turn, the runout, or the countdown
+//                                               left) + N-RESUMED; VISIBILITY{hidden:false} changes nothing
+//   ADD_BOT / UPDATE_BOT / REMOVE_BOT, SIT, REFILL, ACT, CHAT -> dropped (the arena's seats are fixed, no human)
+// UPDATE_BOT during a hand the bot plays applies from the next hand (US29 AC3, N-BOT-NEXT-HAND{change:'update'}).
 // Friend rooms add (story 2-1, contract 1.0.4-p3):
 //   PEER_HELLO   admission (seating.ts)               PEER_GONE  seat kept, shown disconnected
 //   PEER_MSG     G.ACT/SIT/REFILL/LEAVE/CANCEL_WAIT/CHAT/RESYNC from an admitted conn; G.HB changes nothing
 //   ONLINE       OPENING -> WAITING on the first true; isolation freeze / resume / close (host-lost.ts)
-//   LOCK, KICK, SET_BLINDS (pending to the next hand), SET_OPTION, UPDATE_BOT, REMOVE_BOT, CHAT
+//   LOCK, KICK, SET_BLINDS (pending to the next hand), SET_OPTION (practice too, MA-R1-07), UPDATE_BOT, REMOVE_BOT, CHAT
 // A guest's G.ACT / G.CHAT is answered on its own conn with H.ACK{c} / H.NACK{c, code}, c = that envelope's s.
 import { advanceRunout } from '../hand/runout';
 import { applyActionWith } from '../hand/apply';
@@ -42,7 +50,6 @@ import {
   guardInvariant,
   notice,
   noticeToSeat,
-  pausesAtHandEnd,
   startHand,
   voidRunningHand,
 } from './between-hands';
@@ -50,8 +57,8 @@ import { maybeApplyBot } from './bots';
 import { ChatRejected, humanChat } from './chat';
 import { ISOLATION_TIMER, isolate, isolationExpired, reconnect } from './host-lost';
 import { admit, cancelWait, capacity, handRunning, kick, leave, peerGone } from './seating';
-import { NEXT_HAND_TIMER, botTimerId, runoutTimerId } from './timers';
-import { cloneTable, dealableSeats, humanSeats, type Effect, type ReduceCtx, type Reduced, type TableInput, type TableSeat, type TableState } from './state';
+import { NEXT_HAND_TIMER, RUNOUT_DELAYS_MS, botTimerId, runoutTimerId, scheduleTurn } from './timers';
+import { cloneTable, dealableSeats, emptyBotMemory, humanSeats, type Effect, type ReduceCtx, type Reduced, type TableInput, type TableSeat, type TableState } from './state';
 
 const TURN_SECONDS: Record<Exclude<RoomKind, 'arena'>, readonly (number | null)[]> = {
   friend: [15, 30, 60],
@@ -70,6 +77,23 @@ function validBotSpec(b: BotSpec): boolean {
     typeof b.label === 'string' &&
     [...b.label].length >= 1 &&
     [...b.label].length <= 24
+  );
+}
+
+/**
+ * Arena seats (TableConfig.arenaSeats): 2..6 valid bot specs, no more than the seats, and only in an arena with no
+ * transport and no host — anything else is an invalid init. Other room kinds must not carry them.
+ */
+function arenaSeatsOk(config: TableConfig, host: HostIdentity | null): boolean {
+  const bots = config.arenaSeats;
+  if (config.kind !== 'arena') return bots === undefined;
+  return (
+    Array.isArray(bots) &&
+    bots.length >= 2 &&
+    bots.length <= config.settings.seatCount &&
+    bots.every(validBotSpec) &&
+    config.transport === 'none' &&
+    host === null
   );
 }
 
@@ -94,6 +118,7 @@ export function createTable(config: TableConfig, host: HostIdentity | null): Tab
     nonNegInt(config.botThinkMs[1]) &&
     config.botThinkMs[0] <= config.botThinkMs[1] &&
     posInt(config.llmDecisionTimeoutMs) &&
+    arenaSeatsOk(config, host) &&
     (host === null || (typeof host.rpk === 'string' && typeof host.nick === 'string' && Number.isInteger(host.avatarSeed)));
   if (!ok) throw new CheckyError('E-ENG-INVALID-INIT');
 
@@ -114,6 +139,23 @@ export function createTable(config: TableConfig, host: HostIdentity | null): Tab
       bot: null,
     };
   }
+  // The arena's bots sit from the start, in order; the shell deals the first hand right after (arena_start).
+  for (const [i, bot] of (config.arenaSeats ?? []).entries()) {
+    seats[i] = {
+      seat: i,
+      kind: 'bot',
+      rpk: null,
+      nick: bot.label,
+      avatarSeed: 1000 + i,
+      isHost: false,
+      status: 'ACTIVE',
+      stack: s.startStack,
+      strikes: 0,
+      sitOutReason: null,
+      connected: true,
+      bot: { ...bot },
+    };
+  }
   return {
     config,
     // friend rooms open their relay first (OPENING, 2-1); practice and arena start WAITING.
@@ -127,11 +169,14 @@ export function createTable(config: TableConfig, host: HostIdentity | null): Tab
     handNo: 0,
     handsPlayed: 0,
     hand: null,
+    handBots: [],
+    bots: emptyBotMemory(),
     nowMs: 0,
     turnDeadline: null,
     turnTimerId: null,
     countdownDeadline: null,
     pendingBot: null,
+    pausedCountdownMs: null,
     appliedActs: [],
     voidedHandId: null,
     conns: {},
@@ -221,6 +266,7 @@ export function reduceTable(table: TableState, input: TableInput, ctx: ReduceCtx
         timer(t, fx, ctx, input.id);
         break;
       case 'BOT_DECISION': {
+        // Only the request this room is waiting for (R0-L12): a late, repeated or foreign reqId changes nothing.
         const p = t.pendingBot;
         if (p === null || p.reqId !== input.reqId || p.arrived) no();
         p.arrived = true;
@@ -229,6 +275,11 @@ export function reduceTable(table: TableState, input: TableInput, ctx: ReduceCtx
         maybeApplyBot(t, fx, ctx);
         break;
       }
+      case 'VISIBILITY':
+        // Arena only (practice never sends it, W5-U2); hidden = PAUSE, visible = nothing (no auto resume).
+        if (t.config.kind !== 'arena' || !input.hidden) no();
+        pause(t, fx);
+        break;
     }
   } catch (e) {
     if (e instanceof Rejected || e instanceof ChatRejected) return reject(table, e.code, reply);
@@ -379,7 +430,7 @@ function command(t: TableState, fx: Effect[], ctx: ReduceCtx, cmd: HostCommand):
       return;
     }
     case 'ADD_BOT': {
-      if (t.phase === 'CLOSING_AFTER_HAND') no();
+      if (t.phase === 'CLOSING_AFTER_HAND' || t.config.kind === 'arena') no();
       if (!validBotSpec(cmd.bot)) no('E-ENG-INVALID-INIT');
       // capacity_rule: the waiting list holds places too (M33-07, PH-04).
       const free = cmd.seat === null ? t.seats.findIndex((s) => s === null) : t.seats[cmd.seat] === null ? cmd.seat : -1;
@@ -405,47 +456,41 @@ function command(t: TableState, fx: Effect[], ctx: ReduceCtx, cmd: HostCommand):
     }
     case 'UPDATE_BOT': {
       const bot = t.seats[cmd.seat];
-      if (bot === null || bot === undefined || bot.kind !== 'bot' || bot.leaving === true) no();
+      if (t.config.kind === 'arena' || bot === null || bot === undefined || bot.kind !== 'bot' || bot.leaving === true) no();
       if (!validBotSpec(cmd.bot)) no('E-ENG-INVALID-INIT');
+      if (dealtInRunningHand(t, cmd.seat)) {
+        // US29 AC3: the hand being played keeps the old style/model (its BotInput); the new spec starts next hand.
+        bot.nextBot = { ...cmd.bot };
+        notice(fx, 'N-BOT-NEXT-HAND', { seat: cmd.seat, change: 'update' });
+        return;
+      }
       bot.bot = { ...cmd.bot };
       bot.nick = cmd.bot.label;
+      delete bot.nextBot;
       return;
     }
     case 'REMOVE_BOT': {
       const bot = t.seats[cmd.seat];
-      if (bot === null || bot === undefined || bot.kind !== 'bot' || bot.leaving === true) no();
-      if (handRunning(t) && t.hand !== null && t.hand.seats.some((p) => p.seat === cmd.seat)) {
-        bot.leaving = true; // plays this hand out, leaves at its end
+      if (t.config.kind === 'arena' || bot === null || bot === undefined || bot.kind !== 'bot' || bot.leaving === true) no();
+      if (dealtInRunningHand(t, cmd.seat)) {
+        bot.leaving = true; // plays this hand out (its request in flight included), leaves at its end
         notice(fx, 'N-BOT-NEXT-HAND', { seat: cmd.seat, change: 'remove' });
       } else {
         t.seats[cmd.seat] = null;
       }
       return;
     }
-    case 'PAUSE': {
-      if (t.phase === 'IN_HAND' && !t.paused) {
-        t.paused = true;
-        return;
-      }
-      if (t.phase === 'BETWEEN_HANDS') {
-        if (pausesAtHandEnd(t)) {
-          enterPaused(t, fx, true);
-          return;
-        }
-        if (!t.paused) {
-          t.paused = true; // arena (until 3-1's pause_rule.arena): takes effect when the countdown ends
-          return;
-        }
-      }
-      return no();
-    }
+    case 'PAUSE':
+      pause(t, fx);
+      return;
     case 'RESUME': {
-      if (t.phase === 'IN_HAND' && t.paused && pausesAtHandEnd(t)) {
-        t.paused = false; // cancel the pending pause (F-JN-05, R0-L6)
+      if (t.phase === 'IN_HAND' && t.paused) {
+        t.paused = false; // cancel the pending pause (F-JN-05, R0-L6; the arena the same way)
         return;
       }
       if (t.phase !== 'PAUSED') no();
-      resumeFromPause(t, fx, ctx);
+      if (t.config.kind === 'arena') resumeArena(t, fx, ctx);
+      else resumeFromPause(t, fx, ctx);
       return;
     }
     case 'SIT':
@@ -463,8 +508,10 @@ function command(t: TableState, fx: Effect[], ctx: ReduceCtx, cmd: HostCommand):
         notice(fx, 'N-CLOSING-AFTER-HAND');
         return;
       }
-      if (running) voidRunningHand(t, fx);
-      closeRoom(t, fx, cmd.mode === 'now' && running ? 'host_closed_now' : 'host_closed');
+      // A live hand is voided: the running one, or an arena hand paused mid-way (it cannot finish while paused).
+      const live = t.hand !== null && t.hand.street !== 'COMPLETE' && t.hand.street !== 'VOIDED';
+      if (live) voidRunningHand(t, fx);
+      closeRoom(t, fx, live ? 'host_closed_now' : 'host_closed');
       return;
     }
     case 'ACT':
@@ -488,8 +535,9 @@ function command(t: TableState, fx: Effect[], ctx: ReduceCtx, cmd: HostCommand):
       return;
     }
     case 'SET_OPTION': {
-      // Friend rooms (SS21 with 2-3); the practice toggle is 3-1's (MA-R1-07) and stays dropped until then.
-      friendOnly(t);
+      // Friend rooms (SS21) and practice (MA-R1-07: the practice menu's Bot chatter / Live odds). The next view carries
+      // room.settings; N-SETTINGS goes to 'all' (practice: this device only). The arena has no such menu.
+      if (t.config.kind === 'arena') no();
       const opt = { ...(cmd.liveEquity === undefined ? {} : { liveEquity: cmd.liveEquity }), ...(cmd.botChatter === undefined ? {} : { botChatter: cmd.botChatter }) };
       if (Object.keys(opt).length === 0) no();
       t.config = { ...t.config, settings: { ...t.config.settings, ...opt } };
@@ -497,7 +545,8 @@ function command(t: TableState, fx: Effect[], ctx: ReduceCtx, cmd: HostCommand):
       return;
     }
     case 'CHAT': {
-      if (!friend) no(); // practice / arena human chat is 3-1's
+      // Friend rooms only. Practice has no chat UI (no caller) and the arena no human; bot lines need no command.
+      if (!friend) no();
       const me = hostSeat(t);
       humanChat(t, fx, ctx, { rpk: me.rpk ?? '', seat: me.seat, name: me.nick }, cmd.text);
       return;
@@ -574,3 +623,49 @@ function resumeFromPause(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
   if (t.phase !== 'PAUSED') notice(fx, 'N-RESUMED');
 }
 
+/** `seat` was dealt into the hand being played (a change to it waits for the next hand). */
+function dealtInRunningHand(t: TableState, seat: number): boolean {
+  return handRunning(t) && t.hand !== null && t.hand.seats.some((p) => p.seat === seat);
+}
+
+/**
+ * HOST_CMD PAUSE, and the arena's VISIBILITY{hidden:true}: pending while a hand is played (stops at its end; the arena
+ * already before the next bot request), at once between hands — the arena keeping the countdown it has left.
+ */
+function pause(t: TableState, fx: Effect[]): void {
+  if (t.phase === 'IN_HAND' && !t.paused) {
+    t.paused = true;
+    return;
+  }
+  if (t.phase !== 'BETWEEN_HANDS') no();
+  const left = t.countdownDeadline === null ? null : Math.max(0, t.countdownDeadline - t.nowMs);
+  enterPaused(t, fx, true);
+  if (t.config.kind === 'arena') t.pausedCountdownMs = left;
+}
+
+/**
+ * Arena PAUSED + RESUME (pause_rule.arena): continue from the stage it stopped at — the bot's turn (a new request:
+ * the earlier one was applied before pausing), the all-in runout, or the countdown it had left. A room paused with no
+ * hand to continue (an E-ENG-INVARIANT voided it, MA-R1-06) deals the next hand.
+ */
+function resumeArena(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
+  const hand = t.hand;
+  if (hand !== null && hand.street !== 'COMPLETE' && hand.street !== 'VOIDED') {
+    t.paused = false;
+    t.phase = 'IN_HAND';
+    if (hand.street === 'RUNOUT') fx.push({ t: 'TIMER_START', id: runoutTimerId(hand.handId), ms: RUNOUT_DELAYS_MS[1] });
+    else scheduleTurn(t, fx, ctx);
+    notice(fx, 'N-RESUMED');
+    return;
+  }
+  if (t.pausedCountdownMs !== null) {
+    t.paused = false;
+    t.phase = 'BETWEEN_HANDS';
+    t.countdownDeadline = t.nowMs + t.pausedCountdownMs;
+    fx.push({ t: 'TIMER_START', id: NEXT_HAND_TIMER, ms: t.pausedCountdownMs });
+    t.pausedCountdownMs = null;
+    notice(fx, 'N-RESUMED');
+    return;
+  }
+  resumeFromPause(t, fx, ctx);
+}

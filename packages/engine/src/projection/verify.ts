@@ -1,8 +1,9 @@
 // A-PROJ-VERIFY: line of defence 2 (ADR-0002). Run on EVERY outgoing view, release builds included.
 //
 // It recomputes, independently of project.ts, the set of cards this viewer may see, then walks ONLY the
-// card-typed fields of the view. A card outside the set throws E-PROJ-LEAK-BLOCKED and the caller drops the
-// message. It deliberately does not search strings: a nickname 'Kd' or a random handId must never stop a game.
+// card-typed fields of the view (plus two shape checks for where bot thoughts may travel). A card outside the set
+// throws E-PROJ-LEAK-BLOCKED and the caller drops the message. It deliberately does not search strings: a nickname
+// 'Kd' or a random handId must never stop a game.
 // The visibility rules are written out again here on purpose — a bug shared with projectView would otherwise
 // pass both lines of defence.
 import { cardString } from '../cards/card';
@@ -23,8 +24,10 @@ function allowedCards(t: TableState, viewer: Viewer): Set<string> {
   if (hand.street === 'VOIDED') return allowed;
   const meSeat = viewer.kind === 'seat' || viewer.kind === 'bot' ? viewer.seat : null;
   for (const p of hand.seats) {
-    const isBot = t.seats[p.seat]?.kind === 'bot';
-    const own = p.seat === meSeat;
+    // Who held these cards is a fact of the deal, not of the seat now: a bot removed from this hand stays revealable
+    // after its seat is emptied (US29 AC2), and whoever takes a seat between hands never owns the cards dealt there.
+    const isBot = t.handBots.includes(p.seat);
+    const own = p.seat === meSeat && t.seats[p.seat]?.dealt === true;
     // R12: from SHOWDOWN on every live seat shows; at COMPLETE exactly the seats listed in the showdown.
     const shownAtShowdown =
       !p.folded &&
@@ -37,6 +40,10 @@ function allowedCards(t: TableState, viewer: Viewer): Set<string> {
 }
 
 export function verifyView(view: PlayerView, t: TableState, viewer: Viewer): void {
+  // D16 (Michael R2 SEC-R2-06): bot thoughts are strings, which this walk never reads, so their two carriers are
+  // checked by shape instead — ArenaView only for the arena spectator, bot reveals only once the hand is COMPLETE.
+  if (view.arena !== null && viewer.kind !== 'arena') throw new CheckyError('E-PROJ-LEAK-BLOCKED');
+  if ((view.result?.botReveals.length ?? 0) > 0 && t.hand?.street !== 'COMPLETE') throw new CheckyError('E-PROJ-LEAK-BLOCKED');
   const allowed = allowedCards(t, viewer);
   const check = (cards: readonly string[] | null | undefined): void => {
     if (cards === null || cards === undefined) return;

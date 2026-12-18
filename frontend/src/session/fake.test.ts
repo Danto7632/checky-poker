@@ -22,6 +22,8 @@ function visibleCards(v: PlayerView): Set<string> {
   for (const c of v.hand?.board ?? []) out.add(c);
   for (const s of v.result?.showdown ?? []) for (const c of [...s.cards, ...s.best5]) out.add(c);
   for (const r of v.result?.botReveals ?? []) for (const c of r.holeCards) out.add(c);
+  // The arena spectator sees every bot's cards during the hand (arena projection, SS30-AC3).
+  if (v.room.kind === 'arena' && v.me.role === 'spectator') for (const b of v.arena?.bots ?? []) for (const c of b.holeCards ?? []) out.add(c);
   // Bots dealt into a finished hand show their cards to everyone (D16).
   if (v.hand && (v.hand.street === 'COMPLETE' || v.hand.street === 'SHOWDOWN')) {
     for (const s of v.seats) {
@@ -174,6 +176,26 @@ describe('createFakeClient', () => {
       ]),
     );
     expect(s.chat.filter((l) => l.kind === 'bot')).toHaveLength(1);
+  });
+
+  it('arena / arena-paused-away (I-18): spectator, four bots with cards and thoughts (metrics), an LLM turn; paused keeps the hand', () => {
+    const live = createFakeClient('arena').getSnapshot();
+    const v = live.view!;
+    expect(v.room).toMatchObject({ kind: 'arena', phase: 'IN_HAND', paused: false, hostSeat: null, settings: { seatCount: 4 } });
+    expect(v.me).toEqual({ role: 'spectator', seat: null, status: null, holeCards: null, legal: null, canRefill: false, timeoutStrikes: 0 });
+    expect(v.seats.every((s) => s.occupant?.kind === 'bot')).toBe(true);
+    expect(v.arena!.bots.map((b) => b.seat)).toEqual([0, 1, 2, 3]);
+    expect(v.arena!.bots.every((b) => b.holeCards !== null && b.thoughts.length > 0)).toBe(true);
+    expect(v.arena!.bots.flatMap((b) => b.thoughts).every((t) => t.metrics !== null && t.metrics.exact === (t.metrics.method === 'exact'))).toBe(true);
+    expect(v.hand!.actions.filter((a) => a.fallback === true)).toHaveLength(1);
+    expect(v.seats[v.hand!.toAct!]!.occupant!.bot!.engine).toBe('llm');
+    expect(v.hand!.turnMs).toBe(7400);
+    const paused = createFakeClient('arena-paused-away').getSnapshot();
+    expect(paused.view!.room).toMatchObject({ kind: 'arena', phase: 'PAUSED', paused: true });
+    expect(paused.view!.hand).toEqual({ ...v.hand!, turnMs: null });
+    expect(paused.view!.arena).toEqual(v.arena);
+    expect(paused.notices.map((n) => n.code)).toEqual(['N-PAUSED']);
+    expect(createFakeClient('arena').inviteInfo()).toBeNull();
   });
 
   it('host-lost keeps the last IN_HAND view with a 30 s deadline; closed carries a RoomSummary', () => {

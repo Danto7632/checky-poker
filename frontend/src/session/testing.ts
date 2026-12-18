@@ -12,7 +12,9 @@ import type { HandRecordV1 } from '@checky/engine/record';
 import type { PlayerView, RoomSettings } from '@checky/engine/protocol';
 import type { TableState, Viewer } from '@checky/engine/table';
 import { defaults, type DebugCode, type DebugData } from '@/config';
-import type { HostPort } from '@/host';
+import type { BotDecider, BotDecision, BotInput, DeciderEvent, HostPort } from '@/host';
+import type { ErrorCode } from '@checky/engine/protocol';
+import { CheckyError } from '@checky/engine/util';
 import type { SignalingTransport } from '@/net';
 import type { HandStore, LocalProfile } from '@/storage';
 import { createGuestClientWith } from './guest';
@@ -132,7 +134,9 @@ export function friendRig(spawn: () => HostPort, transport: (selfId: string) => 
 // ---------------------------------------------------------------------------------------------------------------
 // SC2 oracle (story 2-1 AC-2): every projection the Worker makes, with the cards that viewer may see at that moment
 // computed from the TRUE table (independently of projection code): its own hole cards, the board dealt so far, and
-// the cards shown — every live seat at SHOWDOWN, the shown hands and every dealt bot at COMPLETE (R12, D16).
+// the cards shown — every live seat at SHOWDOWN, the shown hands and every dealt bot at COMPLETE (R12, D16). "Own" and
+// "bot" are facts of the deal (TableSeat.dealt, TableState.handBots): a bot removed from the hand is still revealed,
+// and a seat retaken between hands owns nothing of the finished hand (R2 fix, Thomas M-1).
 // ---------------------------------------------------------------------------------------------------------------
 export interface Projection {
   /** 'seat:<n>' | 'waiting:<conn>' | 'bot:<n>' | 'arena' */
@@ -153,11 +157,11 @@ export function allowedCards(t: TableState, v: Viewer): Set<string> {
     const p = hand.seats.find((x) => x.seat === seat);
     if (p !== undefined) for (const c of p.hole) out.add(cardString(c));
   };
-  if ((v.kind === 'seat' || v.kind === 'bot') && hand.street !== 'VOIDED') add(v.seat);
+  if ((v.kind === 'seat' || v.kind === 'bot') && hand.street !== 'VOIDED' && t.seats[v.seat]?.dealt === true) add(v.seat);
   if (hand.street === 'SHOWDOWN') for (const p of hand.seats) if (!p.folded) add(p.seat);
   if (hand.street === 'COMPLETE') {
     for (const x of hand.result?.showdown ?? []) add(x.seat);
-    for (const p of hand.seats) if (t.seats[p.seat]?.kind === 'bot') add(p.seat);
+    for (const seat of t.handBots) add(seat);
   }
   return out;
 }
@@ -175,6 +179,18 @@ export function recordingProjector(): { project: (t: TableState, v: Viewer) => P
   };
 }
 
+/**
+ * The projection a received view came from. The shell sends only each recipient's last view of a drain
+ * (view_coalescing, story 3-1 AC-17), so earlier projections of the same drain were never sent: skip them in order
+ * and consume the matching one. Returns undefined when no later projection of that viewer equals the view.
+ */
+export function takeProjection(queue: Projection[] | undefined, view: PlayerView): Projection | undefined {
+  if (queue === undefined) return undefined;
+  const wire = JSON.stringify(view);
+  const i = queue.findIndex((p) => JSON.stringify(p.view) === wire);
+  return i < 0 ? undefined : queue.splice(0, i + 1)[i];
+}
+
 /** Every client acts passively (check, else call) on its turn until `done()`; fake time moves in `step` ms. */
 export async function playPassively(clients: TableClient[], done: () => boolean, budgetMs = 900_000, step = 100): Promise<void> {
   await until(() => {
@@ -184,4 +200,76 @@ export async function playPassively(clients: TableClient[], done: () => boolean,
     }
     return done();
   }, budgetMs, step);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A scripted BotDecider for session tests (story 3-1). The lint boundary keeps session tests away from @/ai, so the
+// I-06 createMockDecider cannot be imported here; this one satisfies the same port (types from @/host) with the same
+// knobs: a delay, an error code, an illegal or fixed decision per call, and a copy of every input it was given.
+// ---------------------------------------------------------------------------------------------------------------
+export interface MockAnswer {
+  delayMs?: number;
+  /** Reject with CheckyError(fail) after the delay. */
+  fail?: ErrorCode;
+  /** Fields that replace the default passive decision (check, else call). */
+  decision?: Partial<BotDecision>;
+}
+
+export interface MockDecider extends BotDecider {
+  /** Deep copies of the inputs, in call order. */
+  readonly inputs: BotInput[];
+  /** Signals passed to decide(), in call order (aborted ones included). */
+  readonly signals: AbortSignal[];
+  /** Push a DeciderEvent to every subscriber (N-LLM-KEY / N-LLM-CAP notices). */
+  emit(e: DeciderEvent): void;
+  /** Subscribers right now. */
+  subscribers(): number;
+}
+
+export function mockDecider(script: (input: BotInput, call: number) => MockAnswer = () => ({})): MockDecider {
+  const inputs: BotInput[] = [];
+  const signals: AbortSignal[] = [];
+  const subs = new Set<(e: DeciderEvent) => void>();
+  return {
+    inputs,
+    signals,
+    emit: (e) => subs.forEach((cb) => cb(e)),
+    subscribers: () => subs.size,
+    decide(input, signalLike) {
+      const signal = signalLike as AbortSignal;
+      inputs.push(JSON.parse(JSON.stringify(input)) as BotInput);
+      signals.push(signal);
+      const a = script(input, inputs.length);
+      const legal = input.legal;
+      const decision: BotDecision = {
+        action: legal.check ? 'check' : 'call',
+        amount: null,
+        reason: `mock thought ${inputs.length}`,
+        confidence: 0.5,
+        chat: null,
+        source: 'llm',
+        fallbackCode: null,
+        usage: null,
+        ...a.decision,
+      };
+      return new Promise<BotDecision>((resolve, reject) => {
+        const abort = (): void => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        if (signal.aborted) {
+          abort();
+          return;
+        }
+        const timer = setTimeout(() => (a.fail === undefined ? resolve(decision) : reject(new CheckyError(a.fail))), a.delayMs ?? 0);
+        signal.addEventListener('abort', () => {
+          clearTimeout(timer);
+          abort();
+        });
+      });
+    },
+    usage: () => ({ calls: inputs.length, cap: 300, inputTokens: null, outputTokens: null, byProvider: { openai: 0, anthropic: 0, gemini: 0, local: 0 } }),
+    subscribe(cb) {
+      subs.add(cb);
+      return () => subs.delete(cb);
+    },
+    setCap: () => undefined,
+  };
 }

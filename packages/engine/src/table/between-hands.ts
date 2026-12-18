@@ -1,17 +1,21 @@
-// Hand lifecycle inside a table (SS4, SS10, SS12 + 1.0.4-p1 pause_rule / sitout_rule.practice, lead R0 round).
+// Hand lifecycle inside a table (SS4, SS10, SS12, SS16 + 1.0.4-p1 pause_rule / sitout_rule.practice, R0 round, 3-1).
 //
-//   startHand      dealable seats, button moves clockwise, createHand, schedule the first turn (invariant-guarded)
-//   afterHand      every hand-engine transition goes through here: runout pacing, next turn, or hand end
-//   handEnd        stacks back to seats, refill hint, CLOSED if closing; else the between-hands seat work
-//                  (busted humans sit out, practice bots refill — D-P4) and then PAUSED or BETWEEN_HANDS
+//   startHand      dealable seats, pending bot updates, button moves clockwise, createHand, who was dealt in (seat
+//                  `dealt`, `handBots`), the first turn
+//   afterHand      every hand-engine transition goes through here: runout pacing, next turn (or the arena pause
+//                  point), or hand end
+//   handEnd        stacks back to seats, bot reveals (D16), refill hint, CLOSED if closing; else the between-hands
+//                  seat work (busted humans sit out, practice/arena bots refill — D-P4, US47 AC6) and then PAUSED or
+//                  BETWEEN_HANDS (countdown nextHandDelayWithRevealMs when a bot was revealed, DV5)
 //   countdownEnd   PAUSED or the next hand
-//   voidHand       start stacks restored (B-E7, E-ENG-INVARIANT)
+//   voidHand       start stacks restored (B-E7, E-ENG-INVARIANT); a voided hand reveals nothing
 // The seat work runs at hand end, BEFORE the pause branch, so every way out of the hand (countdown, pending
 // pause, sit-out pause) deals from the same seats (R0 M1: a bot busted into a pause used to stay at 0 chips).
-// Practice AND friend rooms (R0-L6): a pending pause stops right at hand end (no countdown); Pause between hands
-// stops at once. Practice only (sitout_rule): if the human sat out (self/timeout) the room pauses at hand end; a
-// busted human keeps the countdown to refill (D-P12 brings them back) and the room pauses at countdown end
-// otherwise (story AC-7). Arena keeps "pause when the countdown ends" until 3-1 adds pause_rule.arena.
+// Every room kind: a pending pause stops right at hand end (no countdown); Pause between hands stops at once.
+// Arena only (pause_rule.arena, F-JN-02): a pending pause also stops mid-hand at the next bot decision point (the
+// request already out is applied first, no new BOT_REQUEST), and the countdown left is kept for RESUME.
+// Practice only (sitout_rule): if the human sat out (self/timeout) the room pauses at hand end; a busted human keeps
+// the countdown to refill (D-P12 brings them back) and the room pauses at countdown end otherwise (story AC-7).
 import { createHandWithEvents } from '../hand/create';
 import type { EngineEvent } from '../hand/events';
 import { envelope } from '../protocol/envelope';
@@ -20,9 +24,10 @@ import type { CloseReason } from '../protocol/view-types';
 import { CheckyError } from '../util/checky-error';
 import { randomId } from '../util/ids';
 import { randomInt } from '../util/rng';
+import { assembleReveals } from './reveal';
 import { removeLeavers, seatWaiting } from './seating';
 import { NEXT_HAND_TIMER, RUNOUT_DELAYS_MS, cancelTurnTimer, runoutTimerId, scheduleTurn } from './timers';
-import { connOfSeat, dealableSeats, humanSeats, type Effect, type ReduceCtx, type TableState } from './state';
+import { connOfSeat, dealableSeats, emptyBotMemory, humanSeats, type Effect, type ReduceCtx, type TableState } from './state';
 
 /** `to`: 'all', 'local' (this device), or a guest conn (a target notice — notices.v1 `to: target`). */
 export function notice(fx: Effect[], code: NoticeCode, p: Record<string, unknown> = {}, to: 'local' | 'all' | string = 'all'): void {
@@ -53,6 +58,13 @@ export function startHand(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
   // Friend rooms (2-1): seats left mid-hand go, waiting guests sit down, pending blinds apply — then deal.
   removeLeavers(t);
   seatWaiting(t);
+  // UPDATE_BOT during the last hand takes effect now (US29 AC3): the hand it was played in kept the old spec.
+  for (const s of t.seats) {
+    if (s?.nextBot === undefined) continue;
+    s.bot = s.nextBot;
+    s.nick = s.nextBot.label;
+    delete s.nextBot;
+  }
   if (t.pendingSettings !== null) {
     t.config = { ...t.config, settings: { ...t.config.settings, ...t.pendingSettings } };
     t.pendingSettings = null;
@@ -79,10 +91,22 @@ export function startHand(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
     t.buttonSeat = button;
     t.handNo += 1;
     t.hand = state;
+    // The hand remembers who it was dealt to. Between hands a seat may be emptied (removeLeavers, REMOVE_BOT, a
+    // leave) and retaken while this hand is still on screen; projection and verifyView read these two facts, never
+    // the seat's current occupant, to decide whose cards are whose.
+    const inHand = new Set(state.seats.map((p) => p.seat));
+    for (const s of t.seats) {
+      if (s === null) continue;
+      if (inHand.has(s.seat)) s.dealt = true;
+      else delete s.dealt;
+    }
+    t.handBots = state.seats.flatMap((p) => (t.seats[p.seat]?.kind === 'bot' ? [p.seat] : []));
     t.phase = t.closingAfterHand ? 'CLOSING_AFTER_HAND' : 'IN_HAND';
     t.countdownDeadline = null;
+    t.pausedCountdownMs = null;
     t.appliedActs = [];
     t.voidedHandId = null;
+    t.bots = emptyBotMemory();
     afterHand(t, fx, ctx, events);
   });
 }
@@ -101,6 +125,11 @@ export function afterHand(t: TableState, fx: Effect[], ctx: ReduceCtx, events: E
     fx.push({ t: 'TIMER_START', id: runoutTimerId(hand.handId), ms: first ? RUNOUT_DELAYS_MS[0] : RUNOUT_DELAYS_MS[1] });
     return;
   }
+  if (t.paused && t.config.kind === 'arena') {
+    // pause_rule.arena: the next BOT_REQUEST is not made (no decide() while paused); the hand stays as it is.
+    enterPaused(t, fx, true);
+    return;
+  }
   scheduleTurn(t, fx, ctx);
 }
 
@@ -115,16 +144,12 @@ function practiceHumanSittingOut(t: TableState, includeBust: boolean): boolean {
   );
 }
 
-/** Practice and friend rooms share pause_rule.practice (R0-L6); arena gets its own rule in 3-1. */
-export function pausesAtHandEnd(t: TableState): boolean {
-  return t.config.kind !== 'arena';
-}
-
-/** Between-hands seat work, once per finished hand: busted humans sit out (R9), practice bots refill (D-P4). */
+/** Between-hands seat work, once per finished hand: busted humans sit out (R9), practice and arena bots refill
+ * to the start stack (D-P4, SS10 rule 3 / US47 AC6). Friend-room bots do not refill. */
 function settleSeatsAfterHand(t: TableState): void {
   for (const s of t.seats) {
     if (s === null || s.stack > 0) continue;
-    if (s.kind === 'bot' && t.config.kind === 'practice') {
+    if (s.kind === 'bot' && (t.config.kind === 'practice' || t.config.kind === 'arena')) {
       s.stack = t.config.settings.startStack;
     } else if (s.kind === 'human' && s.status !== 'SITTING_OUT') {
       s.status = 'SITTING_OUT'; // B-E5/R9: no cards, no blinds, no pot until a refill (D-P12 brings it back)
@@ -151,6 +176,10 @@ export function handEnd(t: TableState, fx: Effect[]): void {
     const seat = t.seats[e.seat];
     if (seat) seat.stack = e.stack;
   }
+  // Before removeLeavers: a bot removed mid-hand still played it and is revealed with it (US29 AC2); verifyView allows
+  // its cards through `handBots`, not through the seat that is emptied next.
+  const reveals = assembleReveals(t, hand);
+  t.bots = { ...t.bots, reveals };
   removeLeavers(t); // a guest who left or was kicked mid-hand takes its end stack with it
   t.handsPlayed += 1;
   for (const s of humanSeats(t)) {
@@ -164,22 +193,23 @@ export function handEnd(t: TableState, fx: Effect[]): void {
     return;
   }
   settleSeatsAfterHand(t);
-  if ((t.paused && pausesAtHandEnd(t)) || practiceHumanSittingOut(t, false)) {
+  // DV5: 8,000 ms when bots were revealed (time to read them), else 5,000 ms.
+  const ms = reveals.length > 0 ? t.config.nextHandDelayWithRevealMs : t.config.nextHandDelayMs;
+  if (t.paused || practiceHumanSittingOut(t, false)) {
     // pause_rule / sitout_rule.practice: stop right here, no countdown; hand and result stay on screen (R0-L1).
+    // The arena keeps the countdown it did not run, so RESUME continues "from the stage it stopped at".
     enterPaused(t, fx, true);
+    if (t.config.kind === 'arena') t.pausedCountdownMs = ms;
     return;
   }
   t.phase = 'BETWEEN_HANDS';
-  // R0 never has bot reveals (3-1 assembles them); with reveals the longer countdown applies (DV5).
-  // ponytail: countdown is always nextHandDelayMs, use nextHandDelayWithRevealMs once 3-1 fills result.botReveals.
-  const ms = t.config.nextHandDelayMs;
   t.countdownDeadline = t.nowMs + ms;
   fx.push({ t: 'TIMER_START', id: NEXT_HAND_TIMER, ms });
 }
 
 export function countdownEnd(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
   t.countdownDeadline = null;
-  // t.paused is still pending here only in arena rooms (the others pause at hand end or at once).
+  // A pause between hands is immediate in every room kind, so here only the practice sit-out rule can stop the deal.
   if (t.paused || practiceHumanSittingOut(t, true)) {
     enterPaused(t, fx, true);
     return;

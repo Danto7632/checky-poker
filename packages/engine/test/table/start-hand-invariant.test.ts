@@ -5,7 +5,7 @@
 // vi.mock applies to the whole module graph of this test file).
 import { describe, expect, it, vi } from 'vitest';
 import { CheckyError } from '../../src/util/checky-error';
-import { practice } from '../helpers/table';
+import { REVEAL_COUNTDOWN_MS, practice } from '../helpers/table';
 
 const fail = vi.hoisted(() => ({ next: 0 }));
 vi.mock('../../src/hand/create', async (importOriginal) => {
@@ -41,7 +41,7 @@ describe('E-ENG-INVARIANT while dealing (every startHand caller)', () => {
     h.playUntil((t) => t.phase === 'BETWEEN_HANDS');
     const last = h.table.hand!.handId;
     fail.next = 1;
-    expect(() => h.advance(5000)).not.toThrow();
+    expect(() => h.advance(REVEAL_COUNTDOWN_MS)).not.toThrow();
     expect(h.table.phase).toBe('PAUSED');
     expect(h.errors()).toEqual(['E-ENG-INVARIANT']);
     expect(h.table.hand).toMatchObject({ handId: last, street: 'COMPLETE' });

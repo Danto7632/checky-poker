@@ -14,7 +14,7 @@ import { CheckyError } from '../../src/util/checky-error';
 import { collectCardLeaks } from '../helpers/card-leak';
 import { ASSERT_BENCH, testLog } from '../helpers/log';
 import { act, newHand, rig } from '../helpers/hand';
-import { HOST, practice, ruleBot, tableConfig } from '../helpers/table';
+import { HOST, REVEAL_COUNTDOWN_MS, arenaConfig, asDealt, practice, ruleBot, tableConfig } from '../helpers/table';
 
 const RPK = { 0: 'rpkHostDeviceKey000000', 1: 'rpkKenjiDeviceKey00000', 2: 'rpkSoraDeviceKey000000' } as const;
 
@@ -29,7 +29,7 @@ function friendTable(hand: HandState, phase: TableState['phase'] = 'IN_HAND'): T
     stack: 10000, strikes: 0, sitOutReason: null, connected: true, bot: ruleBot(label),
   });
   const seats = [base.seats[0]!, human(1, 'Kenji'), human(2, 'Sora'), bot(3, 'Ada'), bot(4, 'Rex'), bot(5, 'Lena')];
-  return { ...base, phase, seats, hand, handNo: 4, handsPlayed: phase === 'BETWEEN_HANDS' ? 4 : 3, buttonSeat: 0 };
+  return asDealt({ ...base, phase, seats, hand, handNo: 4, handsPlayed: phase === 'BETWEEN_HANDS' ? 4 : 3, buttonSeat: 0 });
 }
 
 const HOLE = { 0: ['As', 'Ad'], 1: ['Ks', 'Kd'], 2: ['Qs', 'Qd'], 3: ['Js', 'Jd'], 4: ['Ts', 'Td'], 5: ['9s', '9d'] } as const;
@@ -139,8 +139,10 @@ describe('AC-9 projection table (row x viewer x street)', () => {
       });
     }
 
-    it(`bot view = that bot's seat view (deep equal) | ${street}`, () => {
-      expect(projectView(table, { kind: 'bot', seat: 3 })).toEqual(projectView(table, { kind: 'seat', seat: 3 }));
+    it(`bot view = that bot's seat view (deep equal) except human names = 'Seat N' (bot_names) | ${street}`, () => {
+      const seatView = projectView(table, { kind: 'seat', seat: 3 });
+      const labelled = { ...seatView, seats: seatView.seats.map((s) => (s.occupant?.kind === 'human' ? { ...s, occupant: { ...s.occupant, name: `Seat ${s.seat + 1}` } } : s)) };
+      expect(projectView(table, { kind: 'bot', seat: 3 })).toEqual(labelled);
     });
   }
 
@@ -223,7 +225,7 @@ describe('R0-L1 hand and result stay after the last hand (every room kind)', () 
     next.cmd({ t: 'START' });
     next.playUntil((t) => t.phase === 'BETWEEN_HANDS');
     expect(projectView(next.table, VIEWERS.host!).result).not.toBeNull();
-    next.advance(5000);
+    next.advance(REVEAL_COUNTDOWN_MS);
     expect(next.table.phase).toBe('IN_HAND');
     expect(projectView(next.table, VIEWERS.host!).result).toBeNull();
   });
@@ -246,10 +248,9 @@ describe('arena projection (SS7-AC2 / SS30-AC1 — kept even if US47 is cut)', (
   });
 
   it('kind arena + transport none + bots only: allowed, every bot hand visible to the spectator', () => {
-    const base = createTable(tableConfig('arena', { seatCount: 2, turnSeconds: null }), null);
+    const base = createTable(arenaConfig([ruleBot('B0'), ruleBot('B1')], { turnSeconds: null }), null);
     const hand = newHand({ 0: 10000, 1: 10000 }, 0);
-    const bot = (seat: number) => ({ seat, kind: 'bot' as const, rpk: null, nick: `B${seat}`, avatarSeed: seat, isHost: false, status: 'ACTIVE' as const, stack: 10000, strikes: 0, sitOutReason: null, connected: true, bot: ruleBot(`B${seat}`) });
-    const t: TableState = { ...base, phase: 'IN_HAND', seats: [bot(0), bot(1)], hand, handNo: 1 };
+    const t: TableState = asDealt({ ...base, phase: 'IN_HAND', hand, handNo: 1 });
     const v = projectView(t, { kind: 'arena' });
     expect(v.me.role).toBe('spectator');
     expect(v.arena?.bots.map((b) => b.holeCards)).toEqual(hand.seats.map((p) => p.hole.map(cardString)));
@@ -296,7 +297,7 @@ describe('practice fixture (1 human + 5 bots): every view of 6 seats has no rpk'
       for (const viewer of [VIEWERS.host!, { kind: 'bot', seat: 2 } as Viewer]) {
         expect(JSON.stringify(projectView(p.table, viewer))).not.toContain(HOST.rpk);
       }
-      if (p.table.phase === 'BETWEEN_HANDS') p.advance(5000);
+      if (p.table.phase === 'BETWEEN_HANDS') p.advance(REVEAL_COUNTDOWN_MS);
       else if (p.table.phase === 'PAUSED') p.resume();
     }
   });

@@ -5,24 +5,45 @@
 //   own hole cards          me.holeCards (seat and bot viewers; never in seats[me].inHand.cards during the hand)
 //   showdown                from street SHOWDOWN on, every live seat's cards (R12, no muck); never during RUNOUT
 //   bots after the hand     at COMPLETE every bot dealt in shows its cards, folded bots included (D16)
-//   arena spectator         all bot cards, only when kind=arena, transport=none, no human seat (else DENIED)
+//   arena spectator         all bot cards and thoughts as they happen, only when kind=arena, transport=none, no human
+//                           seat (else DENIED); thoughts until the hand is COMPLETE, then only in result.botReveals
+//   bot thoughts            result.botReveals once the hand is COMPLETE (sealed BotMemory, D16); never during a hand
+//                           except to the arena spectator (arena.bots[].thoughts, fitted to one envelope)
 //   never                   the deck, undealt board cards, folded or unshown human cards, rpk, keys
-// A bot viewer gets exactly the seat view of its own seat (no other private information, SC9).
+// A hand's per-seat data belongs to the occupant dealt into it (TableSeat.dealt): a seat retaken between hands shows
+// none of the finished hand as the newcomer's.
+// A bot viewer gets exactly the seat view of its own seat (no other private information, SC9), except that human
+// seats are named by their seat label 'Seat N' (bot_names, R1-L4: no human nickname reaches an LLM provider).
 import { cardString } from '../cards/card';
 import { rankLabel } from '../cards/evaluator';
 import { legalActions } from '../hand/legal';
 import { collectedPots } from '../hand/pots';
-import type { HandState } from '../hand/state';
-import type { Card, HandResult, HandView, Occupant, PlayerViewShape, SeatIndex } from '../protocol/view-types';
+import type { HandSeatState, HandState } from '../hand/state';
+import { envelope } from '../protocol/envelope';
+import { MAX_ENVELOPE_BYTES } from '../protocol/validate';
+import type { ArenaView, BotReveal, Card, HandResult, HandView, MetricsLite, Occupant, PlayerViewShape, SeatIndex } from '../protocol/view-types';
 import type { TableState, Viewer } from '../table/state';
 import { CheckyError } from '../util/checky-error';
+import { utf8Encode } from '../util/utf8';
 import { brandView, type PlayerView } from './brand';
 
 const pair = (h: readonly [number, number]): [Card, Card] => [cardString(h[0]), cardString(h[1])];
+const jsonBytes = (v: unknown): number => utf8Encode(JSON.stringify(v)).byteLength;
+/** ArenaView.bots[].thoughts maxItems (validate.ts): one bot over it and the receiver refuses the whole view. */
+const ARENA_THOUGHTS_MAX = 200;
 
 /** arena condition (SS30 / SS7-AC2): checked here and only here. */
 export function arenaAllowed(t: TableState): boolean {
   return t.config.kind === 'arena' && t.config.transport === 'none' && t.hostSeat === null && t.seats.every((s) => s === null || s.kind === 'bot');
+}
+
+/**
+ * `seat`'s part in `hand`, or undefined when its current occupant was not dealt into it: between hands a seat can be
+ * emptied and retaken while the finished hand stays on screen, and the newcomer must never get the cards, bets or
+ * position dealt to the one before.
+ */
+function handSeatOf(t: TableState, hand: HandState | null, seat: SeatIndex): HandSeatState | undefined {
+  return t.seats[seat]?.dealt === true ? hand?.seats.find((p) => p.seat === seat) : undefined;
 }
 
 /** Seats whose cards everyone may see at this point of the hand. */
@@ -50,6 +71,8 @@ function remaining(deadline: number | null, now: number): number | null {
 function handView(t: TableState, hand: HandState): HandView {
   const toAct = hand.toAct;
   const humanTurn = toAct !== null && t.seats[toAct]?.kind === 'human';
+  // An LLM bot's request out: its DV9 deadline. A rule bot, or no request out (paused, between hands): no clock.
+  const botDeadline = toAct !== null && t.pendingBot?.seat === toAct && t.pendingBot.handId === hand.handId ? t.pendingBot.deadline : null;
   return {
     handId: hand.handId,
     no: t.handNo,
@@ -62,14 +85,24 @@ function handView(t: TableState, hand: HandState): HandView {
     currentBet: hand.currentBet,
     toAct,
     turnSeq: hand.turnSeq,
-    // Human turn: the turn timer (null when the room has no limit). Rule bot turn: no clock (AF-26).
-    turnMs: humanTurn ? remaining(t.turnDeadline, t.nowMs) : null,
+    // Human turn: the turn timer (null when the room has no limit). LLM bot: DV9 left. Rule bot: no clock (AF-26).
+    turnMs: humanTurn ? remaining(t.turnDeadline, t.nowMs) : remaining(botDeadline, t.nowMs),
     actions: hand.actions.map((a) => ({ ...a })),
     startStacks: hand.startStacks.map((x) => ({ ...x })),
   };
 }
 
-function handResult(hand: HandState): HandResult {
+const metricsCopy = (m: MetricsLite | null): MetricsLite | null => (m === null ? null : { ...m, potOdds: m.potOdds === null ? null : [m.potOdds[0], m.potOdds[1]] });
+
+/** Deep copies: a view never shares objects with the sealed memory (or with another viewer's view). */
+const revealCopy = (r: BotReveal): BotReveal => ({
+  ...r,
+  holeCards: [r.holeCards[0], r.holeCards[1]],
+  decisions: r.decisions.map((d) => ({ ...d, metrics: metricsCopy(d.metrics) })),
+  chat: r.chat.map((c) => ({ ...c })),
+});
+
+function handResult(t: TableState, hand: HandState): HandResult {
   const r = hand.result!;
   return {
     handId: hand.handId,
@@ -81,8 +114,8 @@ function handResult(hand: HandState): HandResult {
       return { seat: x.seat, cards: pair(p.hole), rank: rankLabel(x.rank), best5 };
     }),
     endStacks: r.endStacks.map((x) => ({ ...x })),
-    // Assembled from sealed BotMemory by 3-1 (D16); R0 has none.
-    botReveals: [],
+    // Assembled once at hand end from the sealed BotMemory, already within reveal_budget (D16, T2-012).
+    botReveals: (t.bots.reveals ?? []).map(revealCopy),
   };
 }
 
@@ -93,17 +126,20 @@ export function projectView(t: TableState, viewer: Viewer): PlayerView {
   const liveHand = hand !== null && hand.street !== 'VOIDED' ? hand : null;
   const revealed = revealedSeats(t);
   const arena = viewer.kind === 'arena';
-  // A hand is being played (CLOSING_AFTER_HAND = IN_HAND that ends the room). Otherwise `liveHand` is only the
-  // finished hand kept on screen (R0-L1), and stacks may have moved since: REFILL, D-P4 bot refill (R0-L15).
-  const playing = t.phase === 'IN_HAND' || t.phase === 'CLOSING_AFTER_HAND';
+  // A hand is being played (CLOSING_AFTER_HAND = IN_HAND that ends the room; an arena hand paused mid-way). Otherwise
+  // `liveHand` is only the finished hand kept on screen (R0-L1), and stacks may have moved since: REFILL, D-P4 bot
+  // refill (R0-L15).
+  const playing =
+    t.phase === 'IN_HAND' || t.phase === 'CLOSING_AFTER_HAND' || (t.phase === 'PAUSED' && liveHand !== null && liveHand.street !== 'COMPLETE');
 
   const seats = t.seats.map((s, seat) => {
     if (s === null) return { seat, occupant: null };
-    const hp = liveHand?.seats.find((p) => p.seat === seat);
+    const hp = handSeatOf(t, liveHand, seat);
     const showCards = hp !== undefined && (revealed.has(seat) || (arena && s.kind === 'bot'));
     const occupant: Occupant = {
       kind: s.kind,
-      name: s.nick,
+      // bot_names (R1-L4): an LLM provider never sees a human nickname; the label matches the screen's seat.sr {n}.
+      name: viewer.kind === 'bot' && s.kind === 'human' ? `Seat ${seat + 1}` : s.nick,
       avatarSeed: s.avatarSeed,
       isHost: s.isHost,
       isMe: seat === meSeat,
@@ -129,7 +165,7 @@ export function projectView(t: TableState, viewer: Viewer): PlayerView {
     return { seat, occupant };
   });
 
-  const mine = meSeat === null ? undefined : liveHand?.seats.find((p) => p.seat === meSeat);
+  const mine = meSeat === null ? undefined : handSeatOf(t, liveHand, meSeat);
   const meTable = meSeat === null ? null : t.seats[meSeat] ?? null;
   const betweenHands = t.phase === 'BETWEEN_HANDS' || t.phase === 'PAUSED' || t.phase === 'WAITING';
   const shape: PlayerViewShape = {
@@ -160,17 +196,72 @@ export function projectView(t: TableState, viewer: Viewer): PlayerView {
     hand: hand === null || t.phase === 'WAITING' ? null : handView(t, hand),
     // BETWEEN_HANDS and a PAUSED entered at hand end (F-JN-05); also CLOSED right after "close after this hand",
     // so the last hand still reaches the record builder (impl-notes reading R-1).
-    result: hand !== null && hand.street === 'COMPLETE' && (t.phase === 'BETWEEN_HANDS' || t.phase === 'PAUSED' || t.phase === 'CLOSED') ? handResult(hand) : null,
-    arena: arena
-      ? {
-          bots: t.seats.flatMap((s, seat) => {
-            if (s === null || s.kind !== 'bot') return [];
-            const hp = liveHand?.seats.find((p) => p.seat === seat);
-            // thoughts come from sealed BotMemory (3-1).
-            return [{ seat, holeCards: hp === undefined ? null : pair(hp.hole), thoughts: [] }];
-          }),
-        }
-      : null,
+    result: hand !== null && hand.street === 'COMPLETE' && (t.phase === 'BETWEEN_HANDS' || t.phase === 'PAUSED' || t.phase === 'CLOSED') ? handResult(t, hand) : null,
+    arena: arena ? arenaView(t, liveHand) : null,
   };
+  if (arena) fitArenaThoughts(shape);
   return brandView(shape);
+}
+
+/**
+ * The arena spectator's extra (ArenaView): every bot's cards of the live hand and its thoughts as they were made.
+ * From COMPLETE the thoughts are empty (lead R2-L2 option A): result.botReveals carries the same decisions within
+ * reveal_budget, and carrying them twice made the hand-end view pass 64 KB (Thomas R2 m-1: 65,990 B).
+ */
+function arenaView(t: TableState, liveHand: HandState | null): ArenaView {
+  const ended = liveHand?.street === 'COMPLETE';
+  return {
+    bots: t.seats.flatMap((s, seat) => {
+      if (s === null || s.kind !== 'bot') return [];
+      const hp = handSeatOf(t, liveHand, seat);
+      const thoughts = hp === undefined || ended ? [] : (t.bots.seats[seat]?.decisions ?? []);
+      return [
+        {
+          seat,
+          holeCards: hp === undefined ? null : pair(hp.hole),
+          thoughts: thoughts.map((d) => ({ actionIndex: d.actionIndex, street: d.street, text: d.thought, fallback: d.fallback, metrics: metricsCopy(d.metrics) })),
+        },
+      ];
+    }),
+  };
+}
+
+/**
+ * Fits the in-hand arena thoughts into one envelope (lead R2-L2, Thomas R2 m-1: 83 decisions reached 79,955 B). The
+ * thoughts get only the room the rest of the view leaves under MAX_ENVELOPE_BYTES (counted with the largest `s`), so
+ * they never make an arena view too big to deliver; at most ARENA_THOUGHTS_MAX per bot.
+ * The oldest go first, across bots in action order, and each bot's newest stays (ArenaMiniOdds reads it). Not the
+ * reveal_budget order (longest first): that could cut a thought in the very view that first carries it, and the feed
+ * keeps the first copy of each handId:seat:actionIndex — so here every thought arrives whole once, in the view of its
+ * decision, and later views may leave it out.
+ * Example: six LLM bots, 200-character ja thoughts, a 500-action hand (the 100 BB worst case) -> the newest ~26 per
+ * view. If even the newest per bot do not fit, the view is left as is (the 64 KB guards drop it, fail-closed).
+ */
+function fitArenaThoughts(shape: PlayerViewShape): void {
+  const bots = shape.arena?.bots ?? [];
+  const bare: PlayerViewShape = { ...shape, arena: { bots: bots.map((b) => ({ ...b, thoughts: [] })) } };
+  const room = MAX_ENVELOPE_BYTES - jsonBytes(envelope('H.VIEW', Number.MAX_SAFE_INTEGER, { view: brandView(bare) }));
+  const count = bots.map((b) => b.thoughts.length);
+  // What the thoughts add to `bare`: each one's JSON and the commas between them. Each bot's newest is never a
+  // candidate, so dropping one always removes exactly one comma too.
+  let size = 0;
+  const candidates: { bot: number; actionIndex: number; bytes: number }[] = [];
+  bots.forEach((b, bot) =>
+    b.thoughts.forEach((th, k) => {
+      const bytes = jsonBytes(th);
+      size += bytes + (k > 0 ? 1 : 0);
+      if (k < b.thoughts.length - 1) candidates.push({ bot, actionIndex: th.actionIndex, bytes });
+    }),
+  );
+  if (size <= room && count.every((n) => n <= ARENA_THOUGHTS_MAX)) return;
+  // actionIndex is the hand's action-log index: unique across seats and in the order the decisions were made.
+  candidates.sort((a, b) => a.actionIndex - b.actionIndex);
+  const dropped = new Set<number>();
+  for (const c of candidates) {
+    if (size <= room && count[c.bot]! <= ARENA_THOUGHTS_MAX) continue;
+    size -= c.bytes + 1;
+    count[c.bot]! -= 1;
+    dropped.add(c.actionIndex);
+  }
+  for (const b of bots) b.thoughts = b.thoughts.filter((th) => !dropped.has(th.actionIndex));
 }

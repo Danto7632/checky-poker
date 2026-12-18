@@ -6,7 +6,7 @@ import type { HostCommand } from '../../src/protocol/messages';
 import type { BotSpec, RoomKind, RoomSettings } from '../../src/protocol/view-types';
 import { legalActions } from '../../src/hand/legal';
 import { createTable, reduceTable } from '../../src/table/reduce';
-import type { Effect, Reduced, TableBotDecision, TableInput, TableState } from '../../src/table/state';
+import type { Effect, Reduced, TableBotDecision, TableInput, TableSeat, TableState } from '../../src/table/state';
 import { createSeededRng, type Rng } from '../../src/util/rng';
 
 export function settings(over: Partial<RoomSettings> = {}): RoomSettings {
@@ -47,6 +47,33 @@ export function fractionalClock(): { nowMs(): number } {
   return { nowMs: () => (last = Math.max(last + 0.0137, Date.now() - t0 + 0.25)) };
 }
 export const ruleBot = (label: string): BotSpec => ({ engine: 'rule', style: 'balanced', provider: null, model: null, label });
+export const llmBot = (label: string, over: Partial<BotSpec> = {}): BotSpec => ({ engine: 'llm', style: 'balanced', provider: 'anthropic', model: 'claude-haiku-5-5', label, ...over });
+
+/**
+ * nextHandDelayWithRevealMs of tableConfig(): from story 3-1 every hand with a bot dealt in reveals it (D16), so the
+ * next-hand countdown of such a hand is 8,000 ms (DV5), not nextHandDelayMs.
+ */
+export const REVEAL_COUNTDOWN_MS = 8000;
+
+/**
+ * For a table built around a hand directly (not dealt by startHand): record who was dealt in, as startHand does —
+ * TableSeat.dealt on every seat in the hand, TableState.handBots for the bot ones. Without it projection shows no
+ * seat its own cards (the fail-closed default).
+ */
+export function asDealt(t: TableState): TableState {
+  const inHand = new Set(t.hand?.seats.map((p) => p.seat) ?? []);
+  const seats = t.seats.map((s): TableSeat | null => {
+    if (s === null) return null;
+    const { dealt: _old, ...rest } = s;
+    return inHand.has(s.seat) ? { ...rest, dealt: true } : rest;
+  });
+  return { ...t, seats, handBots: seats.flatMap((s) => (s?.dealt === true && s.kind === 'bot' ? [s.seat] : [])) };
+}
+
+/** An arena TableConfig: `bots` sit in seats 0.. (createTable with host null), transport none (SS30). */
+export function arenaConfig(bots: BotSpec[], over: Partial<RoomSettings> = {}): TableConfig {
+  return { ...tableConfig('arena', { seatCount: bots.length, ...over }), arenaSeats: bots };
+}
 
 export class Harness {
   table: TableState;
@@ -57,9 +84,10 @@ export class Harness {
   bots: 'auto' | 'manual' = 'auto';
   last: Reduced | null = null;
 
-  constructor(cfg: TableConfig, seed = 'table') {
+  /** `host` null = a table with no person on this device (the arena spectator). */
+  constructor(cfg: TableConfig, seed = 'table', host: typeof HOST | null = HOST) {
     this.rng = createSeededRng(seed);
-    this.table = createTable(cfg, HOST);
+    this.table = createTable(cfg, host);
   }
 
   private ctx() {
@@ -136,7 +164,8 @@ export class Harness {
     const end = this.now + budgetMs;
     while (!pred(this.table) && this.now < end) {
       const hand = this.table.hand;
-      if (hand !== null && hand.toAct === 0 && (this.table.phase === 'IN_HAND' || this.table.phase === 'CLOSING_AFTER_HAND')) {
+      // Seat 0 is the human of this device (an arena has none: its seat 0 is a bot, answered like any bot).
+      if (hand !== null && hand.toAct === 0 && this.table.seats[0]?.kind === 'human' && (this.table.phase === 'IN_HAND' || this.table.phase === 'CLOSING_AFTER_HAND')) {
         const legal = legalActions(hand, 0)!;
         this.act(legal.check ? 'check' : 'call');
         continue;

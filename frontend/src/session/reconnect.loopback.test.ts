@@ -178,3 +178,100 @@ describe('AC-7 re-admission after the host forgot the conn (review R1-2 N3)', ()
   it('⑥ uplink only (g -> host lost, host -> g fine): the same, g goes host_lost only once the host stops sending to the forgotten conn', () => readmit('uplink'));
   it('⑦ tab open, device offline then online (M1) for 5 s+: the G.HELLO on `online` gets H.WELCOME{s:1}, H.VIEW{s:2}, the move is seen', () => readmit('offline'));
 });
+
+// AC-22 ② (design-pre W5 R2 §2.3, lead R2-L7): this tab itself froze (sleep, a background freeze, a debugger) for at
+// least the host's guest_silence_judge (5 s), so the host may have dropped the conn while the guest still trusts its
+// pin. The next heartbeat tick runs late: `reconnecting` and a G.HELLO at once, then `ready` on H.WELCOME — never
+// host_lost (R-06 says the host is gone; here the guest was). With no answer in 3.5 s it is host_lost as before.
+// A freeze is the clock moving while no timer of the page runs: vi.setSystemTime moves Date.now and shifts every pending
+// fake timer by the same amount, so nothing fires during the jump and the guest's tick (due 1 s after the last one)
+// still runs before its silence timer (3.5 s after the last host frame), as in a browser after a freeze.
+describe('AC-22 ② this tab frozen for 5 s or more (design-pre W5 R2 §2.3)', () => {
+  /** Every conn stage the client moves to from now on (the current one excluded), with the time it began. */
+  function stagesOf(c: TableClient): { stage: string; at: number }[] {
+    const seen: { stage: string; at: number }[] = [];
+    let last: string = c.getSnapshot().conn.stage;
+    c.subscribe(() => {
+      const stage = c.getSnapshot().conn.stage;
+      if (stage !== last) seen.push({ stage, at: Date.now() });
+      last = stage;
+    });
+    return seen;
+  }
+  const framesFrom = (t: Awaited<ReturnType<typeof table>>, mark: number, from: string, to: string): Envelope[] =>
+    t.net.sent.slice(mark).filter((f) => f.from === from && f.to === to).map((f) => dec(f.bytes));
+
+  it('① frozen 7 s while the host still knows the conn: the late tick sends G.HELLO (not G.HB) -> reconnecting -> H.WELCOME{s:1} -> ready, no host_lost', async () => {
+    const t = await table();
+    await settle(500);
+    const stages = stagesOf(t.g.client);
+    const mark = t.net.sent.length;
+    vi.setSystemTime(Date.now() + 7_000);
+    await until(() => framesFrom(t, mark, 'g', 'host').length > 0, 1_000, 5); // the first tick after the freeze
+    expect(framesFrom(t, mark, 'g', 'host')[0]!.t).toBe('G.HELLO');
+    await until(() => t.g.client.getSnapshot().conn.stage === 'ready' && stages.length > 0, 1_000, 5);
+    expect(stages.map((s) => s.stage)).toEqual(['reconnecting', 'ready']);
+    expect(framesFrom(t, mark, 'host', 'g').find((e) => e.t === 'H.WELCOME')).toMatchObject({ s: 1, b: { reconnected: true } });
+    expect(t.g.client.getSnapshot().conn).toMatchObject({ error: null, reconnecting: false, hostLost: null });
+  });
+
+  it('② the host dropped the conn meanwhile (5 s of nothing from g): the late tick re-admits g — H.WELCOME{s:1}, H.VIEW{s:2}, the same hand as the host — with no host_lost', async () => {
+    const t = await table();
+    const gSeat = t.g.client.getSnapshot().view!.me.seat!;
+    const stages = stagesOf(t.g.client);
+    // What the host sees of a frozen tab: nothing from g. g's own timers keep running here, and it still hears the host.
+    t.net.cutOneWay('g', 'host');
+    await until(() => t.host.getSnapshot().view!.seats[gSeat]!.occupant!.connected === false, 10_000);
+    expect(t.g.client.getSnapshot().conn.stage).toBe('ready'); // g does not know yet
+    t.net.heal('g', 'host');
+    const mark = t.net.sent.length;
+    vi.setSystemTime(Date.now() + 7_000); // ... and now g's tab is the one that froze
+    await until(() => t.g.client.getSnapshot().conn.stage === 'ready' && framesFrom(t, mark, 'host', 'g').some((e) => e.t === 'H.VIEW'), 5_000, 5);
+    expect(stages.map((s) => s.stage)).toEqual(['reconnecting', 'ready']);
+    expect(framesFrom(t, mark, 'g', 'host')[0]!.t).toBe('G.HELLO');
+    expect(framesFrom(t, mark, 'host', 'g').slice(0, 2).map((e) => `${e.t}:${e.s}`)).toEqual(['H.WELCOME:1', 'H.VIEW:2']);
+    await settle(200);
+    const hv = t.host.getSnapshot().view!;
+    const gv = t.g.client.getSnapshot().view!;
+    expect(hv.seats[gSeat]!.occupant!.connected).toBe(true);
+    expect({ handId: gv.hand?.handId, turnSeq: gv.hand?.turnSeq }).toEqual({ handId: hv.hand?.handId, turnSeq: hv.hand?.turnSeq });
+  });
+
+  it('③ no answer to that G.HELLO (the host is gone too): reconnecting, then host_lost 3,500 ms after the late tick (DV8)', async () => {
+    const t = await table();
+    await settle(500);
+    const stages = stagesOf(t.g.client);
+    t.net.cut('host');
+    vi.setSystemTime(Date.now() + 7_000);
+    await until(() => t.g.client.getSnapshot().conn.stage === 'host_lost', 6_000, 5);
+    expect(stages.map((s) => s.stage)).toEqual(['reconnecting', 'host_lost']);
+    expect(stages[1]!.at - stages[0]!.at).toBeGreaterThanOrEqual(3_500);
+    expect(stages[1]!.at - stages[0]!.at).toBeLessThanOrEqual(3_505);
+  });
+
+  it('④ a stall shorter than 5 s is not a freeze: the late tick is a G.HB and the guest stays ready', async () => {
+    const t = await table();
+    await settle(500);
+    const stages = stagesOf(t.g.client);
+    const mark = t.net.sent.length;
+    vi.setSystemTime(Date.now() + 3_000); // the next tick runs at most 4 s after the last one
+    await until(() => framesFrom(t, mark, 'g', 'host').length > 0, 1_000, 5);
+    expect(framesFrom(t, mark, 'g', 'host')[0]!.t).toBe('G.HB');
+    await settle(2_000);
+    expect(stages.map((s) => s.stage)).toEqual([]);
+    expect(t.g.client.getSnapshot().conn.stage).toBe('ready');
+  });
+
+  it('⑤ the host left (peer-leave) and came back 6 s later: one re-admission and no false freeze after it — the ticks count while no host is pinned', async () => {
+    const t = await table();
+    await settle(500);
+    t.net.disconnect('host');
+    await until(() => t.g.client.getSnapshot().conn.stage === 'host_lost', 1_000, 5);
+    await settle(6_000); // more than 5 s of ticks with no host pinned (they send nothing)
+    const stages = stagesOf(t.g.client);
+    t.net.reconnect('host');
+    await until(() => t.g.client.getSnapshot().conn.stage === 'ready', 5_000, 5);
+    await settle(3_000); // the ticks after the re-pin
+    expect(stages.map((s) => s.stage)).toEqual(['ready']);
+  });
+});

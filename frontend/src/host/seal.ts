@@ -3,6 +3,12 @@
 // object lives for one reducer call. This is not encryption against a determined host with a debugger (D6
 // accepts that) — it keeps card data out of anything a casual look at Worker memory, a heap string search or a
 // stray log would show. Cards are integers 0..51, so the plaintext holds no card-shaped strings either.
+// One exception (D28, Michael R2 SEC-R2-07, lead R2-L11): an LLM bot's BotInput stays in Worker memory in plain form
+// (shell.ts `llm`) from its W.BOT_REQ until the answer, a cancel or the room's end — at most its DV9 deadline, 10 s on
+// the Worker's timer (a throttled timer can run late, host/timers.ts) — so the rule bot can stand in at that deadline.
+// It is that bot's own projection: its two cards and the board as card strings (so card-shaped strings do sit in
+// Worker memory meanwhile), its metrics and its earlier thoughts this hand; no other seat's cards. The same input is
+// already on the main thread (W.BOT_REQ) and, with a decider, in the provider request body.
 //
 // A new pad is drawn for every hand (and a bigger one if the state ever outgrows 64 KiB). The pad comes from
 // crypto-rng's randomBytes — this file never calls getRandomValues itself (lint: 4 allowed files, T2-010).

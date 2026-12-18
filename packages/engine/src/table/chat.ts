@@ -1,6 +1,7 @@
-// Table chat (SS17 rules 1, 2, 5, 6 — the human part; bot chatter is 3-1). The host Worker relays a human line to
-// everyone (H.CHAT to all, the host's own screen included, in the same input) and keeps the last botChatTail (DV14)
-// lines for bot input only. Chat never reaches a record (N14: RecordBuilder.onChat drops human and system lines).
+// Table chat (SS17 rules 1, 2, 5, 6 — the human part; bot lines ride on bot decisions, bots.ts). The host Worker
+// relays a human line to everyone (H.CHAT to all, the host's own screen included, in the same input) and keeps the last
+// botChatTail (DV14) lines for bot input only. Human chat never reaches a record (N14: RecordBuilder.onChat keeps bot
+// lines only).
 //
 //   kicked sender                      -> E-CHAT-BLOCKED
 //   more than chatMaxLen code points   -> E-CHAT-TOO-LONG (the text is relayed byte for byte otherwise — the screen
@@ -21,10 +22,12 @@ export class ChatRejected extends Error {
 // ponytail: the system-line `text` is an English fallback for every room language; screens render
 // chat.sys.<code> in the viewer's language (M3A-18), so only a client without that key shows it. Add ja/ko
 // fallbacks here if a client that ignores `sys` ever ships.
+// The sentences are the ui-spec-table T-03 chat.sys.* en values character for character (design-pre W5 R2 section 7),
+// so a bot reading chatTail sees what an English screen shows. 'removed' is only the host's KICK, hence "by the host".
 const SYSTEM_TEXT: Record<ChatSysCode, (name: string) => string> = {
   joined: (n) => `${n} joined`,
   left: (n) => `${n} left`,
-  removed: (n) => `${n} was removed`,
+  removed: (n) => `${n} was removed by the host`,
 };
 
 function relay(t: TableState, fx: Effect[], line: ChatLine): void {

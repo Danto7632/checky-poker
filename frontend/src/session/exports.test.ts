@@ -81,7 +81,8 @@ describe('AC-6 / AC-13 static import graphs (module_shape)', () => {
   };
   const allowedNet = ['index.ts', 'room-code.ts', 'relays.ts', 'errors.ts'].map((n) => `frontend/src/net/${n}`);
 
-  it.each(['frontend/src/session/index.ts', 'frontend/src/session/practice.ts'])('%s: net index/room-code/relays/errors only, 0 trystero/mqtt, no test seams', (root) => {
+  // arena.ts (story 3-1, SS30-AC2): like practice, no relay, no WebRTC — the runtime half is arena.test.ts.
+  it.each(['frontend/src/session/index.ts', 'frontend/src/session/practice.ts', 'frontend/src/session/arena.ts'])('%s: net index/room-code/relays/errors only, 0 trystero/mqtt, no test seams', (root) => {
     const { seen, externals } = walk(root);
     expect([...seen].filter((f) => f.startsWith('frontend/src/net/') && !allowedNet.includes(f))).toEqual([]);
     expect([...externals].filter((e) => /^(trystero|@trystero-p2p\/|mqtt)/.test(e))).toEqual([]);

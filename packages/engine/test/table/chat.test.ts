@@ -62,6 +62,19 @@ describe('AC-11 human chat', () => {
     expect(f.table.chatTail.map((l) => l.text)).toEqual(Array.from({ length: 10 }, (_, i) => `line ${i + 2}`));
   });
 
+  it('system lines (M3A-18): text = the ui-spec-table T-03 chat.sys.* en sentence for joined, left and removed (design-pre W5 R2 §7)', () => {
+    const f = new Friend();
+    const joined = chatOf(sentTo(f.hello('c1').effects, 'all'));
+    f.hello('c2');
+    const left = chatOf(sentTo(f.msg('c1', 'G.LEAVE', {}).effects, 'all'));
+    const removed = chatOf(sentTo(f.cmd({ t: 'KICK', seat: f.seatOf('c2')! }).effects, 'all'));
+    expect([...joined, ...left, ...removed].map((l) => ({ kind: l.kind, sys: l.sys, text: l.text }))).toEqual([
+      { kind: 'system', sys: { code: 'joined', name: 'Nc1' }, text: 'Nc1 joined' },
+      { kind: 'system', sys: { code: 'left', name: 'Nc1' }, text: 'Nc1 left' },
+      { kind: 'system', sys: { code: 'removed', name: 'Nc2' }, text: 'Nc2 was removed by the host' },
+    ]);
+  });
+
   it('N14: human and system lines never reach a record (RecordBuilder.onChat keeps bot lines only)', () => {
     const f = new Friend();
     const r = f.hello('c1');

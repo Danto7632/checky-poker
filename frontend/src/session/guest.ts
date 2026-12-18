@@ -17,14 +17,17 @@
 // passes the order check = host_lost (30 s ring), then the local void (SS12: start stacks back, no record,
 // closed{reason:'host_lost'}).
 // During host_lost the heartbeat is a G.HELLO instead, so a host that dropped me re-admits me when it is back.
+// A heartbeat tick 5 s or more late (guest_silence_judge: this tab itself was frozen that long — sleep, a background
+// freeze, a debugger) means the host has most likely dropped me, not that it is gone: `ready` -> `reconnecting` and a
+// G.HELLO at once, then the usual 3.5 s wait for its H.WELCOME (design-pre W5 R2 §2.3, AC-22 ②: no R-06 for it).
 //
 // Connection state (conn-stages.ts table): `phase` is where the join or the room really is; `offline` is this
 // device's network (window offline / online). While offline the snapshot shows `reconnecting` + E-NET-OFFLINE over
 // any live phase, and the phase keeps its deadlines (DV19 join timers, the 30 s void) — the banner never replaces
 // them. Back online the proof (pending probes) or the G.HELLO runs again (exceptions 2.3 E-NET-OFFLINE). A seated
-// guest that was offline is in phase `reconnecting` until the host re-admits it with H.WELCOME (s = 1): frames may
-// have been lost meanwhile, so `ready` comes only from H.WELCOME (or, in host_lost, from a host frame that passes the
-// order check).
+// guest that was offline (or frozen, above) is in phase `reconnecting` until the host re-admits it with H.WELCOME
+// (s = 1): frames may have been lost meanwhile, so `ready` comes only from H.WELCOME (or, in host_lost, from a host
+// frame that passes the order check).
 import {
   MAX_ENVELOPE_BYTES,
   PROTOCOL_VERSION,
@@ -119,6 +122,7 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const pending = new Map<number, { resolve: (a: Ack) => void; handId: string | null; turnSeq: number | null; timer: ReturnType<typeof setTimeout> }>();
   let stopBeat: (() => void) | null = null;
+  let lastBeatAt = 0; // Date.now() of the last heartbeat tick (or of its start): how late the next one runs
   let silence: SilenceWatch | null = null; // 3.5 s without a host frame taken in order (armed by the first one)
   let hostGone: ReturnType<typeof setTimeout> | null = null;
   let seatTimers: ReturnType<typeof setTimeout>[] = [];
@@ -247,7 +251,22 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     stop(); // the voided hand never reaches the record sink: no record for it (SS12-AC3)
   }
   function beat(): void {
+    // The tick itself says whether this tab ran: measured whatever the host state, so a re-pin after a host loss
+    // does not look like a freeze.
+    const now = Date.now();
+    const frozen = now - lastBeatAt >= d.guestSilenceMs;
+    lastBeatAt = now;
     if (ended || host === null) return;
+    if (frozen && phase === 'ready') {
+      // My own G.HB were not sent for as long as the host waits before it forgets a conn, and its frames meanwhile
+      // may be lost: re-admission (H.WELCOME s = 1, the full view), shown as reconnecting rather than R-06.
+      // After a freeze this tick runs before the overdue silence timer — it was due 1 s after the last tick, that one
+      // 3.5 s after the last host frame — and armSilence() cancels that timer before it can call host_lost.
+      setPhase('reconnecting');
+      sendHello();
+      armSilence();
+      return;
+    }
     // In host_lost / reconnecting a G.HELLO re-admits me if the host forgot this conn (5 s silence on its side).
     if (phase === 'host_lost' || phase === 'reconnecting') sendHello();
     else sendToHost('G.HB', {});
@@ -294,7 +313,10 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     lastS = 0; // sequence_reset: pinning the host
     lastViewS = 0; // its H.HB.vs counts from its next H.WELCOME, not from my old host session
     store.resetSeq(0);
-    if (stopBeat === null && net !== null) stopBeat = net.heartbeat.startHeartbeat(d.heartbeatMs, beat);
+    if (stopBeat === null && net !== null) {
+      lastBeatAt = Date.now();
+      stopBeat = net.heartbeat.startHeartbeat(d.heartbeatMs, beat);
+    }
     if (phase === 'ready' || phase === 'reconnecting' || phase === 'host_lost') {
       sendHello(); // I had a seat and the host is back: re-admission with the same rpk (H.WELCOME{reconnected})
       return;

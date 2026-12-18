@@ -2,6 +2,7 @@
 export type {
   Ack,
   AppConfig,
+  ArenaOptions,
   ArenaTableClient,
   ClientNotice,
   ClientSnapshot,
@@ -16,6 +17,8 @@ export type {
 } from './types';
 export type { BotDecider, BotDecision, BotInput } from '@/host';
 export { createPracticeClient } from './practice';
+// I-18 (story 3-1): the LLM arena — bots only, watched on this device (no net loader).
+export { createArenaClient } from './arena';
 // I-12 (story 2-1): the friend room. The net runtime (Trystero) loads only when one of these is called.
 export { createHostClient } from './host';
 export { createGuestClient } from './guest';

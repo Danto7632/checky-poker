@@ -7,6 +7,7 @@
 //   guest frame                        -> rate (20/s) and size (64 KB) limits BEFORE decoding -> decodeEnvelope ->
 //                                         G.PROBE: answered here with H.PROOF (s = 0, key and signature only);
 //                                         anything else: W.PEER_IN{conn, env: raw} (the Worker validates it)
+//   Worker W.BOT_REQ / W.BOT_CANCEL    -> the room's LLM bot bridge (bot-bridge-main.ts) -> W.BOT_RESULT
 //   5 s without a guest frame, or its onPeerLeave -> W.PEER_GONE (the seat stays, shown disconnected)
 //   W.ONLINE{navigator.onLine && (open relay socket || a guest frame within 3,500 ms)} on every change (PH-02)
 // Decoding G.* here is accepted (J-R1-08): a guest's envelope carries only that guest's own action.
@@ -31,6 +32,7 @@ import {
 import { createTable } from '@checky/engine/table';
 import { CheckyError } from '@checky/engine/util';
 import { RELAYS, loadNetRuntime, type NetRuntime, type RoomConnection, type SignalingTransport, type SilenceWatch } from '@/net';
+import { createBotBridge } from './bot-bridge-main';
 import { createClientStore, initialSnapshot } from './client-store';
 import { createDevTap } from './dev-tap';
 import { inviteOf, roomIdOf } from './guest';
@@ -132,6 +134,7 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
     clearTimeout(openingTimer);
     for (const p of peers.values()) p.silence?.stop();
     peers.clear();
+    bridge.dispose(); // abort the LLM calls still running: their answers would be dropped with the lease anyway
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', recomputeOnline);
       window.removeEventListener('offline', recomputeOnline);
@@ -160,6 +163,7 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
   };
 
   const lease: HostLease = acquire(() => release());
+  const bridge = createBotBridge({ lease, decider: deps.botDecider, onNotice: (code, p) => store.localNotice(code, p), log });
   lease.onCrash(() => fail('E-WORKER-CRASH'));
   lease.onMessage((raw) => {
     if (!isObj(raw) || typeof raw.t !== 'string' || !(WORKER_OUTBOUND_TYPES as readonly string[]).includes(raw.t)) {
@@ -183,7 +187,7 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
         fail(isErrorCode(raw.code) ? raw.code : 'E-WORKER-CRASH');
         return;
       default:
-        log('E-ROOM-BAD-TRANSITION'); // W.BOT_REQ / W.BOT_CANCEL: the LLM bridge is 3-1's
+        return; // W.BOT_REQ / W.BOT_CANCEL: the bot bridge's own listener
     }
   });
 

@@ -9,7 +9,7 @@ import type { TableState } from '../../src/table/state';
 import { CheckyError } from '../../src/util/checky-error';
 import { createSeededRng, randomInt } from '../../src/util/rng';
 import { rig } from '../helpers/hand';
-import { HOST, Harness, practice, ruleBot, tableConfig } from '../helpers/table';
+import { HOST, Harness, REVEAL_COUNTDOWN_MS, arenaConfig, practice, ruleBot, tableConfig } from '../helpers/table';
 
 const view = (t: TableState) => projectView(t, { kind: 'seat', seat: 0 });
 const setSeat = (h: Harness, seat: number, patch: Partial<NonNullable<TableState['seats'][number]>>) => {
@@ -53,16 +53,16 @@ describe('AC-8 practice start, auto-advance, pause (E-3 + F-JN-05)', () => {
     expect(h.effects()).toContainEqual({ t: 'SEND', to: 'local', env: { v: 1, t: 'H.NACK', s: 0, b: { c: 1, code: 'E-ROOM-START-MIN-PLAYERS' } } });
   });
 
-  it('START deals the first hand and ACKs; hand end -> BETWEEN_HANDS 5000 ms -> the next hand', () => {
+  it('START deals the first hand and ACKs; hand end -> BETWEEN_HANDS 8000 ms (bots revealed, DV5) -> the next hand', () => {
     const h = practice(5);
     h.cmd({ t: 'START' }, 7);
     expect(h.table.phase).toBe('IN_HAND');
     expect(h.effects()).toContainEqual({ t: 'SEND', to: 'local', env: { v: 1, t: 'H.ACK', s: 0, b: { c: 7 } } });
     h.playUntil(handOver);
     expect(h.table.phase).toBe('BETWEEN_HANDS');
-    expect(view(h.table).room.countdownMs).toBe(5000);
+    expect(view(h.table).room.countdownMs).toBe(REVEAL_COUNTDOWN_MS);
     expect(view(h.table).result).not.toBeNull();
-    h.advance(4999);
+    h.advance(REVEAL_COUNTDOWN_MS - 1);
     expect(h.table.phase).toBe('BETWEEN_HANDS');
     h.advance(1);
     expect(h.table.phase).toBe('IN_HAND');
@@ -126,7 +126,7 @@ describe('AC-8 practice start, auto-advance, pause (E-3 + F-JN-05)', () => {
     h.cmd({ t: 'START' });
     h.playUntil(handOver);
     for (const s of h.table.seats) if (s && s.kind === 'bot') setSeat(h, s.seat, { stack: 0 });
-    h.advance(5000);
+    h.advance(REVEAL_COUNTDOWN_MS);
     expect(h.table.phase).toBe('PAUSED');
   });
 
@@ -365,7 +365,7 @@ describe('R0-L16: SIT in with my stack at 0 is dropped silently (every room kind
         ]);
       };
       sitInIsDropped();
-      h.advance(5000);
+      h.advance(REVEAL_COUNTDOWN_MS);
       expect(h.errors()).toEqual([]);
       if (row.kind === 'practice') {
         // W5-U2: the only human sits out (bust) -> the countdown ends in PAUSED + N-PAUSED.
@@ -411,7 +411,7 @@ describe('R0 M1: practice bot refill (D-P4) runs at hand end, before the pause b
       expect(busted).toHaveLength(row.bots);
       for (const seat of busted) expect(h.table.seats[seat]!.stack).toBe(10000);
       expect(h.table.phase).toBe(row.stop === null ? 'BETWEEN_HANDS' : 'PAUSED');
-      if (row.exit === 'countdown') h.advance(5000);
+      if (row.exit === 'countdown') h.advance(REVEAL_COUNTDOWN_MS);
       else h.cmd(row.exit === 'RESUME' ? { t: 'RESUME' } : { t: 'SIT', mode: 'in' });
       expect(h.errors()).toEqual([]);
       expect(h.table.phase).toBe('IN_HAND');
@@ -476,7 +476,7 @@ describe('AC-6 turn timer and timeouts (SS9)', () => {
     const h = practice(5, { turnSeconds: 30 });
     h.cmd({ t: 'START' });
     for (let k = 0; k < 20 && h.table.hand?.toAct !== 0; k += 1) h.playUntil((t) => t.hand?.toAct === 0 || handOver(t));
-    if (handOver(h.table)) h.advance(5000);
+    if (handOver(h.table)) h.advance(REVEAL_COUNTDOWN_MS);
     myTurn(h);
     const id = h.table.turnTimerId!;
     expect(h.timers.get(id)! - h.now).toBe(30000);
@@ -513,11 +513,11 @@ describe('AC-6 turn timer and timeouts (SS9)', () => {
       h.act('fold');
       h.playUntil(handOver);
       expect(h.table.phase).toBe('BETWEEN_HANDS');
-      expect(view(h.table).room.countdownMs).toBe(5000);
-      h.now += randomInt(r, 4_900) + frac();
+      expect(view(h.table).room.countdownMs).toBe(REVEAL_COUNTDOWN_MS);
+      h.now += randomInt(r, REVEAL_COUNTDOWN_MS - 100) + frac();
       h.cmd({ t: 'SIT', mode: 'out' });
       const cd = view(h.table).room.countdownMs!;
-      expect(Number.isInteger(cd) && cd > 0 && cd <= 5000, `k=${k} countdown ${cd}`).toBe(true);
+      expect(Number.isInteger(cd) && cd > 0 && cd <= REVEAL_COUNTDOWN_MS, `k=${k} countdown ${cd}`).toBe(true);
     }
   });
 
@@ -580,7 +580,7 @@ describe('AC-6 turn timer and timeouts (SS9)', () => {
     expect(code(() => createTable(tableConfig('practice', { turnSeconds: 15 }), HOST))).toBe('E-ENG-INVALID-INIT');
     expect(code(() => createTable(tableConfig('practice', { seatCount: 7 }), HOST))).toBe('E-ENG-INVALID-INIT');
     expect(code(() => createTable(tableConfig('practice', { bb: 10, sb: 50 }), HOST))).toBe('E-ENG-INVALID-INIT');
-    expect(code(() => createTable(tableConfig('arena', { turnSeconds: null }), null))).toBeNull();
+    expect(code(() => createTable(arenaConfig([ruleBot('A'), ruleBot('B')], { turnSeconds: null }), null))).toBeNull();
     expect(code(() => createTable(tableConfig('friend', { turnSeconds: 15 }), HOST))).toBeNull();
   });
 
@@ -606,7 +606,8 @@ describe('AC-6 turn timer and timeouts (SS9)', () => {
     expect(h.table.hand!.turnSeq).toBeGreaterThan(seq);
   });
 
-  it('a decision for an old request is dropped; an illegal decision falls back to check/fold + E-ACT-ILLEGAL', () => {
+  // Story 3-1 replaced the R0 safe default (check/fold + E-ACT-ILLEGAL, R-12) with nearestLegal (SS15-AC3).
+  it('a decision for an old request is dropped; an illegal decision is corrected by nearestLegal (raise 1 -> min raise), no error', () => {
     const h = practice(5);
     h.bots = 'manual';
     h.cmd({ t: 'START' });
@@ -617,11 +618,13 @@ describe('AC-6 turn timer and timeouts (SS9)', () => {
     const req = h.effects().find((e) => e.t === 'BOT_REQUEST') as { reqId: string };
     const before = h.table;
     expect(h.answerBot('not-the-request').table).toBe(before);
+    const legal = legalActions(h.table.hand!, h.table.hand!.toAct!)!;
     h.answerBot(req.reqId, { action: 'raise', amount: 1 });
     h.advance(1500);
-    expect(h.log.flat().some((e) => e.t === 'ERROR' && e.code === 'E-ACT-ILLEGAL')).toBe(true);
+    expect(h.log.flat().filter((e) => e.t === 'ERROR')).toEqual([{ t: 'ERROR', code: 'E-ROOM-BAD-TRANSITION' }]); // the stale id only
     const lastBotAction = h.table.hand!.actions.filter((a) => h.table.seats[a.seat]?.kind === 'bot').at(-1)!;
-    expect(['check', 'fold']).toContain(lastBotAction.type);
+    expect(lastBotAction).toMatchObject(legal.raise === null ? { type: 'allin' } : { type: 'raise', to: legal.raise.minTo });
+    expect(lastBotAction.fallback).toBeUndefined(); // a correction is not a fallback and leaves no trace (SS15-AC3)
   });
 });
 
@@ -664,7 +667,7 @@ describe('AC-7 refill and busted seats (SS10, US3)', () => {
       h.cmd({ t: 'REFILL' }, 100 + k);
       expect(h.table.seats[0]!.stack).toBe(10000);
       expect(h.effects()).toContainEqual({ t: 'SEND', to: 'local', env: { v: 1, t: 'H.ACK', s: 0, b: { c: 100 + k } } });
-      if (h.table.phase === 'BETWEEN_HANDS') h.advance(5000);
+      if (h.table.phase === 'BETWEEN_HANDS') h.advance(REVEAL_COUNTDOWN_MS);
     }
     const before = h.table;
     expect(h.cmd({ t: 'REFILL' }).table).toBe(before);
@@ -687,7 +690,7 @@ describe('AC-7 refill and busted seats (SS10, US3)', () => {
     expect(h.table.seats[0]!.stack).toBe(0);
     expect(hint).toBe(true);
     expect(h.table.phase).toBe('BETWEEN_HANDS');
-    h.advance(5000);
+    h.advance(REVEAL_COUNTDOWN_MS);
     expect(h.table.seats[0]).toMatchObject({ status: 'SITTING_OUT', sitOutReason: 'bust' });
     expect(h.table.phase).toBe('PAUSED');
     // Resuming while busted would deal a bots-only hand and pause again: refused until I refill.
@@ -708,7 +711,7 @@ describe('AC-7 refill and busted seats (SS10, US3)', () => {
     expect(h.table.seats[0]).toMatchObject({ stack: 0, status: 'SITTING_OUT', sitOutReason: 'bust' });
     h.cmd({ t: 'REFILL' });
     expect(h.table.seats[0]).toMatchObject({ stack: 10000, status: 'ACTIVE' });
-    h.advance(5000);
+    h.advance(REVEAL_COUNTDOWN_MS);
     expect(h.table.phase).toBe('IN_HAND');
     expect(dealt(h.table)).toEqual([0, 1]);
   });
@@ -762,7 +765,7 @@ describe('AC-7 refill and busted seats (SS10, US3)', () => {
     // Busted at hand end -> SITTING_OUT at once; friend rooms keep counting down (sitout_rule is practice only).
     expect(h.table.phase).toBe('BETWEEN_HANDS');
     expect(h.table.seats[0]).toMatchObject({ stack: 0, status: 'SITTING_OUT', sitOutReason: 'bust' });
-    h.advance(5000);
+    h.advance(REVEAL_COUNTDOWN_MS);
     expect(h.table.phase).toBe('IN_HAND');
     const hand = h.table.hand!;
     expect(hand.seats.map((p) => p.seat)).not.toContain(0);

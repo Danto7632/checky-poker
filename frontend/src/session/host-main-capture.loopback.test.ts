@@ -5,13 +5,16 @@
 // are ArrayBuffers without an `env`, transferred. Scope (honest, ADR-0003 accepted risk): the bytes themselves
 // pass through the main thread opaquely and are not inspected here — Loopback guests share this page's heap, so
 // console / debug log are page-wide and must be empty of cards anyway.
+// Story 3-1 AC-11 runs the same capture with two LLM bots (mock decider): then W.BOT_REQ exists, and its input may hold
+// exactly the asking bot's own two cards (ADR-0003, D28) — nothing else changes.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeededRng } from '@checky/engine/util';
 import { createInProcessHostPort, type InProcessHostPort } from '@/host/testing';
 import { createLoopbackNetwork } from '@/net/loopback';
 import { collectCardLeaks } from '../../../packages/engine/test/helpers/card-leak';
 import { getDevTap } from './dev-tap';
-import { friendRig, playPassively, recordingProjector, settle, until } from './testing';
+import { friendRig, mockDecider, playPassively, recordingProjector, settle, testDeps, until } from './testing';
+import type { BotInput } from '@/host';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }));
 afterEach(() => {
@@ -19,16 +22,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const BOT = { engine: 'rule', style: 'balanced', provider: null, model: null } as const;
+const BOTS = {
+  rule: { engine: 'rule', style: 'balanced', provider: null, model: null },
+  llm: { engine: 'llm', style: 'balanced', provider: 'anthropic', model: 'claude-haiku-5-5' },
+} as const;
 
-describe('AC-2 ② host main-thread capture (3 humans + 2 rule bots, 10 hands)', () => {
-  it("the host's main thread holds no other player's unshown card; guest-bound W.OUT is opaque transferred bytes; console 0", async () => {
+describe('AC-2 ② host main-thread capture (3 humans + 2 bots, 10 hands)', () => {
+  it.each(['rule', 'llm'] as const)("%s bots: the host's main thread holds no other player's unshown card; guest-bound W.OUT is opaque transferred bytes; console 0", async (kind) => {
+    const BOT = BOTS[kind];
+    const decider = kind === 'llm' ? mockDecider(() => ({ delayMs: 200, decision: { chat: 'gl' } })) : undefined;
     const consoleSpies = (['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'table'] as const).map((m) => vi.spyOn(console, m));
     const net = createLoopbackNetwork();
     const rec = recordingProjector();
     let port: InProcessHostPort | null = null;
     const rig = friendRig(() => (port = createInProcessHostPort({ clock: { nowMs: () => Date.now() }, rng: createSeededRng('sc2-capture'), project: rec.project })), (id) => net.transport(id));
-    const { client: host, deps: hostDeps } = await rig.host({ settings: { seatCount: 5 } });
+    const { client: host, deps: hostDeps } = await rig.host({ settings: { seatCount: 5 }, deps: decider === undefined ? testDeps('host') : { ...testDeps('host'), botDecider: decider } });
     await until(() => host.getSnapshot().conn.stage === 'ready');
     const code = host.invite().code;
     const g1 = rig.guest(code);
@@ -57,25 +65,37 @@ describe('AC-2 ② host main-thread capture (3 humans + 2 rule bots, 10 hands)',
     }
     expect(getDevTap(host)!.envelopes.length).toBeGreaterThan(0); // vitest is a dev build: the tap is on (T2-013)
 
-    // Worker -> main messages, in order, against the host's allowed set of that moment.
-    const localQueue = rec.log.filter((p) => p.key === 'seat:0');
+    // Worker -> main messages, in order, against the host's allowed set of that moment. `captured` holds the posted
+    // objects before cloning, so a sent view IS its projection (superseded ones of a drain are never sent, AC-17).
+    const byView = new Map(rec.log.filter((p) => p.key === 'seat:0').map((p) => [p.view, p]));
     let peerOut = 0;
+    let botReqs = 0;
     for (const { msg, transfer } of port!.captured) {
       if (msg.t === 'W.OUT' && msg.to === 'local') {
-        const allowed = msg.env.t === 'H.VIEW' ? localQueue.shift()!.allowed : new Set<string>();
+        const allowed = msg.env.t === 'H.VIEW' ? byView.get(msg.env.b.view)!.allowed : new Set<string>();
         expect(collectCardLeaks(msg.env, allowed)).toEqual([]);
       } else if (msg.t === 'W.OUT') {
         peerOut += 1;
         expect(msg.bytes).toBeInstanceOf(ArrayBuffer);
         expect('env' in msg).toBe(false);
         expect(transfer).toContain(msg.bytes);
+      } else if (msg.t === 'W.BOT_REQ') {
+        // LLM bots only: the asking bot's own projection (its two cards), nothing else.
+        expect(kind).toBe('llm');
+        const input = msg.input as BotInput;
+        const truth = rec.log.find((p) => p.view === input.view)!;
+        expect(truth.key).toBe(`bot:${input.seat}`);
+        expect(collectCardLeaks(msg, truth.allowed)).toEqual([]);
+        botReqs += 1;
       } else {
-        // W.ERROR / W.FATAL / W.BOT_REQ / W.DISPOSED: no cards at all (rule bots decide in the Worker: no W.BOT_REQ)
+        // W.ERROR / W.FATAL / W.BOT_CANCEL / W.DISPOSED: no cards at all
         expect(collectCardLeaks(msg, new Set())).toEqual([]);
-        expect(msg.t).not.toBe('W.BOT_REQ');
       }
     }
     expect(peerOut).toBeGreaterThan(50);
+    expect(botReqs > 0).toBe(kind === 'llm');
+    // The decider saw only those inputs; nothing of them is in the snapshots or the log (checked above).
+    if (decider !== undefined) expect(decider.inputs.length).toBe(botReqs);
 
     for (const r of hostDeps.hands.saved) expect(collectCardLeaks(r, hostByHand.get(r.id) ?? new Set())).toEqual([]);
     expect(hostDeps.hands.saved.length).toBeGreaterThan(0);

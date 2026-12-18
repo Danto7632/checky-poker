@@ -3,7 +3,16 @@
 //
 // Per input: unseal hand+bot memory -> reduceTable -> execute effects (project, verify, post, timers, bots) -> seal.
 // Inputs are queued and processed one at a time, so an effect that produces a new input (a rule-bot decision, a
-// timer) never re-enters the reducer.
+// timer) never re-enters the reducer. One drain = the inputs processed in one go (one W.* message or one timer, and
+// whatever they queue); views are coalesced per drain (view_coalescing, R1-L2): each recipient gets only the last
+// H.VIEW projected for it in the drain, and a pending view is sent before any other message to that recipient, so the
+// order inside an input (effect_order) and "H.CLOSED after the last view" still hold. There is no time window.
+//
+// Bots (bot.io.v1, story 3-1): a rule bot decides here. An LLM bot's BotInput goes out as W.BOT_REQ with a DV9
+// deadline timer; the W.BOT_RESULT of a request this room is still waiting for becomes the decision (checked first),
+// any other reqId is dropped (R0-L12 ①). At the deadline the Worker posts W.BOT_CANCEL and the rule bot plays with
+// fallbackCode E-LLM-TIMEOUT; an error code from the decider gets the rule bot at once with that code. A request
+// whose turn went away (close now, void, isolation) is cancelled at once. The main thread never times anything.
 //
 // One Worker serves many rooms in a tab (lead review 2, R0-L12): W.DISPOSE discards the room — table, sealed
 // state, queue, timers, peers, the seeded test rng — and answers W.DISPOSED once; the next W.INIT opens a new room
@@ -12,7 +21,7 @@
 // Egress whitelist — the ONLY messages this shell posts (asserted by the capture test):
 //   W.OUT {to:'local', env}        this device's viewer (host seat / practice / arena spectator), an object
 //   W.OUT {to:[conn], bytes}       a guest's envelope as opaque UTF-8 bytes, transferred — made by emitToPeer only
-//   W.BOT_REQ / W.BOT_CANCEL       LLM bots (3-1; none in R0)
+//   W.BOT_REQ / W.BOT_CANCEL       LLM bots only: that bot's own BotInput (its two cards — ADR-0003 allows it, D28)
 //   W.FATAL {code}                 the Worker cannot continue
 //   W.ERROR {code}                 non-fatal; the main thread shows E-ENG-INVARIANT as an alert, logs the rest
 //   W.DISPOSED {}                  the room of the matching W.DISPOSE is gone; everything after it is the next room
@@ -23,6 +32,8 @@
 // (validateEnvelope 'to_host' — the trust boundary is the Worker, not the main thread); W.PEER_GONE / W.ONLINE
 // become reducer inputs. Who a conn sees comes from the table (conns), so the room state is the only record of it.
 // Every 1,000 ms each admitted conn gets H.HB{vs} (only the Worker knows vs, the s of its last H.VIEW).
+// Arena (arena_start, PH-21): the first hand is dealt right after W.INIT; W.VISIBILITY becomes the VISIBILITY input.
+import type { BotInput } from '@checky/analysis';
 import type { HandState } from '@checky/engine';
 import { projectView, verifyView } from '@checky/engine/projection';
 import {
@@ -34,13 +45,14 @@ import {
   type Envelope,
   type ErrorCode,
   type HostIdentity,
+  type PlayerView,
   type TableConfig,
   type WorkerOutbound,
 } from '@checky/engine/protocol';
-import { createTable, reduceTable, viewerOfConn, type Clock, type Effect, type TableInput, type TableState, type Viewer } from '@checky/engine/table';
+import { createTable, reduceTable, viewerOfConn, type BotMemory, type Clock, type Effect, type TableBotDecision, type TableInput, type TableState, type Viewer } from '@checky/engine/table';
 import { defaults } from '@/config';
 import { CheckyError, createSeededRng, type Rng } from '@checky/engine/util';
-import { buildBotInput, decideInWorker, defaultBrain, type BotBrain, type BotMemory, type Project } from './bot-bridge';
+import { buildBotInput, decideInWorker, defaultBrain, parseLlmAnswer, resultCode, toMetricsLite, type BotBrain, type Project } from './bot-bridge';
 import { createCryptoRng, randomBytes as cryptoRandomBytes } from './crypto-rng';
 import { createSealer } from './seal';
 import { createTimers, type TimerPort } from './timers';
@@ -84,8 +96,11 @@ export interface PeerExitOptions {
   onError(code: ErrorCode): void;
 }
 
-/** What may be sent to a guest. A view is requested as {t:'H.VIEW'}: the exit itself projects it for that guest. */
-export type PeerMessage = Exclude<Envelope, { t: 'H.VIEW' }> | { t: 'H.VIEW' };
+/**
+ * What may be sent to a guest. A view is {t:'H.VIEW'} — the exit projects it for that guest now — or a view the exit
+ * already projected and verified for that guest (`projectFor`), held back by the shell's per-drain coalescing.
+ */
+export type PeerMessage = Exclude<Envelope, { t: 'H.VIEW' }> | { t: 'H.VIEW'; view?: PlayerView };
 
 export interface PeerExit {
   /**
@@ -94,6 +109,8 @@ export interface PeerExit {
    * One encoding and one W.OUT per connection, because Envelope.s is per connection (T2-007).
    */
   emitToPeer(conn: string, msg: PeerMessage): void;
+  /** projectView -> verifyView for that conn's viewer now; null when it has none or the view was blocked (reported). */
+  projectFor(conn: string): PlayerView | null;
   /** s of the last H.VIEW sent to `conn` (H.HB.vs). */
   lastViewSeq(conn: string): number;
   /** The next message to `conn` is s = 1 (H.WELCOME / H.REJECT — sequence_reset, T-007, T2-011). */
@@ -105,24 +122,30 @@ export interface PeerExit {
 export function createPeerExit(o: PeerExitOptions): PeerExit {
   const seq = new Map<string, number>();
   const lastView = new Map<string, number>();
+  const projectFor = (conn: string): PlayerView | null => {
+    const table = o.table();
+    const viewer = o.viewerOf(conn);
+    if (table === null || viewer === null) return null;
+    try {
+      const view = o.project(table, viewer);
+      verifyView(view, table, viewer);
+      return view;
+    } catch (e) {
+      if (e instanceof CheckyError && EXIT_BLOCKS.includes(e.code)) {
+        o.onError(e.code);
+        return null;
+      }
+      throw e;
+    }
+  };
   return {
+    projectFor,
     emitToPeer(conn, msg) {
       let out: Envelope;
       if (msg.t === 'H.VIEW') {
-        const table = o.table();
-        const viewer = o.viewerOf(conn);
-        if (table === null || viewer === null) return;
-        try {
-          const view = o.project(table, viewer);
-          verifyView(view, table, viewer);
-          out = envelope('H.VIEW', 0, { view });
-        } catch (e) {
-          if (e instanceof CheckyError && EXIT_BLOCKS.includes(e.code)) {
-            o.onError(e.code);
-            return;
-          }
-          throw e;
-        }
+        const view = msg.view ?? projectFor(conn);
+        if (view === null) return;
+        out = envelope('H.VIEW', 0, { view });
       } else {
         out = msg;
       }
@@ -156,8 +179,17 @@ export function createPeerExit(o: PeerExitOptions): PeerExit {
 // ---------------------------------------------------------------------------------------------------------------
 interface Sealed {
   hand: HandState | null;
-  memory: BotMemory;
+  bots: BotMemory;
 }
+
+/** The sealed copy of the table between inputs holds no bot memory (D16); this is what it carries instead. */
+const NO_BOTS: BotMemory = Object.freeze({ seats: Object.freeze({}), reveals: null }) as BotMemory;
+
+/** An LLM request this room sent (W.BOT_REQ) and is still waiting for: its input feeds the rule bot if needed. */
+interface LlmRequest {
+  input: BotInput;
+}
+const llmTimerId = (reqId: string): string => `shell:llm:${reqId}`;
 
 export function createShell(opts: ShellOptions): Shell {
   const post = opts.post;
@@ -183,13 +215,18 @@ export function createShell(opts: ShellOptions): Shell {
   // Room state: everything below is reset by resetRoom() (W.DISPOSE) and set again by the next W.INIT.
   let sealer = newSealer();
   let rng: Rng = roomRng();
-  let table: TableState | null = null; // hand always null here; the real one is sealed
+  let table: TableState | null = null; // hand null and bots empty here; the real ones are sealed
   let sealed: Uint8Array | null = null;
   let current: TableState | null = null; // plain, only while one input is processed
-  let memory: { handId: string | null; bots: BotMemory } = { handId: null, bots: {} };
   let localSeq = 0;
   let exit = newExit();
   const queue: TableInput[] = [];
+  // reqId -> the LLM request out (R0-L12: this room's ids only). Its BotInput stays plain until the answer, the DV9
+  // deadline, a cancel (cancelStaleLlm) or resetRoom: the one unsealed private value between inputs (seal.ts, D28).
+  const llm = new Map<string, LlmRequest>();
+  // view_coalescing: the views projected in this drain and not sent yet — the last one per recipient.
+  let unsentLocal: PlayerView | null = null;
+  const unsentPeers = new Map<string, PlayerView>();
   // Worker state, not reset per room: the queue loop guard, and `stopped` — set by W.FATAL only (a fatal Worker is
   // terminated by the main thread, never reused).
   let draining = false;
@@ -203,26 +240,50 @@ export function createShell(opts: ShellOptions): Shell {
     post({ t: 'W.OUT', to: 'local', env: { ...env, s: localSeq } as Envelope });
   };
 
-  // ponytail: one H.VIEW per input (no 16 ms coalescing window from ADR-0007). Measured in friend-bench.test.ts
-  // (6 players, 100 hands): views from separate inputs within 16 ms are ~0.2 %, but with rule bots ~15 % of views are
-  // a second one out of the same drain (the BOT_DECISION queued right after the move that passed the turn to a bot).
-  // Send only each recipient's last view of a drain (after flushing it before any non-view message, AC-20 ①) if guest
-  // bandwidth matters or the lead schedules ADR-0007 batching; a 16 ms timer only if cross-input bursts grow.
-  function sendLocalView(t: TableState): void {
+  /** This device's view of `t`, projected and verified; null when there is no local viewer or it was blocked. */
+  function localView(t: TableState): PlayerView | null {
     const viewer = localViewer(t);
-    if (viewer === null) return;
-    let view;
+    if (viewer === null) return null;
     try {
-      view = project(t, viewer);
+      const view = project(t, viewer);
       verifyView(view, t, viewer);
+      return view;
     } catch (e) {
       if (e instanceof CheckyError && EXIT_BLOCKS.includes(e.code)) {
         post({ t: 'W.ERROR', code: e.code });
-        return;
+        return null;
       }
       throw e;
     }
+  }
+
+  // ---- view_coalescing (R1-L2): pending views go out before anything else to the same recipient, or at drain end ----
+  // ponytail: coalescing is per drain only — no 16 ms window across inputs (ADR-0007; cross-input bursts measured at
+  // 0.1-0.2 %, friend-bench); add the window if a 6-player Worker p95 > 20 ms is measured (friend-bench, CHECKY_BENCH=1).
+  function flushLocal(): void {
+    if (unsentLocal === null) return;
+    const view = unsentLocal;
+    unsentLocal = null;
     postLocal(envelope('H.VIEW', 0, { view }));
+  }
+  function flushPeer(conn: string): void {
+    const view = unsentPeers.get(conn);
+    if (view === undefined) return;
+    unsentPeers.delete(conn);
+    exit.emitToPeer(conn, { t: 'H.VIEW', view });
+  }
+  /** Drain end: guests first, then this device (the same order as an 'all' message). */
+  function flushAll(): void {
+    for (const conn of [...unsentPeers.keys()]) flushPeer(conn);
+    flushLocal();
+  }
+  function queueViews(t: TableState): void {
+    const mine = localView(t);
+    if (mine !== null) unsentLocal = mine;
+    for (const conn of peersOf(t)) {
+      const view = exit.projectFor(conn);
+      if (view !== null) unsentPeers.set(conn, view);
+    }
   }
 
   function route(t: TableState, send: Effect & { t: 'SEND' }): void {
@@ -230,17 +291,23 @@ export function createShell(opts: ShellOptions): Shell {
     // The reducer never SENDs H.VIEW (views go through SEND_VIEWS); anything else is routed as is.
     if (env.t === 'H.VIEW') return;
     if (to === 'local') {
+      flushLocal();
       postLocal(env);
       return;
     }
     if (to === 'all') {
       // Guests first, then this device: the host client gives the Worker back on its local H.CLOSED, and a
       // W.DISPOSE drops everything after it — so the guests' H.CLOSED bytes must already be out (story AC-20 ①).
-      for (const conn of peersOf(t)) exit.emitToPeer(conn, env);
+      for (const conn of peersOf(t)) {
+        flushPeer(conn);
+        exit.emitToPeer(conn, env);
+      }
+      flushLocal();
       postLocal(env);
       return;
     }
     for (const conn of Array.isArray(to) ? to : [to]) {
+      flushPeer(conn); // in the old count: before H.WELCOME / H.REJECT restart it
       if (env.t === 'H.WELCOME' || env.t === 'H.REJECT') exit.reset(conn);
       exit.emitToPeer(conn, env);
     }
@@ -249,32 +316,108 @@ export function createShell(opts: ShellOptions): Shell {
   /** H.HB to every admitted conn, between inputs (never during a step: `table` is the sealed copy, no hand). */
   function heartbeat(): void {
     if (table === null || stopped) return;
-    for (const conn of peersOf(table)) exit.emitToPeer(conn, envelope('H.HB', 0, { vs: exit.lastViewSeq(conn) }));
+    for (const conn of peersOf(table)) {
+      flushPeer(conn); // nothing is pending between drains; kept so the rule holds for every non-view message
+      exit.emitToPeer(conn, envelope('H.HB', 0, { vs: exit.lastViewSeq(conn) }));
+    }
     timers.start(HB_TIMER, defaults.heartbeatMs, heartbeat);
   }
 
-  function onBotRequest(t: TableState, reqId: string, seat: number): void {
-    let decision = null;
+  // ---- bots ----------------------------------------------------------------------------------------------------
+  /** The rule bot's decision for a request, as a queued BOT_DECISION (a failure reports E-ACT-ILLEGAL). */
+  function ruleDecision(reqId: string, input: BotInput | null, fallbackCode: ErrorCode | null): void {
+    const decision = input === null ? null : decideInWorker(input, brain, rng, fallbackCode);
+    if (input !== null && decision === null) post({ t: 'W.ERROR', code: 'E-ACT-ILLEGAL' });
+    queue.push({ t: 'BOT_DECISION', reqId, decision, code: null });
+  }
+
+  function onBotRequest(t: TableState, reqId: string, seat: number, deadlineMs: number): void {
+    let input: BotInput | null = null;
     try {
-      const input = buildBotInput(t, seat, memory.bots, project, brain, rng);
-      decision = decideInWorker(input, brain, rng);
-      if (decision === null) post({ t: 'W.ERROR', code: 'E-ACT-ILLEGAL' });
+      input = buildBotInput(t, seat, project, brain, rng);
     } catch (e) {
       if (!(e instanceof CheckyError && EXIT_BLOCKS.includes(e.code))) throw e;
       post({ t: 'W.ERROR', code: e.code });
     }
-    if (decision !== null && t.hand !== null) {
-      (memory.bots[seat] ??= []).push({ street: t.hand.street, action: decision.action, amount: decision.amount ?? 0, thought: decision.reason });
+    if (input !== null && t.seats[seat]?.bot?.engine === 'llm') {
+      // Only an LLM bot's input leaves the Worker; the deadline is the Worker's, never the main thread's (DV9).
+      llm.set(reqId, { input });
+      post({ t: 'W.BOT_REQ', reqId, input, deadlineMs });
+      timers.start(llmTimerId(reqId), deadlineMs, () => onLlmDeadline(reqId));
+      return;
     }
-    queue.push({ t: 'BOT_DECISION', reqId, decision, code: null });
+    ruleDecision(reqId, input, null);
+  }
+
+  function onLlmDeadline(reqId: string): void {
+    const req = llm.get(reqId);
+    if (req === undefined || stopped) return;
+    llm.delete(reqId);
+    post({ t: 'W.BOT_CANCEL', reqId });
+    ruleDecision(reqId, req.input, 'E-LLM-TIMEOUT');
+    drain();
+  }
+
+  /**
+   * W.BOT_RESULT{reqId, decision, code}. Only a request this room is waiting for (R0-L12 ①). code = the decider's
+   * error -> the rule bot at once with that code; decision null and code null = no decider on this device (D-P11) -> the
+   * rule bot as itself; a decision that fails the check -> the rule bot with E-LLM-PARSE.
+   */
+  function botResult(msg: Record<string, unknown>): void {
+    const reqId = msg.reqId;
+    if (typeof reqId !== 'string') {
+      post({ t: 'W.ERROR', code: 'E-PROTO-MALFORMED' }); // not a result at all
+      return;
+    }
+    const code = resultCode(msg.code);
+    const req = llm.get(reqId);
+    if (req === undefined) {
+      post({ t: 'W.ERROR', code: 'E-ROOM-BAD-TRANSITION' }); // late, repeated, replaced or another room's: silent
+      return;
+    }
+    llm.delete(reqId);
+    timers.cancel(llmTimerId(reqId));
+    if (code === undefined) {
+      post({ t: 'W.ERROR', code: 'E-PROTO-MALFORMED' });
+      ruleDecision(reqId, req.input, 'E-LLM-PARSE');
+    } else if (code !== null) {
+      ruleDecision(reqId, req.input, code);
+    } else if (msg.decision === null) {
+      ruleDecision(reqId, req.input, null);
+    } else {
+      const answer = parseLlmAnswer(msg.decision);
+      if (answer === null) {
+        ruleDecision(reqId, req.input, 'E-LLM-PARSE');
+      } else {
+        const decision: TableBotDecision = {
+          action: answer.action,
+          amount: answer.amount,
+          thought: answer.reason,
+          chat: answer.chat,
+          metrics: toMetricsLite(req.input.metrics),
+          fallbackCode: null,
+        };
+        queue.push({ t: 'BOT_DECISION', reqId, decision, code: null });
+      }
+    }
+    drain();
+  }
+
+  /** An LLM request whose turn the table no longer waits for (close now, void, isolation): cancelled at once. */
+  function cancelStaleLlm(t: TableState): void {
+    for (const reqId of [...llm.keys()]) {
+      if (t.pendingBot?.reqId === reqId && !t.pendingBot.arrived) continue;
+      llm.delete(reqId);
+      timers.cancel(llmTimerId(reqId));
+      post({ t: 'W.BOT_CANCEL', reqId });
+    }
   }
 
   function execute(t: TableState, effects: Effect[]): void {
     for (const e of effects) {
       switch (e.t) {
         case 'SEND_VIEWS':
-          sendLocalView(t);
-          for (const conn of peersOf(t)) exit.emitToPeer(conn, { t: 'H.VIEW' });
+          queueViews(t);
           break;
         case 'SEND':
           route(t, e);
@@ -286,7 +429,7 @@ export function createShell(opts: ShellOptions): Shell {
           timers.cancel(e.id);
           break;
         case 'BOT_REQUEST':
-          onBotRequest(t, e.reqId, e.seat);
+          onBotRequest(t, e.reqId, e.seat, e.deadlineMs);
           break;
         case 'ERROR':
           post({ t: 'W.ERROR', code: e.code });
@@ -301,30 +444,28 @@ export function createShell(opts: ShellOptions): Shell {
 
   function step(input: TableInput): void {
     if (table === null) return;
-    const open = sealed === null ? { hand: null, memory: {} } : (sealer.unseal(sealed) as Sealed);
-    const plain: TableState = { ...table, hand: open.hand };
-    memory.bots = open.memory;
+    const open = sealed === null ? { hand: null, bots: NO_BOTS } : (sealer.unseal(sealed) as Sealed);
+    const plain: TableState = { ...table, hand: open.hand, bots: open.bots };
     const r = reduceTable(plain, input, { rng, clock });
     current = r.table;
-    const handId = current.hand?.handId ?? null;
-    if (handId !== memory.handId) memory = { handId, bots: {} };
     try {
       execute(current, r.effects);
+      cancelStaleLlm(current);
     } finally {
       const next = current;
-      sealed = next.hand === null ? null : sealer.seal({ hand: next.hand, memory: memory.bots } satisfies Sealed, next.hand.handId);
-      table = { ...next, hand: null };
+      sealed = next.hand === null ? null : sealer.seal({ hand: next.hand, bots: next.bots } satisfies Sealed, next.hand.handId);
+      table = { ...next, hand: null, bots: NO_BOTS };
       current = null;
     }
   }
 
-  function enqueue(input: TableInput): void {
-    if (stopped) return;
-    queue.push(input);
-    if (draining) return;
+  /** Process the queue to the end (one drain), then send the views it left pending. */
+  function drain(): void {
+    if (draining || stopped) return;
     draining = true;
     try {
       while (queue.length > 0 && !stopped) step(queue.shift()!);
+      if (!stopped) flushAll();
     } catch {
       // An exception here is a bug with unknown state: the room cannot continue (E-WORKER-CRASH path).
       // No details are attached — they could contain state.
@@ -332,6 +473,12 @@ export function createShell(opts: ShellOptions): Shell {
     } finally {
       draining = false;
     }
+  }
+
+  function enqueue(input: TableInput): void {
+    if (stopped) return;
+    queue.push(input);
+    drain();
   }
 
   function fatal(code: ErrorCode): void {
@@ -347,7 +494,9 @@ export function createShell(opts: ShellOptions): Shell {
     table = null;
     sealed = null;
     current = null;
-    memory = { handId: null, bots: {} };
+    llm.clear(); // the main thread aborts its decide() calls when it gives the lease back (session bridge)
+    unsentLocal = null;
+    unsentPeers.clear();
     localSeq = 0; // the next room's client store starts from s = 1, as with a fresh Worker
     sealer = newSealer();
     rng = roomRng();
@@ -366,8 +515,11 @@ export function createShell(opts: ShellOptions): Shell {
       fatal(e instanceof CheckyError ? e.code : 'E-ENG-INVALID-INIT');
       return;
     }
-    sendLocalView(table);
+    const first = localView(table);
+    if (first !== null) postLocal(envelope('H.VIEW', 0, { view: first }));
     if (table.config.kind === 'friend') timers.start(HB_TIMER, defaults.heartbeatMs, heartbeat);
+    // arena_start (PH-21): no START command from the spectator — the room deals as soon as it exists.
+    if (table.config.kind === 'arena') enqueue({ t: 'HOST_CMD', cmd: { t: 'START' } });
   }
 
   /** W.PEER_IN: the trust boundary for guest envelopes (trust_rules[3]). G.PROBE is answered on the main thread. */
@@ -405,7 +557,10 @@ export function createShell(opts: ShellOptions): Shell {
           if (!isHostCommand(cmd)) {
             post({ t: 'W.ERROR', code: 'E-PROTO-MALFORMED' });
             // A W.CMD with c is always answered (protocol.worker.v1), or the caller's Promise<Ack> never settles.
-            if (Number.isInteger(msg.c)) postLocal(envelope('H.NACK', 0, { c: msg.c as number, code: 'E-PROTO-MALFORMED' }));
+            if (Number.isInteger(msg.c)) {
+              flushLocal();
+              postLocal(envelope('H.NACK', 0, { c: msg.c as number, code: 'E-PROTO-MALFORMED' }));
+            }
             return;
           }
           enqueue(Number.isInteger(msg.c) ? { t: 'HOST_CMD', cmd, c: msg.c as number } : { t: 'HOST_CMD', cmd });
@@ -435,8 +590,22 @@ export function createShell(opts: ShellOptions): Shell {
           }
           enqueue({ t: 'ONLINE', online: msg.online });
           return;
+        case 'W.BOT_RESULT':
+          if (table === null) {
+            post({ t: 'W.ERROR', code: 'E-ROOM-BAD-TRANSITION' });
+            return;
+          }
+          botResult(msg);
+          return;
+        case 'W.VISIBILITY':
+          if (typeof msg.hidden !== 'boolean') {
+            post({ t: 'W.ERROR', code: 'E-PROTO-MALFORMED' });
+            return;
+          }
+          enqueue({ t: 'VISIBILITY', hidden: msg.hidden }); // the reducer drops it outside the arena
+          return;
         default:
-          // W.BOT_RESULT, W.VISIBILITY (3-1), W.TICK (reserved — off until the lead approves it, PH-07).
+          // W.TICK (reserved — off until the lead approves it, PH-07) and anything unknown.
           post({ t: 'W.ERROR', code: 'E-ROOM-BAD-TRANSITION' });
       }
     },

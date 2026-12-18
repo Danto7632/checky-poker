@@ -12,7 +12,7 @@
 // `allIn: {to}` non-null).
 // Readings fixed with 1-2/1-3 (impl-notes 0.1): fold always true on my turn; all-in call when stack <= call;
 // bet null when stack < BB; raise null when maxTo < minTo (allIn remains) or when not reopened.
-import type { LegalActions, SeatIndex } from '../protocol/view-types';
+import type { EngineAction, LegalActions, SeatIndex } from '../protocol/view-types';
 import { canAct, isBettingStreet, type HandSeatState, type HandState } from './state';
 
 export function isReopened(s: HandState, p: HandSeatState): boolean {
@@ -51,4 +51,62 @@ export function legalActions(s: HandState, seat: SeatIndex): LegalActions | null
     allIn: { to: reopened ? maxTo : Math.min(maxTo, call?.to ?? p.bet) },
     reopened,
   };
+}
+
+/** A bot's wish as it arrives (bot.io.v1 BotDecision.action / amount). `action` is a string: anything else is "other". */
+export interface BotChoice {
+  action: string;
+  amount: number | null;
+}
+
+/** An all-in that puts in more than the call is open to me (raising open and chips beyond the call). */
+const allInRaises = (l: LegalActions): boolean => l.reopened && (l.call === null || l.allIn.to > l.call.to);
+
+/**
+ * The closest action `legal` accepts to a bot's decision (bot.io.v1 worker_rules; SS15-AC3). Rule bots and LLM bots
+ * both go through it, so applyAction never rejects a bot. Ported from the original backend's normalizeBotAction
+ * (game.service.ts:182-254) for its direction only: every limit comes from `legal` — the minimum raise is never
+ * recomputed here (B-E4) and a closed raise is respected (B-E6). Amounts are street totals ("to"), floored to whole
+ * chips; a missing or non-finite amount means the minimum.
+ *
+ *   fold    check when free, else fold          check  check, else call, else all-in
+ *   call    call, else check, else all-in       allin  all-in at legal.allIn.to (capped to the call when raising is
+ *                                                      closed, so it is logged as call/check — P-M2)
+ *   bet     bet (clamped; at the whole stack -> all-in); no bet but a raise -> the raise rule
+ *   raise   raise (clamped; at the whole stack -> all-in); no raise but a bet -> the bet rule
+ *   bet/raise with neither open: all-in when it still raises (a stack below the minimum), else call, else check
+ *   other   check when free, else fold
+ * Examples (BB 100, facing 200, raise.minTo 300): {raise, 1} -> raise to 300 · {check} -> call · {bet, 250} -> raise to 300.
+ */
+export function nearestLegal(decision: BotChoice, legal: LegalActions): Omit<EngineAction, 'seat'> {
+  const want = typeof decision.amount === 'number' && Number.isFinite(decision.amount) ? Math.floor(decision.amount) : null;
+  const passive = (): Omit<EngineAction, 'seat'> => (legal.call !== null ? { type: 'call' } : legal.check ? { type: 'check' } : { type: 'allin', to: legal.allIn.to });
+  const sized = (type: 'bet' | 'raise', min: number, max: number): Omit<EngineAction, 'seat'> => {
+    const to = Math.min(max, Math.max(min, want ?? min));
+    return to >= legal.allIn.to ? { type: 'allin', to: legal.allIn.to } : { type, to };
+  };
+  const aggressive = (first: 'bet' | 'raise'): Omit<EngineAction, 'seat'> => {
+    const bet = legal.bet;
+    const raise = legal.raise;
+    if (first === 'bet' && bet !== null) return sized('bet', bet.min, bet.max);
+    if (raise !== null) return sized('raise', raise.minTo, raise.maxTo);
+    if (bet !== null) return sized('bet', bet.min, bet.max);
+    return allInRaises(legal) ? { type: 'allin', to: legal.allIn.to } : passive();
+  };
+  switch (decision.action) {
+    case 'fold':
+      return legal.check ? { type: 'check' } : { type: 'fold' };
+    case 'check':
+      return legal.check ? { type: 'check' } : passive();
+    case 'call':
+      return passive();
+    case 'bet':
+      return aggressive('bet');
+    case 'raise':
+      return aggressive('raise');
+    case 'allin':
+      return { type: 'allin', to: legal.allIn.to };
+    default:
+      return legal.check ? { type: 'check' } : { type: 'fold' };
+  }
 }

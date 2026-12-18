@@ -2,7 +2,10 @@
 export { createTable, reduceTable } from './reduce';
 export { RUNOUT_DELAYS_MS } from './timers';
 export { connOfSeat, viewerOfConn } from './state';
+export { REVEAL_BUDGET_BYTES, trimReveals } from './reveal';
 export type {
+  BotDecisionMemo,
+  BotMemory,
   Clock,
   Effect,
   PendingBot,

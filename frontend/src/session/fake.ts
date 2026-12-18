@@ -10,12 +10,14 @@
 import { ERROR_CODES } from '@checky/engine/protocol';
 import type {
   ActionLogEntry,
+  ArenaView,
   Card,
   ChatLine,
   ErrorCode,
   HandResult,
   HandView,
   LegalActions,
+  MetricsLite,
   Occupant,
   PlayerView,
   PlayerViewShape,
@@ -63,6 +65,9 @@ export const FAKE_SCENARIOS = [
   'stage:finding_room',
   'stage:connecting_host',
   'stage:taking_seat',
+  // I-18 (story 3-1): the arena spectator (A-02) — a hand in progress, and the same hand paused after the tab was hidden.
+  'arena',
+  'arena-paused-away',
 ] as const;
 
 // Fixed clock values keep snapshots deterministic in tests and stories.
@@ -301,8 +306,21 @@ const RESULT_WITH_REVEALS: HandResult = {
           street: 'PREFLOP',
           action: 'call',
           amount: 300,
-          thought: '(No AI reply -> rule decision)',
-          metrics: null,
+          // A fallback decision carries the rule bot's own sentence; the screen adds the "Backup move" label (3-3).
+          thought: 'Pair of eights, priced in at 300 to win 550. Calling.',
+          metrics: {
+            equity: 0.39,
+            opponents: 3,
+            method: 'mc',
+            samples: 1000,
+            halfWidth95: 0.03,
+            exact: false,
+            potOdds: [550, 300],
+            required: 0.353,
+            spr: null,
+            position: 'UTG+2',
+            inPosition: null,
+          },
           fallback: true,
           fallbackCode: 'E-LLM-TIMEOUT',
         },
@@ -541,6 +559,118 @@ function practiceView(opts: { settings?: RoomSettings; phase?: RoomPhase; paused
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Arena (A-02, I-18): four bots and a spectator. Seat 0 = Claude (LLM, BTN), 1 = GPT (LLM, SB, folded preflop),
+// 2 = Ada (rule, BB), 3 = Rex (rule, UTG). On the flop Ada checked, Rex bet 400 and it is Claude's turn (an LLM turn:
+// turnMs counts down from DV9). The spectator sees every bot's cards and thoughts as they happen (arena projection);
+// `thoughts[].metrics` is what the bot itself was given (PH-13).
+// ---------------------------------------------------------------------------------------------------------------
+const ARENA_HAND_ID = 'aR3nAhAnD7kL2mN8pQ4sTw';
+const ARENA_SETTINGS: RoomSettings = { seatCount: 4, sb: 50, bb: 100, startStack: 10000, turnSeconds: 30, liveEquity: true, botChatter: true };
+const ARENA_BOTS: NonNullable<Occupant['bot']>[] = [
+  { engine: 'llm', provider: 'anthropic', model: 'claude-haiku-5-5', label: 'Claude', style: 'balanced' },
+  { engine: 'llm', provider: 'openai', model: 'gpt-5-mini', label: 'GPT', style: 'aggressive' },
+  { engine: 'rule', provider: null, model: null, label: 'Ada', style: 'tight' },
+  { engine: 'rule', provider: null, model: null, label: 'Rex', style: 'aggressive' },
+];
+const ARENA_HOLE: [Card, Card][] = [
+  ['Ah', 'Qh'],
+  ['7d', '2s'],
+  ['9s', '9c'],
+  ['Kc', 'Js'],
+];
+const ARENA_POSITIONS = ['BTN', 'SB', 'BB', 'UTG'] as const;
+const ARENA_ACTIONS: ActionLogEntry[] = [
+  { i: 0, street: 'PREFLOP', seat: 1, type: 'post_sb', to: 50, added: 50 },
+  { i: 1, street: 'PREFLOP', seat: 2, type: 'post_bb', to: 100, added: 100 },
+  { i: 2, street: 'PREFLOP', seat: 3, type: 'raise', to: 300, added: 300 },
+  { i: 3, street: 'PREFLOP', seat: 0, type: 'call', to: 300, added: 300 },
+  // GPT's reply did not come in time: the rule bot played it (ActionLogEntry.fallback, US28 AC1 "Backup move").
+  { i: 4, street: 'PREFLOP', seat: 1, type: 'fold', to: 50, added: 0, fallback: true },
+  { i: 5, street: 'PREFLOP', seat: 2, type: 'call', to: 300, added: 200 },
+  { i: 6, street: 'FLOP', seat: 2, type: 'check', to: 0, added: 0 },
+  { i: 7, street: 'FLOP', seat: 3, type: 'bet', to: 400, added: 400 },
+];
+const ARENA_STATE: SeatState[] = [
+  { stack: 9700, bet: 0, committed: 300, folded: false, allIn: false, last: 3 },
+  { stack: 9950, bet: 0, committed: 50, folded: true, allIn: false, last: 4 },
+  { stack: 9700, bet: 0, committed: 300, folded: false, allIn: false, last: 6 },
+  { stack: 9300, bet: 400, committed: 700, folded: false, allIn: false, last: 7 },
+];
+const metricsLite = (equity: number, opponents: number, pot: [number, number] | null, position: string, inPosition: boolean | null): MetricsLite => ({
+  equity,
+  opponents,
+  method: 'mc',
+  samples: 1000,
+  halfWidth95: 0.03,
+  exact: false,
+  potOdds: pot,
+  required: pot === null ? null : Math.round((1000 * pot[1]) / (pot[0] + pot[1])) / 1000,
+  spr: null,
+  position,
+  inPosition,
+});
+const ARENA_THOUGHTS: ArenaView['bots'][number]['thoughts'][] = [
+  [{ actionIndex: 3, street: 'PREFLOP', text: 'Suited ace-queen on the button. Calling the raise, not 3-betting out of position later.', fallback: false, metrics: metricsLite(0.46, 3, [450, 300], 'BTN', null) }],
+  [{ actionIndex: 4, street: 'PREFLOP', text: 'Seven-deuce offsuit facing a raise and a call. Folding.', fallback: true, metrics: metricsLite(0.16, 3, [750, 250], 'SB', null) }],
+  [
+    { actionIndex: 5, street: 'PREFLOP', text: 'Pair of nines in the big blind, 200 more to win 800. Calling.', fallback: false, metrics: metricsLite(0.41, 2, [800, 200], 'BB', null) },
+    { actionIndex: 6, street: 'FLOP', text: 'An overcard came. Checking to the raiser.', fallback: false, metrics: metricsLite(0.38, 2, null, 'BB', false) },
+  ],
+  [
+    { actionIndex: 2, street: 'PREFLOP', text: 'King-jack first in. Raising to 300.', fallback: false, metrics: metricsLite(0.31, 3, null, 'UTG', null) },
+    { actionIndex: 7, street: 'FLOP', text: 'Top pair on a dry board. Betting 400.', fallback: false, metrics: metricsLite(0.62, 2, null, 'UTG', false) },
+  ],
+];
+
+function arenaView(phase: 'IN_HAND' | 'PAUSED'): PlayerView {
+  const live = phase === 'IN_HAND';
+  return view({
+    pv: '1',
+    room: room('arena', phase, ARENA_SETTINGS, { paused: !live, handsPlayed: 4, hostSeat: null }),
+    me: { role: 'spectator', seat: null, status: null, holeCards: null, legal: null, canRefill: false, timeoutStrikes: 0 },
+    seats: ARENA_BOTS.map((bot, seat) => {
+      const s = ARENA_STATE[seat]!;
+      return {
+        seat,
+        occupant: {
+          kind: 'bot',
+          name: bot.label,
+          avatarSeed: 1000 + seat,
+          isHost: false,
+          isMe: false,
+          status: 'ACTIVE',
+          connected: true,
+          stack: s.stack,
+          bot,
+          inHand: { bet: s.bet, committed: s.committed, folded: s.folded, allIn: s.allIn, position: ARENA_POSITIONS[seat]!, cards: ARENA_HOLE[seat]!, lastActionIndex: s.last },
+        },
+      };
+    }),
+    hand: {
+      handId: ARENA_HAND_ID,
+      no: 5,
+      street: 'FLOP',
+      board: ['Kd', '8c', '3h'],
+      buttonSeat: 0,
+      sbSeat: 1,
+      bbSeat: 2,
+      pots: [{ amount: 950, eligible: [0, 2, 3] }],
+      currentBet: 400,
+      toAct: 0,
+      turnSeq: 8,
+      // An LLM bot's turn shows the DV9 deadline; a paused room has no request out, so no clock (pause_rule.arena).
+      turnMs: live ? 7400 : null,
+      actions: ARENA_ACTIONS,
+      startStacks: [0, 1, 2, 3].map((seat) => ({ seat, stack: 10000 })),
+    },
+    result: null,
+    arena: { bots: ARENA_BOTS.map((_, seat) => ({ seat, holeCards: ARENA_HOLE[seat]!, thoughts: ARENA_THOUGHTS[seat]! })) },
+  });
+}
+
+const ARENA_CHAT: ChatLine[] = [{ id: 'a1', seat: 1, name: 'GPT', kind: 'bot', text: 'Too rich for me.', sys: null, handId: ARENA_HAND_ID, atMs: T0 - 4000 }];
+
+// ---------------------------------------------------------------------------------------------------------------
 // Scenario table
 // ---------------------------------------------------------------------------------------------------------------
 interface Built {
@@ -683,6 +813,15 @@ function build(scenario: string): Built {
         invite: INVITE,
       };
     }
+    case 'arena':
+      return { snapshot: snapshot({ view: arenaView('IN_HAND'), chat: ARENA_CHAT }), invite: null };
+    case 'arena-paused-away':
+      // The tab was hidden mid-hand (W.VISIBILITY): PAUSED before the next bot decision, the hand kept as it was, and
+      // the local N-PAUSED. The app remembers that the tab was hidden; the snapshot looks like a manual pause.
+      return {
+        snapshot: snapshot({ view: arenaView('PAUSED'), chat: ARENA_CHAT, notices: [{ code: 'N-PAUSED', p: {}, atMs: T0 - 1000 }] }),
+        invite: null,
+      };
     case 'stage:finding_room':
     case 'stage:connecting_host':
     case 'stage:taking_seat': {

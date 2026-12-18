@@ -1,8 +1,8 @@
 // Story 2-1 AC-6 (SS4-AC1, friend room kind=friend / transport=p2p): every RoomPhase x every friend-room input —
 // each HOST_CMD t, PEER_HELLO, each G.* as PEER_MSG, PEER_GONE, ONLINE, TIMER and BOT_DECISION. A pair outside the
 // table is dropped: the SAME table object comes back with only the silent error (and a NACK when the input carries a
-// correlation number). G.HB is liveness only: same table, no effect at all, in every phase. VISIBILITY is not a
-// reducer input (the Worker never sees page visibility — W.TICK stays reserved, PH-07), so it has no row.
+// correlation number). G.HB is liveness only: same table, no effect at all, in every phase. VISIBILITY (story 3-1) is
+// the arena's tab-hidden input: a friend room drops it in every phase, hidden or not (pause_rule.arena only).
 // Defined TIMER / BOT_DECISION inputs (a due turn timer, a requested bot decision) are covered where they fire
 // (transitions.test.ts, bots-seating.test.ts); here they are the stale ones a shell may still deliver.
 import { describe, expect, it } from 'vitest';
@@ -69,6 +69,8 @@ const INPUTS: Record<string, TableInput> = {
   CHAT: host({ t: 'CHAT', text: 'hi' }),
   TIMER_STALE: { t: 'TIMER', id: 'no-such-timer' },
   BOT_STALE: { t: 'BOT_DECISION', reqId: 'no-such-req', decision: null, code: null },
+  VISIBILITY_HIDDEN: { t: 'VISIBILITY', hidden: true },
+  VISIBILITY_SHOWN: { t: 'VISIBILITY', hidden: false },
 };
 type In = keyof typeof INPUTS;
 // Accepted in every live phase without a phase change (seating, chat, liveness, host settings).
