@@ -8,9 +8,14 @@
 // flex boxes: as block boxes the inline-flex pill sat on a text baseline, up to 3 px off the edge it is measured from
 // (the ja font's taller line box brought the pill within 3.1 px of a D button — measured).
 // `muted` is given in friend rooms only: then every other seat gets its Popover (Seat `menu`).
-import type { CSSProperties } from 'react';
-import type { HandResult, HandView, PlayerView, RoomPhase } from '@checky/engine/protocol';
+// Bots (story 3-3): the seat's "Backup move" (any fallback entry of this seat in the hand's log), "Leaves after this
+// hand" (`leaving`), its M-REVEAL flip slot (its index in result.botReveals — not in the arena, where every card is
+// open all hand) and its speech bubble (`speech`, drawn on the felt side: below a seat in the top half, above one in
+// the bottom half — the bubble never covers the seat it belongs to).
+import type { CSSProperties, ReactNode } from 'react';
+import type { Card, HandResult, HandView, PlayerView, RoomPhase } from '@checky/engine/protocol';
 import { defaults } from '@/config';
+import { BotSpeechBubble } from '../chat/BotSpeechBubble';
 import { BetPill } from './BetPill';
 import { handInPlay, seatTurnClock } from './format';
 import { pillAnchorA, screenPosition, seatPlaceB, seatPointA, type PillAnchorA, type PlaceB } from './layout';
@@ -38,6 +43,12 @@ function lastActionOf(hand: HandView | null, seat: number) {
   return null;
 }
 
+/** This seat's place in the hand-end reveal, or null when its cards do not flip. */
+function revealSlot(reveals: readonly { seat: number }[], seat: number): { i: number; n: number } | null {
+  const i = reveals.findIndex((r) => r.seat === seat);
+  return i < 0 ? null : { i, n: reveals.length };
+}
+
 const pos = (a: { x: number; y: number }, b: PlaceB): CSSProperties =>
   ({ '--x': `${a.x}%`, '--y': `${a.y}%`, '--bx': b.left, '--by': b.top, '--bty': b.anchor === 'bottom' ? '-100%' : '0%' }) as CSSProperties;
 
@@ -53,11 +64,23 @@ const PILL_A: Record<PillAnchorA, string> = {
   above: 'bottom-full left-1/2 mb-1 -translate-x-1/2',
 };
 
-export function SeatRing({ view, phase, muted = null }: { view: PlayerView; phase: RoomPhase; muted?: ReadonlySet<number> | null }) {
+export interface SeatRingBots {
+  speech: ReadonlyMap<number, string>;
+  leaving: ReadonlySet<number>;
+  /** Arena (A-02): extra pieces under a seat (ArenaMiniOdds, the "Refilled" tag). */
+  extra?: ReadonlyMap<number, ReactNode>;
+  /** Arena: face-up cards by seat from view.arena (the only card source there). */
+  cards?: ((seat: number) => readonly [Card, Card] | null) | undefined;
+}
+
+const NO_BOTS: SeatRingBots = { speech: new Map(), leaving: new Set() };
+
+export function SeatRing({ view, phase, muted = null, bots = NO_BOTS }: { view: PlayerView; phase: RoomPhase; muted?: ReadonlySet<number> | null; bots?: SeatRingBots }) {
   const { seats, hand, result, room, me } = view;
   const { role } = useTableActions();
   const count = seats.length;
   const turnKey = hand === null ? 'none' : `${hand.handId}:${hand.turnSeq}`;
+  const reveals = view.arena === null ? (result?.botReveals ?? []) : [];
   return (
     <>
       {seats.map((s) => {
@@ -94,9 +117,19 @@ export function SeatRing({ view, phase, muted = null }: { view: PlayerView; phas
                 isSB={hand?.sbSeat === s.seat}
                 isBB={hand?.bbSeat === s.seat}
                 wonAmount={wonBySeat(result, s.seat)}
-                menu={muted !== null && !s.occupant.isMe ? { muted: muted.has(s.seat), canKick: role === 'host' && s.occupant.kind !== 'bot' } : null}
+                menu={
+                  muted !== null && !s.occupant.isMe
+                    ? { muted: muted.has(s.seat), canKick: role === 'host' && s.occupant.kind !== 'bot', bot: role === 'host' ? (s.occupant.bot?.engine ?? null) : null }
+                    : null
+                }
+                backup={hand?.actions.some((x) => x.seat === s.seat && x.fallback === true) ?? false}
+                leaving={bots.leaving.has(s.seat)}
+                reveal={revealSlot(reveals, s.seat)}
+                cards={bots.cards?.(s.seat)}
               />
             )}
+            {bots.extra?.has(s.seat) ? <div className="absolute top-full left-1/2 z-(--z-bet) mt-1 -translate-x-1/2">{bots.extra.get(s.seat)}</div> : null}
+            {bots.speech.has(s.seat) ? <BotSpeechBubble text={bots.speech.get(s.seat)!} lang={room.lang} below={a.y < 50} seat={s.seat} /> : null}
           </div>
         );
       })}

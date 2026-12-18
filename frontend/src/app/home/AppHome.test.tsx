@@ -2,15 +2,22 @@
 // entry points — US45 AC1); the room-code row; Open room makes the host client and goes to /host (US4 AC1, 2 clicks).
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createFakeClient } from '@/session';
+import { useEffect } from 'react';
+import { createFakeClient, type FakeClient } from '@/session';
 import type { GameServices } from '../game-services';
+import { useTableSession } from '../room/TableSessionProvider';
 import { renderRoutes } from '../testing/render';
+import { editedClient } from '../testing/table-fixtures';
 import { AppHome } from './AppHome';
 
 const mocks = vi.hoisted(() => ({ createHost: null as unknown as (...a: unknown[]) => Promise<unknown>, sheetFails: 0 }));
 vi.mock('../composition', async (importOriginal) => {
   const real = await importOriginal<typeof import('../composition')>();
-  const game = { createHost: (...a: unknown[]) => mocks.createHost(...a), parseRoomCode: (s: string) => s.toUpperCase().replace(/[\s-]/g, '') } as unknown as GameServices;
+  const game = {
+    createHost: (...a: unknown[]) => mocks.createHost(...a),
+    createRoomDecider: () => ({ usage: () => ({ calls: 0, cap: 300 }), subscribe: () => () => undefined, setCap: () => undefined, decide: () => Promise.reject(new Error('unused')) }),
+    parseRoomCode: (s: string) => s.toUpperCase().replace(/[\s-]/g, ''),
+  } as unknown as GameServices;
   return { ...real, loadGameServices: () => Promise.resolve(game) };
 });
 vi.mock('../room/load', async (importOriginal) => {
@@ -26,11 +33,12 @@ afterEach(cleanup);
 const routes = () => [{ path: '/app', element: <AppHome /> }, { path: '/host', element: <p>host screen</p> }, { path: '/join', element: <p>join screen</p> }];
 
 describe('AppHome', () => {
-  it('greets with the nickname; the links are /practice and /settings#profile; friends is a button', async () => {
+  it('greets with the nickname; the links are /practice, /arena (FEATURE_ARENA on) and /settings#profile; friends is a button', async () => {
     renderRoutes(routes(), '/app');
     expect(await screen.findByText('Hi, Mina')).toBeTruthy();
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
-    expect(hrefs.sort()).toEqual(['/practice', '/settings#profile']);
+    expect(hrefs.sort()).toEqual(['/arena', '/practice', '/settings#profile']);
+    expect(screen.getByTestId('H-01.arena').textContent).toContain('Watch bots play');
     expect(screen.getByTestId('H-01.friends').tagName).toBe('BUTTON');
     expect(screen.getByTestId('H-01.friends').textContent).toContain('Play with friends');
     expect(screen.getByText('Play money only — no cash value · Not gambling · 18+')).toBeTruthy();
@@ -44,7 +52,8 @@ describe('AppHome', () => {
     const open = await screen.findByTestId('R-01.open');
     await act(async () => fireEvent.click(open));
     await screen.findByText('host screen');
-    expect(mocks.createHost).toHaveBeenCalledWith(expect.objectContaining({ seatCount: 6, sb: 50, bb: 100, startStack: 10000, turnSeconds: 30 }), expect.objectContaining({ nickname: 'Mina' }));
+    // The third argument is the room's own decider (3-3 AC-12, one per room).
+    expect(mocks.createHost).toHaveBeenCalledWith(expect.objectContaining({ seatCount: 6, sb: 50, bb: 100, startStack: 10000, turnSeconds: 30 }), expect.objectContaining({ nickname: 'Mina' }), expect.objectContaining({ setCap: expect.any(Function) }));
     expect(h.router.state.location.pathname).toBe('/host');
     expect((await h.storage.settings.get()).lastRoomSettings).toMatchObject({ seatCount: 6 });
   });
@@ -102,5 +111,110 @@ describe('AppHome', () => {
   it('greets in Japanese', async () => {
     renderRoutes(routes(), '/app', { lang: 'ja' });
     expect(await screen.findByText('こんにちは、Minaさん')).toBeTruthy();
+  });
+});
+
+// AC-20 (w5-r2-design-pre section 1): a guest who went Back to H-01 with a live client. Six clients: ready, host_lost
+// -> banner; none, closed, failed, joining (no view) -> none. Back to the table reuses the client (no createGuest);
+// Leave follows T-01 Leave (dialog only with live cards), ends the session once, focus to the heading.
+function Seat({ client }: { client: FakeClient }) {
+  const { begin } = useTableSession();
+  // begin is stable (useCallback); the session object is not, so it must not be a dependency (begin re-renders it).
+  useEffect(() => begin({ role: 'guest', client, code: 'K7M2Q9XRT4' }), [begin, client]);
+  return null;
+}
+const seatedRoutes = (client: FakeClient | null) => [
+  {
+    path: '/app',
+    element: (
+      <>
+        {client !== null ? <Seat client={client} /> : null}
+        <AppHome />
+      </>
+    ),
+  },
+  { path: '/join', element: <p>join screen</p> },
+];
+const count = (c: FakeClient, method: string) => c.calls.filter((x) => x.method === method).length;
+const joining = () => editedClient('stage:taking_seat', (s) => s);
+const failed = () => createFakeClient('join-failed:E-NET-ICE-FAILED');
+const between = () =>
+  editedClient('showdown', (s) => ({ ...s, view: s.view === null ? null : { ...s.view, room: { ...s.view.room, phase: 'BETWEEN_HANDS' as const } } }));
+
+describe('AC-20 "Back to the table" (H-01)', () => {
+  it.each([
+    ['ready (seated)', () => createFakeClient('my-turn'), true],
+    ['host_lost (R-06, seat kept)', () => createFakeClient('host-lost'), true],
+    ['no client', null, false],
+    ['closed (R-07)', () => createFakeClient('closed'), false],
+    ['failed (R-04)', failed, false],
+    ['joining, no view yet (R-03)', joining, false],
+  ] as const)('%s -> banner %s', async (_, make, shown) => {
+    renderRoutes(seatedRoutes(make === null ? null : make()), '/app');
+    await screen.findByText('Hi, Mina');
+    await act(async () => undefined);
+    expect(screen.queryByTestId('H-01.stillSeated') !== null).toBe(shown);
+    if (shown) {
+      const banner = screen.getByTestId('H-01.stillSeated');
+      expect(banner.getAttribute('role')).toBe('status');
+      expect(banner.textContent).toContain("You're still seated at a table.");
+      expect(banner.querySelectorAll('button')).toHaveLength(2); // no close button
+      expect(screen.getByTestId('H-01.backToTable').textContent).toBe('Back to the table');
+      expect(screen.getByTestId('H-01.leaveTable').textContent).toBe('Leave table');
+    }
+  });
+
+  it('Back to the table -> /join with the same client (no new guest client, nothing disposed)', async () => {
+    const client = createFakeClient('my-turn');
+    const h = renderRoutes(seatedRoutes(client), '/app');
+    fireEvent.click(await screen.findByTestId('H-01.backToTable'));
+    await screen.findByText('join screen');
+    expect(h.router.state.location.pathname).toBe('/join');
+    expect(count(client, 'dispose')).toBe(0);
+  });
+
+  it('Leave during a live hand: the leave.* dialog first (Stay keeps everything; Leave = leave() + dispose once); focus to the heading', async () => {
+    const client = createFakeClient('my-turn');
+    renderRoutes(seatedRoutes(client), '/app');
+    fireEvent.click(await screen.findByTestId('H-01.leaveTable'));
+    const dialog = await screen.findByTestId('H-01.leaveDialog');
+    expect(dialog.getAttribute('role')).toBe('alertdialog');
+    expect(document.activeElement?.textContent).toBe('Stay');
+    fireEvent.click(screen.getByText('Stay'));
+    expect(count(client, 'leave')).toBe(0);
+    await waitFor(() => expect(screen.queryByTestId('H-01.leaveDialog')).toBeNull());
+    await act(async () => fireEvent.click(screen.getByTestId('H-01.leaveTable')));
+    await act(async () => {
+      fireEvent.click((await screen.findByTestId('H-01.leaveDialog')).querySelectorAll('button')[1]!);
+    });
+    expect(count(client, 'leave')).toBe(1);
+    expect(count(client, 'dispose')).toBe(1);
+    await waitFor(() => expect(screen.queryByTestId('H-01.stillSeated')).toBeNull());
+    expect(document.activeElement?.textContent).toBe('Hi, Mina');
+  });
+
+  it('Leave between hands: no dialog, leave() + dispose once', async () => {
+    const client = between();
+    renderRoutes(seatedRoutes(client), '/app');
+    await act(async () => fireEvent.click(await screen.findByTestId('H-01.leaveTable')));
+    expect(screen.queryByTestId('H-01.leaveDialog')).toBeNull();
+    expect(count(client, 'leave')).toBe(1);
+    expect(count(client, 'dispose')).toBe(1);
+    await waitFor(() => expect(screen.queryByTestId('H-01.stillSeated')).toBeNull());
+  });
+
+  it('Leave while queued for the next hand: cancelWait(), no leave()', async () => {
+    const client = createFakeClient('waiting-next');
+    renderRoutes(seatedRoutes(client), '/app');
+    await act(async () => fireEvent.click(await screen.findByTestId('H-01.leaveTable')));
+    expect(count(client, 'cancelWait')).toBe(1);
+    expect(count(client, 'leave')).toBe(0);
+    expect(count(client, 'dispose')).toBe(1);
+  });
+
+  it('ja: 「まだテーブルに座っています。」 + 「テーブルに戻る」 + 「テーブルを離れる」', async () => {
+    renderRoutes(seatedRoutes(createFakeClient('my-turn')), '/app', { lang: 'ja' });
+    const banner = await screen.findByTestId('H-01.stillSeated');
+    expect(banner.textContent).toBe('まだテーブルに座っています。テーブルに戻るテーブルを離れる');
   });
 });

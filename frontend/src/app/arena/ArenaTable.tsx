@@ -1,0 +1,224 @@
+// A-02 arena spectator view (ui-spec A-02; FS-ARENA-2·3, US47 AC3·AC5·AC6·AC8, SS30, PH-13, MA-R1-06). It reuses the
+// table pieces (TableLayout, Felt, SeatRing, FeltCentre, HandResult, TableAnnouncer, CallCapNotice) with what a
+// spectator has instead of the player's: no action bar, menu, empty seats or hole cards of my own — SpectatorBar in
+// the bottom slot, the "Bots only · every card visible" chip in the HUD, every seat's cards from
+// view.arena.bots[].holeCards ONLY (the arena projection), ArenaMiniOdds by each seat and ArenaThoughtFeed (>= 1024 the
+// side panel, < 1024 under the felt). A spectator's act/chat are refused by session and never called here.
+// States: no view yet -> nothing for 300 ms (TableLoading) · snapshot.alert (E-ENG-INVARIANT) -> AlertScreen arena
+// variant (Resume · Stop watching) · E-PROJ-ARENA-DENIED -> ErrorState with "play yourself" and home · paused, pausing,
+// paused while away -> SpectatorBar + PausedAwayCard · a seat refilled by the arena -> "Refilled" for 2 s.
+// Hidden tab: session pauses the arena itself (W.VISIBILITY); this screen only remembers "hidden while it ran" to pick
+// the away wording, sends nothing, and never resumes on its own. P toggles Pause / Resume (not while pausing — no
+// cancel, F-JN-02).
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import type { PlayerView, RoomSettings } from '@checky/engine/protocol';
+import { defaults } from '@/config';
+import type { ArenaTableClient, BotDecider } from '@/session';
+import { CallCapNotice } from '../bots/CallCapNotice';
+import { useBotSpeech } from '../bots/useBotSpeech';
+import { useI18n } from '../i18n/useT';
+import { AlertScreen } from '../table/AlertScreen';
+import { Felt } from '../table/Felt';
+import { FeltCentre } from '../table/FeltCentre';
+import { pauseState } from '../table/format';
+import { HandResult } from '../table/HandResult';
+import { SeatRing } from '../table/SeatRing';
+import { TableActionsContext, type TableActions } from '../table/TableActionsContext';
+import { TableAnnouncer } from '../table/TableAnnouncer';
+import { TableLayout } from '../table/TableLayout';
+import { TableLoading } from '../table/TableLoading';
+import { useShortcuts } from '../table/useShortcuts';
+import { useTableClient } from '../table/useTableClient';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
+import { ErrorState } from '../ui/ErrorState';
+import { useMinWidth } from '../ui/useMinWidth';
+import { ArenaMiniOdds } from './ArenaMiniOdds';
+import { ArenaThoughtFeed, useArenaFeed } from './ArenaThoughtFeed';
+import { PausedAwayCard } from './PausedAwayCard';
+import { SpectatorBar } from './SpectatorBar';
+
+const REFILLED_MS = 2000;
+const noop = () => undefined;
+// A spectator controls nothing at the seats: the context only exists because SeatRing reads it (no popovers, no "+").
+const SPECTATOR: TableActions = {
+  role: 'guest',
+  host: null,
+  aiItem: null,
+  act: () => Promise.resolve({ ok: false, code: 'E-ROOM-BAD-TRANSITION' }),
+  sit: noop,
+  refill: noop,
+  pause: noop,
+  resume: noop,
+  setOption: noop,
+  requestLeave: noop,
+  closeRoom: noop,
+  addHouseBot: noop,
+  toggleMute: noop,
+  askKick: noop,
+  addAiBot: noop,
+  removeBot: noop,
+  editBot: noop,
+};
+
+/** The arena's settings (A-01 has no fields for them): DV2 blinds, DV3 default depth, live odds and chatter on. */
+export function arenaSettings(bots: number): RoomSettings {
+  return { seatCount: bots, sb: defaults.DV2.sb, bb: defaults.DV2.bb, startStack: defaults.DV2.bb * defaults.DV3.defaultBb, turnSeconds: 30, liveEquity: true, botChatter: true };
+}
+
+/** Seats whose stack came back from 0 (the arena refilled them at hand end), for 2 s. */
+function useRefilled(view: PlayerView | null): ReadonlySet<number> {
+  const prev = useRef(new Map<number, number>());
+  const [seats, setSeats] = useState<ReadonlySet<number>>(new Set());
+  useEffect(() => {
+    if (view === null) return undefined;
+    const back: number[] = [];
+    for (const s of view.seats) {
+      const stack = s.occupant?.stack ?? 0;
+      if (prev.current.get(s.seat) === 0 && stack > 0) back.push(s.seat);
+      prev.current.set(s.seat, stack);
+    }
+    if (back.length === 0) return undefined;
+    setSeats((cur) => new Set([...cur, ...back]));
+    const id = setTimeout(() => setSeats((cur) => new Set([...cur].filter((x) => !back.includes(x)))), REFILLED_MS);
+    return () => clearTimeout(id);
+  }, [view]);
+  return seats;
+}
+
+/** "Hidden while it ran": set when the tab hides with play running (or pausing), cleared once play runs again. */
+function useAway(view: PlayerView | null): { away: boolean; announce: boolean } {
+  const state = view === null ? 'running' : pauseState(view.room.paused, view.room.phase);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const [hiddenWhileRunning, setHidden] = useState(false);
+  const [announce, setAnnounce] = useState(false);
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') {
+        if (stateRef.current !== 'paused') setHidden(true);
+      } else {
+        setAnnounce(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  useEffect(() => {
+    if (state === 'running') {
+      setHidden(false);
+      setAnnounce(false);
+    }
+  }, [state]);
+  const away = hiddenWhileRunning && state === 'paused';
+  return { away, announce: away && announce };
+}
+
+export interface ArenaTableProps {
+  client: ArenaTableClient;
+  decider: BotDecider | null;
+  onLeave: () => void;
+  onOpenKeys: () => void;
+}
+
+export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableProps) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const snap = useTableClient(client);
+  const view = snap.view;
+  const wide = useMinWidth(1024);
+  const refilled = useRefilled(view);
+  const { away, announce } = useAway(view);
+  const speech = useBotSpeech(snap.chat, view, false);
+  // Held here, not in the feed: the feed moves between the side panel and the felt column at 1024 (a remount).
+  const feedEntries = useArenaFeed(view);
+  const toggle = useCallback(() => {
+    const v = client.getSnapshot().view;
+    if (v === null) return;
+    const state = pauseState(v.room.paused, v.room.phase);
+    if (state === 'running') client.pause();
+    else if (state === 'paused') client.resume();
+    // pending: nothing — the arena has no cancel (F-JN-02)
+  }, [client]);
+  useShortcuts(view !== null, { p: toggle });
+  const extra = useMemo(() => {
+    const m = new Map<number, ReactNode>();
+    for (const s of view?.seats ?? []) {
+      m.set(
+        s.seat,
+        <div className="flex flex-col items-center gap-1">
+          {view !== null ? <ArenaMiniOdds view={view} seat={s.seat} /> : null}
+          {refilled.has(s.seat) ? (
+            <Badge tone="info" caps={false} data-testid={`A-02.refilled${s.seat}`}>
+              {t('arena.refilled')}
+            </Badge>
+          ) : null}
+        </div>,
+      );
+    }
+    return m;
+  }, [view, refilled, t]);
+  const cards = useCallback((seat: number) => view?.arena?.bots.find((b) => b.seat === seat)?.holeCards ?? null, [view]);
+
+  if (snap.conn.error === 'E-PROJ-ARENA-DENIED') {
+    return (
+      <main className="min-h-dvh bg-background">
+        <ErrorState
+          testId="A-02.denied"
+          title={t('arena.denied')}
+          actions={
+            <>
+              <Button variant="primary" onClick={() => void navigate('/practice')} data-testid="A-02.playYourself">
+                {t('arena.playYourself')}
+              </Button>
+              <Button variant="ghost" onClick={onLeave} data-testid="A-02.home">
+                {t('notFound.cta')}
+              </Button>
+            </>
+          }
+        />
+      </main>
+    );
+  }
+  if (snap.alert !== null) return <AlertScreen code={snap.alert.code} onResume={() => client.resume()} exits={{ kind: 'arena', onLeave }} />;
+  if (view === null) return <TableLoading />;
+  const feed = <ArenaThoughtFeed entries={feedEntries} />;
+  return (
+    <TableActionsContext.Provider value={SPECTATOR}>
+      <TableLayout
+        seatCards
+        seatCount={view.seats.length}
+        hud={
+          <header className="z-(--z-hud) flex h-12 items-center justify-between gap-2 border-b border-border bg-background px-2 md:h-14 md:px-4" data-testid="A-02.hud">
+            <Button variant="ghost" size="sm" onClick={onLeave} data-testid="A-02.hudLeave">
+              {t('table.leave')}
+            </Button>
+            <Badge tone="info" caps={false} data-testid="A-02.badge">
+              {t('arena.badge')}
+            </Badge>
+            <span aria-hidden="true" className="w-11" />
+          </header>
+        }
+        banners={decider !== null ? <div className="mx-auto flex w-full max-w-table flex-col gap-2 px-2 pt-2 md:px-4"><CallCapNotice decider={decider} notices={snap.notices} view={view} onOpenKeys={onOpenKeys} /></div> : null}
+        overlay={away ? <PausedAwayCard onResume={() => client.resume()} announce={announce} /> : null}
+        side={wide ? feed : null}
+        felt={
+          <Felt>
+            <SeatRing view={view} phase={view.room.phase} bots={{ speech, leaving: new Set(), extra, cards }} />
+            <FeltCentre view={view} />
+          </Felt>
+        }
+        heroCards={null}
+        heroInfo={
+          <>
+            <HandResult view={view} />
+            {wide ? null : <div className="flex max-h-80 w-full flex-col overflow-hidden rounded-md bg-surface">{feed}</div>}
+          </>
+        }
+        actionBar={<SpectatorBar view={view} away={away} onPause={() => client.pause()} onResume={() => client.resume()} onLeave={onLeave} />}
+      />
+      <TableAnnouncer view={view} myTurn={null} />
+    </TableActionsContext.Provider>
+  );
+}

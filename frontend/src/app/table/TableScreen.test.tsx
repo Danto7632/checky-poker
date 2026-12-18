@@ -570,6 +570,7 @@ describe('table column and felt budget (F-JN-B1)', () => {
     const pills = [...document.querySelectorAll('[data-pill-anchor]')];
     expect(pills).toHaveLength(betting.seats.filter((s) => s.occupant?.inHand).length);
     expect(pills.length).toBeGreaterThanOrEqual(4);
+    expect(pills.some((p) => p.getAttribute('data-pill-anchor') === 'above')).toBe(true); // the ⑤ branch below runs
     for (const pill of pills) {
       const place = pill.parentElement!;
       const seat = Number(place.dataset.testid!.replace('T-01.place', ''));
@@ -577,6 +578,11 @@ describe('table column and felt budget (F-JN-B1)', () => {
       expect(place.dataset.testid, `pill parent of seat ${seat}`).toBe(`T-01.place${seat}`);
       expect(pill.getAttribute('data-pill-anchor')).toBe(anchor);
       expect(pill.className).toContain(anchor === 'above' ? 'bottom-full' : 'top-0');
+      // AC-22 ⑤ (close3 review O-4): the above anchor sits 4 px over the block — mb-1, nothing else.
+      if (anchor === 'above') {
+        expect(pill.className.split(' ')).toContain('mb-1');
+        expect(pill.className.split(' ').filter((c) => /^mb-/.test(c))).toEqual(['mb-1']);
+      }
       // Beside = 4 px outside the turn ring (TurnTimer -inset-1 = 4 px outset), not 4 px from the avatar (lead R1-L16).
       if (anchor !== 'above') expect(pill.className).toContain(`${anchor === 'left' ? 'right' : 'left'}-[calc(50%+var(--avatar)/2+var(--s-2))]`);
       expect(pill.querySelector('[data-bet-pill]')).not.toBeNull();

@@ -35,7 +35,8 @@ export interface TableLayoutProps {
   actionBar: ReactNode;
   /** Banners under the HUD (friend room: reconnecting, host isolated, closing after this hand, cancelled hand). */
   banners?: ReactNode;
-  /** Centred over the felt (R-02 InviteCard, the guest's "Waiting for the host to start"). */
+  /** Centred over the felt (R-02 InviteCard, the guest's "Waiting for the host to start"); the felt stays clickable
+   *  around it — only the overlay's own elements take the pointer. */
   overlay?: ReactNode;
   /** The >= 1024 side panel, 360 wide (ChatPanel); below 1024 the screen puts it in a bottom sheet instead. */
   side?: ReactNode;
@@ -59,7 +60,11 @@ export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners
           <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-4 pt-20 pb-2 md:pt-22" data-testid="T-01.scroll" data-seat-cards={seatCards}>
             <div className="relative mt-auto flex w-full justify-center pb-18 md:pb-22" style={{ '--felt-cap': feltCap(seatCount) } as CSSProperties} data-testid="T-01.feltRow">
               {felt}
-              {overlay !== null ? <div className="absolute inset-0 z-(--z-panel) flex items-center justify-center p-2" data-testid="T-01.overlay">{overlay}</div> : null}
+              {/* The wrapper only centres the card over the felt; it is transparent and covers the whole felt row, so it
+                  must not take the pointer (pointer-events-none) — otherwise the empty seats' "+" that show around the
+                  R-02 card cannot be clicked while the room waits (MS-R2 run 1 D-1, lead R2-L4). Its children (the card,
+                  the guest's waiting line, the arena's PausedAwayCard) take it back (*:pointer-events-auto). */}
+              {overlay !== null ? <div className="pointer-events-none absolute inset-0 z-(--z-panel) flex items-center justify-center p-2 *:pointer-events-auto" data-testid="T-01.overlay">{overlay}</div> : null}
             </div>
             <div className="mb-auto flex min-h-(--hero-min-h) w-full max-w-table flex-wrap items-start justify-center gap-4 md:-mt-22 md:grid md:grid-cols-(--hero-cols) md:gap-0" data-testid="T-01.hero" data-odds={heroOdds ? 'on' : 'off'}>
               <div className="flex justify-center md:justify-end md:pr-2">{heroCards}</div>

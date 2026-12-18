@@ -63,7 +63,7 @@ function HostRoom({ room }: { room: HostRoomState }) {
   }
   const summary = snap.closed ?? (snap.conn.stage === 'failed' ? crashSummary(snap.view, room.settings) : null);
   if (summary !== null) {
-    return <RoomClosedSummary summary={summary} onNewRoom={() => newRoom(summary.settings)} onPractice={() => leaveTo('/practice')} onHome={() => leaveTo('/app')} />;
+    return <RoomClosedSummary summary={summary} lastView={snap.view} onNewRoom={() => newRoom(summary.settings)} onPractice={() => leaveTo('/practice')} onHome={() => leaveTo('/app')} />;
   }
   if (snap.view === null) {
     return (
@@ -87,6 +87,7 @@ function HostRoom({ room }: { room: HostRoomState }) {
         onLeave={askClose}
         onRestart={noop}
         devTap={game.kind === 'ready' ? () => game.game.devTap(room.client) : undefined}
+        bots={{ decider: room.decider ?? null, ai: game.kind === 'ready' ? game.game.ai : null }}
       />
       <CloseRoomDialog
         open={closeOpen || guard.blocked}

@@ -15,6 +15,8 @@ export interface SegmentedOption<V extends string> {
   label: string;
   srLabel?: string | undefined;
   testId?: string | undefined;
+  /** Not choosable now (e.g. PR-01 "AI bots" without a key); the reason is next to the control. */
+  disabled?: boolean | undefined;
 }
 
 export interface SegmentedProps<V extends string> {
@@ -50,7 +52,8 @@ export function Segmented<V extends string>({ label, options, value, onChange, d
             value={o.value}
             aria-label={o.srLabel}
             data-testid={o.testId}
-            className="num min-h-11 max-w-full grow basis-14 border-b-2 break-words break-keep border-transparent px-3 text-body text-muted-foreground transition-colors motion-transition hover:text-foreground data-[state=checked]:border-foreground data-[state=checked]:bg-ink-700 data-[state=checked]:text-foreground"
+            disabled={o.disabled}
+            className="num min-h-11 max-w-full grow basis-14 border-b-2 break-words break-keep border-transparent px-3 text-body text-muted-foreground transition-colors motion-transition hover:text-foreground data-[state=checked]:border-foreground data-[state=checked]:bg-ink-700 data-[state=checked]:text-foreground disabled:opacity-45"
           >
             {o.label}
           </RadioGroup.Item>

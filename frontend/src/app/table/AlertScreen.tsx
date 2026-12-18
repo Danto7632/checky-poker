@@ -1,6 +1,7 @@
 // E-ENG-INVARIANT (snapshot.alert, screen — ui-spec X-01 E-ENG-INVARIANT): the engine voided the hand (stacks back to
 // the hand start) and paused the room. The contract (MA-R1-06) says the room is NOT closed: Resume continues. Exits by
-// room: practice — Start again (a new table with the same settings) and Leave; friend-room host — Close room… (R-08).
+// room: practice — Start again (a new table with the same settings) and Leave; friend-room host — Close room… (R-08);
+// arena (MA-R1-06, 3-3 AC-15) — Stop watching.
 // A guest never gets this screen (no alert; the table shows the "cancelled" banner and the paused pill). Icon --warn:
 // chips are restored and play can go on. Details carry the code and a copyable diagnostics text (codes and timings
 // only).
@@ -15,7 +16,7 @@ export interface AlertScreenProps {
   code: ErrorCode;
   onResume: () => void;
   /** Practice: Start again + Leave. Friend host: Close room… */
-  exits: { kind: 'practice'; onRestart: () => void; onLeave: () => void } | { kind: 'host'; onCloseRoom: () => void };
+  exits: { kind: 'practice'; onRestart: () => void; onLeave: () => void } | { kind: 'host'; onCloseRoom: () => void } | { kind: 'arena'; onLeave: () => void };
 }
 
 export function AlertScreen({ code, onResume, exits }: AlertScreenProps) {
@@ -57,6 +58,10 @@ export function AlertScreen({ code, onResume, exits }: AlertScreenProps) {
                   {t('table.leave')}
                 </Button>
               </>
+            ) : exits.kind === 'arena' ? (
+              <Button variant="ghost" onClick={exits.onLeave} data-testid="T-01.alertLeave">
+                {t('arena.leave')}
+              </Button>
             ) : (
               <Button variant="ghost" onClick={exits.onCloseRoom} data-testid="T-01.alertClose">
                 {t('menu.close')}

@@ -22,9 +22,7 @@ import { useT } from '../i18n/useT';
 import { Button } from '../ui/Button';
 import { Skeleton } from '../ui/Skeleton';
 import { showToast } from '../ui/Toast';
-import { copyText } from './copy';
-
-const COPIED_MS = 2000;
+import { COPIED_MS, copyText } from './copy';
 
 export interface InviteCardProps {
   /** null = R-02 opening: the code exists but the room is not reachable yet (conn opening_room), so it is withheld. */

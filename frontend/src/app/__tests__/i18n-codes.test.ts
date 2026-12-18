@@ -100,6 +100,17 @@ describe('C11 contract codes -> i18n', () => {
       ['notice.N-OTHER-TAB', 'err.E-JOIN-OTHER-TAB'],
       ['notice.N-PAUSED', 'table.paused'],
       ['table.waitingHost', 'invite.waitingHost'],
+      // LLM table screens (story 3-3): K-01 result lines, K-02, T-04 and A-02 (exceptions.md 2.8).
+      ['err.E-LLM-AUTH', 'keys.err.auth'],
+      ['err.E-LLM-FORBIDDEN', 'keys.err.forbidden'],
+      ['err.E-LLM-RATE', 'keys.err.rate'],
+      ['err.E-LLM-SERVER', 'keys.err.server'],
+      ['err.E-LLM-NETWORK', 'keys.err.network'],
+      ['err.E-LLM-TIMEOUT', 'keys.err.timeout'],
+      ['err.E-KEY-STORAGE', 'keys.err.storage'],
+      ['err.E-LLM-LOCAL-BLOCKED', 'local.err'],
+      ['err.E-LLM-NO-KEY', 'addSeat.ai.noKey'],
+      ['err.E-PROJ-ARENA-DENIED', 'arena.denied'],
     ];
     for (const d of Object.values(dicts)) for (const [canonical, alias] of aliases) expect(d[alias], alias).toBe(d[canonical]);
   });

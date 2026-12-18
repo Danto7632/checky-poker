@@ -6,7 +6,11 @@
 // died); E-ENG-INVARIANT never closes a room (MA-R1-06).
 // "Same settings, new room" hands the caller closed.settings; bots do not follow (SS12 rule 6), and the caller
 // disposes the old client first.
-import type { RoomSummary } from '@checky/engine/protocol';
+// Bot badges: RoomSummary.seats says only kind 'bot' (no engine or provider — the contract stays as is, lead R2-L5), so
+// the badge reads the BotInfo of the same seat in the last view this client holds, when that seat's occupant is a bot
+// with the same name (a bot swapped in later must not lend its badge). Not found (no view yet, a different bot, a
+// crash before any view): the plain default badge, "House".
+import type { BotInfo, PlayerView, RoomSummary } from '@checky/engine/protocol';
 import { BotBadge } from '../bots/BotBadge';
 import { useI18n, type MessageKey } from '../i18n/useT';
 import { formatChips } from '../table/format';
@@ -22,12 +26,20 @@ const TITLE: Record<RoomSummary['reason'], MessageKey> = {
 
 export interface RoomClosedSummaryProps {
   summary: RoomSummary;
+  /** The client's last view (ClientSnapshot.view — the session keeps it after H.CLOSED); null when there is none. */
+  lastView: PlayerView | null;
   onNewRoom: () => void;
   onPractice: () => void;
   onHome: () => void;
 }
 
-export function RoomClosedSummary({ summary, onNewRoom, onPractice, onHome }: RoomClosedSummaryProps) {
+/** The BotInfo of `seat` in the last view if the same bot (kind and name) still sat there, else null. */
+export function summaryBot(lastView: PlayerView | null, seat: number, name: string): BotInfo | null {
+  const occ = lastView?.seats.find((s) => s.seat === seat)?.occupant ?? null;
+  return occ !== null && occ.kind === 'bot' && occ.name === name ? occ.bot : null;
+}
+
+export function RoomClosedSummary({ summary, lastView, onNewRoom, onPractice, onHome }: RoomClosedSummaryProps) {
   const { t, lang } = useI18n();
   return (
     <main className="flex min-h-dvh justify-center bg-background px-4 py-10" data-testid="R-07.screen">
@@ -49,18 +61,21 @@ export function RoomClosedSummary({ summary, onNewRoom, onPractice, onHome }: Ro
             </tr>
           </thead>
           <tbody>
-            {summary.seats.map((s) => (
-              <tr key={s.seat} className="border-t border-border">
-                <td className="py-2">{s.seat + 1}</td>
-                <td className="py-2">
-                  <span className="inline-flex items-center gap-2">
-                    {s.name}
-                    {s.kind === 'bot' ? <BotBadge /> : null}
-                  </span>
-                </td>
-                <td className="py-2 text-right">{formatChips(s.finalStack, lang)}</td>
-              </tr>
-            ))}
+            {summary.seats.map((s) => {
+              const bot = s.kind === 'bot' ? summaryBot(lastView, s.seat, s.name) : null;
+              return (
+                <tr key={s.seat} className="border-t border-border">
+                  <td className="py-2">{s.seat + 1}</td>
+                  <td className="py-2">
+                    <span className="inline-flex items-center gap-2">
+                      {s.name}
+                      {s.kind === 'bot' ? <BotBadge engine={bot?.engine} provider={bot?.provider} /> : null}
+                    </span>
+                  </td>
+                  <td className="py-2 text-right">{formatChips(s.finalStack, lang)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         <p className="text-body text-muted-foreground">{t('closed.hands', { n: new Intl.NumberFormat(lang).format(summary.handsPlayed) })}</p>

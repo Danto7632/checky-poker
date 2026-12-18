@@ -2,7 +2,11 @@
 // Middle: the room chip — practice "Practice · 50/100" (no code); friend room "Blinds 50/100 · K7QX2-MA9XP", a button
 // that opens the menu (its Room section has Copy invite link: the address bar is never an invite). Right:
 //   practice     PauseControl in the connection dot's place (>= 768) + menu
-//   friend room  the connection dot ("Connected" / "Reconnecting…", label from 768) + chat (< 1024 only, with its
+//   friend room  the connection dot (label from 768; w5-r2-design-pre section 5, O-R1-13): green "Connected" only
+//                while this device's link to the room is really up; "Reconnecting…" (--warn) while reconnecting
+//                (offline included), during R-06 (host_lost — the guest is trying to get back) and while the host is
+//                isolated; "Opening…" (--text-subtle) while the host's room opens. Not live: R-06 and the banners
+//                speak for those states. Then chat (< 1024 only, with its
 //                unread badge, "9+" at most — the side panel shows chat from 1024) + menu. No pause control here
 //                for the host either (ui-spec pause table: the dot owns this place; the slot pill and the menu pause).
 // No refill button (R0-L25).
@@ -15,10 +19,18 @@ import { formatChips, mustRefill } from './format';
 import { PauseControl } from './PauseControl';
 import { useTableActions } from './TableActionsContext';
 
+export type HudConnection = 'connected' | 'reconnecting' | 'opening';
+
+const DOT: Record<HudConnection, { dot: string; key: 'table.connected' | 'seat.reconnecting' | 'create.opening' }> = {
+  connected: { dot: 'bg-good', key: 'table.connected' },
+  reconnecting: { dot: 'bg-warn', key: 'seat.reconnecting' },
+  opening: { dot: 'bg-subtle', key: 'create.opening' },
+};
+
 export interface HudFriend {
   /** XXXXX-XXXXX, or null (shown as "—") while the host's room opens: the code exists, but R-02 loading withholds it. */
   code: string | null;
-  reconnecting: boolean;
+  connection: HudConnection;
   /** < 1024: the chat bottom sheet. */
   chat: { unread: number; onOpen: () => void };
 }
@@ -50,9 +62,9 @@ export function TableHud({ view, onOpenMenu, friend = null }: { view: PlayerView
           <PauseControl paused={view.room.paused} phase={view.room.phase} mustRefill={mustRefill(view)} onPause={actions.pause} onResume={actions.resume} />
         ) : (
           <>
-            <span className="flex items-center gap-2 px-1 text-small text-muted-foreground" data-testid="T-01.connection" data-state={friend.reconnecting ? 'reconnecting' : 'connected'}>
-              <span aria-hidden="true" className={`size-2 rounded-pill ${friend.reconnecting ? 'bg-warn' : 'bg-good'}`} />
-              <span className="sr-only md:not-sr-only">{t(friend.reconnecting ? 'seat.reconnecting' : 'table.connected')}</span>
+            <span className="flex items-center gap-2 px-1 text-small text-muted-foreground" data-testid="T-01.connection" data-state={friend.connection}>
+              <span aria-hidden="true" className={`size-2 rounded-pill ${DOT[friend.connection].dot}`} />
+              <span className="sr-only md:not-sr-only">{t(DOT[friend.connection].key)}</span>
             </span>
             <span className="relative lg:hidden">
               <IconButton

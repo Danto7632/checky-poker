@@ -27,7 +27,7 @@ export function useFriendToasts(snap: ClientSnapshot, role: 'host' | 'guest', no
       seen.current.add(k);
       if (n.code === 'N-RESUMED' && role === 'guest') notify(t('notice.N-RESUMED'));
       if (n.code === 'N-BLINDS-NEXT') {
-        const line = noticeLine(n, snap.view, t, lang);
+        const line = noticeLine(n, null, t, lang); // N-BLINDS-NEXT names no seat
         if (line !== null) notify(line);
       }
     }

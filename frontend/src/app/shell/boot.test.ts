@@ -79,6 +79,25 @@ describe('app.html (CSP, ADR-0014)', () => {
     expect(html).not.toMatch(/\sstyle\s*=/i);
     expect(html).not.toMatch(/<script\b(?![^>]*\bsrc=)[^>]*>/i); // and no inline script
     expect(html).toContain('class="cp-boot-fallback"');
-    expect(readRepoFile('frontend/src/styles/theme.css')).toMatch(/\.cp-boot-fallback \{[^}]*animation: cp-boot-show 0s linear 3s forwards;/);
+    expect(readRepoFile('frontend/src/styles/theme.css')).toMatch(/\.cp-boot-fallback \{[^}]*animation: cp-boot-show 0s linear 5s forwards;/);
+  });
+
+  // O-R1-14 (w5-r2-design-pre section 6.1): a sentence that stays true whenever it shows — "starting", then what to do.
+  it('the static boot notice reads the w5-r2-design-pre 6.1 copy in en and ja (threshold 5 s above)', () => {
+    const html = readRepoFile('frontend/app.html');
+    const text = (lang: string) => {
+      const section = new RegExp(`<section lang="${lang}">([\\s\\S]*?)</section>`).exec(html)?.[1] ?? '';
+      return [...section.matchAll(/<(h1|p|a)[^>]*>([^<]+)</g)].map((m) => m[2]!.trim());
+    };
+    expect(text('en')).toEqual([
+      'Checky Poker is starting…',
+      "If it doesn't open, check your internet connection and reload. If it still doesn't open, your browser may be out of date or blocking scripts — update it or try another browser.",
+      'Reload',
+    ]);
+    expect(text('ja')).toEqual([
+      'チェッキーポーカーを起動しています…',
+      '開かない場合は、インターネット接続を確認して再読み込みしてください。それでも開かない場合は、ブラウザが古いか、スクリプトがブロックされている可能性があります。更新するか、別のブラウザで試してください。',
+      '再読み込み',
+    ]);
   });
 });

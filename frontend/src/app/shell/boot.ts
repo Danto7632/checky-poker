@@ -8,6 +8,10 @@
 // stay (strip_on_boot: false). If sessionStorage is unavailable the secret still lives in `bootDestination` for this
 // page, and the hash is removed anyway: keeping a secret off the URL matters more than surviving a reload.
 //
+// Later fragment changes (lead kickoff L2 (b), w5-r2-design-pre 4.1): an address-bar edit of /join#CODE in a tab that
+// is already open fires `hashchange`, not a load. The same capture runs then — the secret leaves the URL at once —
+// and subscribers (JoinScreen) hear that a new invite is waiting in cp.boot.v1.
+//
 // This file must stay import-free so nothing can run before it.
 export interface BootDestination {
   /** Path the app was opened on, e.g. "/join". */
@@ -56,6 +60,25 @@ export function captureBootDestination(env: BootEnv = defaultEnv()): BootDestina
 
 export const bootDestination: BootDestination =
   typeof window === 'undefined' ? { route: '/', secret: null } : captureBootDestination();
+
+const inviteListeners = new Set<() => void>();
+
+/** Called on every later `hashchange`: captures like a first load; a /join secret becomes this page's invite. */
+export function onHashChange(env: BootEnv = defaultEnv()): void {
+  const next = captureBootDestination(env);
+  if (next.route !== '/join' || next.secret === null) return;
+  bootDestination.route = next.route;
+  bootDestination.secret = next.secret;
+  for (const l of [...inviteListeners]) l();
+}
+
+/** JoinScreen: hear about an invite that arrived after the page loaded (read it with readBootInvite). */
+export function subscribeBootInvite(listener: () => void): () => void {
+  inviteListeners.add(listener);
+  return () => void inviteListeners.delete(listener);
+}
+
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => onHashChange());
 
 /**
  * The invite code moved off the URL at boot (/join#CODE): sessionStorage cp.boot.v1 — it survives a reload until the

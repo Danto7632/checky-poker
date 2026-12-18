@@ -156,9 +156,96 @@ describe('pause in a friend room (AC-7, AC-15 1: the same pause table; the slot 
   });
 });
 
+// 3-3 AC-22 ② + O-R1-13 (w5-r2-design-pre 2.4, 5): a guest that comes back (its own tab froze) is `reconnecting`, never
+// R-06; the banner only when that lasts over 300 ms; the toast "You're back in your seat." either way; R-06 and "The
+// host is back" stay for a host that went quiet. The HUD dot is green only while the link is really up.
+describe('coming back to the seat (AC-22 ②) and the HUD dot (O-R1-13)', () => {
+  const RECONNECTING = (s: ClientSnapshot): ClientSnapshot => ({ ...s, conn: { ...s.conn, stage: 'reconnecting', reconnecting: true, error: null } });
+  const READY = (s: ClientSnapshot): ClientSnapshot => ({ ...s, conn: { ...s.conn, stage: 'ready', reconnecting: false, error: null, hostLost: null } });
+
+  it.each(['en', 'ja'] as const)('ready -> reconnecting 200 ms -> ready (%s): no banner, no R-06, the back-in-seat toast once', async (lang) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const client = liveClient('my-turn');
+    show(client, 'guest', { lang });
+    act(() => client.push(RECONNECTING));
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.queryByTestId('T-01.reconnecting')).toBeNull();
+    expect(screen.getByTestId('T-01.connection').dataset.state).toBe('reconnecting');
+    act(() => client.push(READY));
+    act(() => vi.advanceTimersByTime(400));
+    expect(screen.queryByTestId('T-01.reconnecting')).toBeNull();
+    expect(screen.queryByTestId('R-06.card')).toBeNull();
+    await waitFor(() => expect(toasts()).toEqual([lang === 'en' ? "You're back in your seat." : '席に戻りました。']));
+    expect(screen.getByTestId('T-01.connection').dataset.state).toBe('connected');
+  });
+
+  it('ready -> reconnecting 800 ms -> ready: the banner from 300 ms, gone with ready; one toast', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const client = liveClient('my-turn');
+    show(client, 'guest');
+    act(() => client.push(RECONNECTING));
+    act(() => vi.advanceTimersByTime(299));
+    expect(screen.queryByTestId('T-01.reconnecting')).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByTestId('T-01.reconnecting').textContent).toBe('Reconnecting… Your seat is kept.');
+    act(() => vi.advanceTimersByTime(500));
+    act(() => client.push(READY));
+    expect(screen.queryByTestId('T-01.reconnecting')).toBeNull();
+    await waitFor(() => expect(toasts()).toEqual(["You're back in your seat."]));
+  });
+
+  it('reconnecting + E-NET-OFFLINE: "offline" at once; back online (still reconnecting): the same node, new sentence', () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const client = liveClient('my-turn');
+    show(client, 'guest');
+    act(() => client.push((s) => ({ ...RECONNECTING(s), conn: { ...RECONNECTING(s).conn, error: 'E-NET-OFFLINE' } })));
+    const banner = screen.getByTestId('T-01.reconnecting');
+    expect(banner.textContent).toBe("You're offline. Reconnecting when the network is back.");
+    act(() => client.push(RECONNECTING));
+    act(() => vi.advanceTimersByTime(50));
+    expect(screen.getByTestId('T-01.reconnecting')).toBe(banner);
+    expect(banner.textContent).toBe('Reconnecting… Your seat is kept.');
+  });
+
+  it('regression: ready -> host_lost -> ready still shows R-06 and "The host is back — game on."; the dot reads Reconnecting… meanwhile', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(1_000_000);
+    const client = liveClient('my-turn');
+    show(client, 'guest');
+    act(() => client.push((s) => ({ ...s, conn: { ...s.conn, stage: 'host_lost', hostLost: { startedAtMs: Date.now(), deadlineMs: Date.now() + 30000 } } })));
+    expect(screen.getByTestId('R-06.card')).toBeTruthy();
+    const dot = screen.getByTestId('T-01.connection');
+    expect(dot.dataset.state).toBe('reconnecting');
+    expect(dot.textContent).toBe('Reconnecting…');
+    expect(dot.querySelector('[aria-hidden="true"]')?.className).toContain('bg-warn');
+    act(() => client.push(READY));
+    await waitFor(() => expect(toasts()).toEqual(['The host is back — game on.']));
+  });
+
+  it.each([
+    ['ready', (s: ClientSnapshot) => s, 'host', 'connected', 'bg-good', 'Connected', '接続中'],
+    ['reconnecting (offline included)', RECONNECTING, 'guest', 'reconnecting', 'bg-warn', 'Reconnecting…', '再接続中…'],
+    ['host_lost (R-06)', (s: ClientSnapshot) => ({ ...s, conn: { ...s.conn, stage: 'host_lost' as const, hostLost: { startedAtMs: 1, deadlineMs: 30001 } } }), 'guest', 'reconnecting', 'bg-warn', 'Reconnecting…', '再接続中…'],
+    ['host isolated (selfOnline false)', (s: ClientSnapshot) => ({ ...s, host: { ...s.host!, selfOnline: false } }), 'host', 'reconnecting', 'bg-warn', 'Reconnecting…', '再接続中…'],
+    ['host opening_room', (s: ClientSnapshot) => ({ ...s, conn: { ...s.conn, stage: 'opening_room' as const } }), 'host', 'opening', 'bg-subtle', 'Opening…', '作成中…'],
+  ] as const)('HUD dot: %s -> %s', (_, edit, role, state, dot, en, ja) => {
+    for (const lang of ['en', 'ja'] as const) {
+      show(editedClient('my-turn', edit), role, { lang });
+      const el = screen.getByTestId('T-01.connection');
+      expect(el.dataset.state).toBe(state);
+      expect(el.querySelector('[aria-hidden="true"]')?.className).toContain(dot);
+      expect(el.textContent).toBe(lang === 'en' ? en : ja);
+      cleanup();
+    }
+  });
+});
+
 describe('connection states (AC-7 US14 AC3/AC5, AC-8 US15 AC1/AC2, US16 AC2)', () => {
-  it('reconnecting: the warn banner, the HUD dot, the seat chip, and the bottom slot cannot be used (inert)', () => {
+  it('reconnecting: the warn banner (after 300 ms), the HUD dot, the seat chip, and the bottom slot cannot be used (inert)', () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     show(createFakeClient('reconnecting'), 'guest');
+    expect(screen.queryByTestId('T-01.reconnecting')).toBeNull(); // w5-r2-design-pre 2.2: no flash under 300 ms
+    act(() => vi.advanceTimersByTime(300));
     expect(screen.getByTestId('T-01.reconnecting').textContent).toBe('Reconnecting… Your seat is kept.');
     expect(screen.getByTestId('T-01.connection').dataset.state).toBe('reconnecting');
     const slot = screen.getByTestId('T-01.slot');
@@ -215,13 +302,20 @@ describe('connection states (AC-7 US14 AC3/AC5, AC-8 US15 AC1/AC2, US16 AC2)', (
     expect(region.getAttribute('aria-live')).toBe('assertive');
     expect(region.textContent).toBe(''); // in the DOM empty first, filled on the next tick
     const announced: string[] = [];
-    for (let i = 0; i < 30; i++) {
-      act(() => vi.advanceTimersByTime(1000));
+    let emptied = 0;
+    let last = '';
+    // Quarter-second samples: each sentence stays 1 s and the region empties again (3-3 AC-22 ③).
+    for (let i = 0; i < 120; i++) {
+      act(() => vi.advanceTimersByTime(250));
       const said = region.textContent ?? '';
       if (said !== '' && announced.at(-1) !== said) announced.push(said);
-      if (i === 19) expect(banner.textContent).toContain(ISOLATED[lang].at20); // t = 20 s -> 10 left
+      if (said === '' && last !== '') emptied += 1;
+      last = said;
+      if (i === 79) expect(banner.textContent).toContain(ISOLATED[lang].at20); // t = 20 s -> 10 left
     }
     expect(announced).toEqual([ISOLATED[lang].entry, ...ISOLATED[lang].left]);
+    expect(emptied).toBe(3);
+    expect(region.textContent).toBe('');
   });
 
   it('toasts: back in my seat after reconnecting, the host back after R-06, N-RESUMED for a guest, N-BLINDS-NEXT once', async () => {

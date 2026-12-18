@@ -1,9 +1,17 @@
 // S-01 profile + language (FS-SET-1, US2 AC3, US43 AC4/AC1).
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { GameServices } from '../game-services';
 import { AppShell } from '../shell/AppShell';
+import { fakeAi } from '../testing/fake-ai';
 import { renderRoutes } from '../testing/render';
 import { SettingsScreen } from './SettingsScreen';
+
+// The #keys cards read the BYOK API from game services: a fake one (no Web Storage, no provider).
+vi.mock('../composition', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../composition')>();
+  return { ...real, loadGameServices: () => Promise.resolve({ ai: fakeAi() } as unknown as GameServices) };
+});
 
 afterEach(() => {
   cleanup();
@@ -55,5 +63,31 @@ describe('SettingsScreen / ProfileSection', () => {
     cleanup();
     renderRoutes(routes(), '/settings', { storage: h.storage, services: h.services, profile: null });
     expect(await screen.findByRole('heading', { level: 1, name: '設定' })).toBeTruthy();
+  });
+});
+
+// Review m-9 (story 3-3 S-01 "#keys: scroll and focus"): #keys moves focus to its heading; the key cards come after
+// S-01 is drawn and push #help down, so the hash's section is scrolled to again once they are shown.
+describe('S-01 hash sections', () => {
+  const scrolled = vi.fn<(this: Element) => void>();
+  const real = Element.prototype.scrollIntoView;
+  afterEach(() => {
+    Element.prototype.scrollIntoView = real;
+    scrolled.mockReset();
+  });
+
+  it('#keys: the "AI keys" heading has focus once the screen is up', async () => {
+    renderRoutes(routes(), '/settings#keys');
+    await screen.findByTestId('K-01.cardOpenai');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'AI keys' }));
+  });
+
+  it('#help: scrolled to on open and again after the key cards are drawn; focus stays where it was', async () => {
+    Element.prototype.scrollIntoView = scrolled;
+    renderRoutes(routes(), '/settings#help');
+    await screen.findByTestId('K-01.cardOpenai');
+    const help = document.getElementById('help');
+    expect(scrolled.mock.contexts.filter((el) => el === help).length).toBeGreaterThanOrEqual(2);
+    expect(document.activeElement).toBe(document.body);
   });
 });

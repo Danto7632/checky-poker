@@ -14,13 +14,17 @@ export function fakeView(scenario: string): PlayerView {
   return view;
 }
 
-type Commands = Omit<TableActions, 'role' | 'host'>;
-export type StubActions = { [K in keyof Commands]: Mock<Commands[K]> } & Pick<TableActions, 'role' | 'host'>;
+type Commands = Omit<TableActions, 'role' | 'host' | 'aiItem'>;
+export type StubActions = { [K in keyof Commands]: Mock<Commands[K]> } & Pick<TableActions, 'role' | 'host' | 'aiItem'>;
 
-export function stubActions(over: Partial<Pick<TableActions, 'role' | 'host'>> = {}): StubActions {
+export function stubActions(over: Partial<Pick<TableActions, 'role' | 'host' | 'aiItem'>> = {}): StubActions {
   return {
     role: over.role ?? 'practice',
     host: over.host ?? null,
+    aiItem: over.aiItem ?? null,
+    addAiBot: vi.fn<TableActions['addAiBot']>(),
+    removeBot: vi.fn<TableActions['removeBot']>(),
+    editBot: vi.fn<TableActions['editBot']>(),
     closeRoom: vi.fn<TableActions['closeRoom']>(),
     addHouseBot: vi.fn<TableActions['addHouseBot']>(),
     toggleMute: vi.fn<TableActions['toggleMute']>(),

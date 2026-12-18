@@ -151,6 +151,24 @@ describe('conn.stage -> screen, and the exits', () => {
     expect(disposed(made[0]!)).toBe(1);
   });
 
+  // 3-3 AC-22 ⑥ (close review O-?): ConnectFailure is keyed by its client. Offline at the first failure -> the relay
+  // wording; back online, Try again, and the new client fails at once (no R-03 in between): its own reading — direct.
+  it('AC-22 ⑥: a retried client that fails at once gets a fresh R-04 (the old offline reading does not stay)', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    try {
+      const order = ['join-failed:E-NET-ICE-FAILED', 'join-failed:E-NET-ICE-FAILED'];
+      await join(() => order.shift()!);
+      expect(await screen.findByTestId('R-04.relay')).toBeTruthy();
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+      fireEvent.click(screen.getByTestId('R-04.retry'));
+      expect(await screen.findByTestId('R-04.direct')).toBeTruthy();
+      expect(screen.queryByTestId('R-04.relay')).toBeNull();
+      expect(made).toHaveLength(2);
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    }
+  });
+
   it('R-05 other tab: "Use this tab" makes a new client (this tab becomes the later connection)', async () => {
     const order = ['join-failed:E-JOIN-OTHER-TAB', 'waiting-next'];
     await join(() => order.shift()!);

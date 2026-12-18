@@ -29,6 +29,14 @@ import { useT } from '../i18n/useT';
 import { ConfirmDialog } from '../ui/Dialog';
 import { renderRoutes, type Harness } from './render';
 import { sittingOutClient } from './table-fixtures';
+import { ArenaSetup } from '../arena/ArenaSetup';
+import { ArenaTable } from '../arena/ArenaTable';
+import { AddBotSheet } from '../bots/AddBotSheet';
+import { practiceAi } from '../practice/PracticeSetup';
+import { KeysSheet } from '../settings/KeysSection';
+import { fakeAi, fakeDecider } from './fake-ai';
+import { useTableSession } from '../room/TableSessionProvider';
+import { useEffect } from 'react';
 
 export const MC: DecisionMetrics = {
   equity: { value: 0.241, method: 'mc', samples: 10000, halfWidth95: 0.0237, opponents: 3 },
@@ -55,6 +63,23 @@ function KickConfirm() {
   const t = useT();
   return <ConfirmDialog open onOpenChange={vi.fn()} title={t('kick.title', { name: 'Kenji' })} body={t('kick.body')} safeLabel={t('common.cancel')} confirmLabel={t('kick.cta')} onConfirm={vi.fn()} testId="T-01.kickDialog" />;
 }
+/** H-01 with a seated guest client: the "still seated" banner (3-3 AC-20). */
+function SeatedHome() {
+  const { begin } = useTableSession();
+  useEffect(() => begin({ role: 'guest', client: createFakeClient('my-turn'), code: 'K7M2Q9XRT4' }), [begin]);
+  return (
+    <AppShell>
+      <AppHome />
+    </AppShell>
+  );
+}
+const KEYED = () => fakeAi({ openai: 'sk-TEST-aaaaaaaaaaaaaaaa', anthropic: 'sk-ant-TEST-bbbbbbbbbbbb' });
+/** A friend-room host table with the LLM pieces (decider at 85 % — the usage warning — and a key). */
+function aiHost(scenario: string): ReactElement {
+  const client = createFakeClient(scenario);
+  return <TableScreen client={client} room={{ role: 'host', host: client, onCloseRoom: vi.fn(), onCancelWait: vi.fn() }} computeMetrics={undefined} liveOdds={false} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} bots={{ decider: fakeDecider({ calls: 255, cap: 300 }), ai: KEYED() }} />;
+}
+
 const noRejects = { retry: vi.fn(), useHere: vi.fn(), openRoom: vi.fn(), practice: vi.fn(), home: vi.fn(), reload: vi.fn(), close: vi.fn() };
 const DIAG = () => Promise.resolve({ relaysOpen: 0, relaysTotal: 8, natHint: 'unknown' as const, turn: 'off' as const, online: true });
 
@@ -104,7 +129,7 @@ export const SCREENS: ScreenCase[] = [
   { id: 'R-05 full', element: () => <JoinRejected variant="full" actions={noRejects} />, ready: () => screen.findByTestId('R-05.full') },
   { id: 'R-05 host tab', element: () => <JoinRejected variant="other_tab_host" actions={noRejects} />, ready: () => screen.findByTestId('R-05.otherTabHost') },
   { id: 'R-06 host lost', modal: true, element: () => friend('host-lost', 'guest'), ready: () => screen.findByTestId('R-06.card') },
-  { id: 'R-07 closed', element: () => <RoomClosedSummary summary={createFakeClient('closed').getSnapshot().closed!} onNewRoom={vi.fn()} onPractice={vi.fn()} onHome={vi.fn()} />, ready: () => screen.findByTestId('R-07.screen') },
+  { id: 'R-07 closed', element: () => <RoomClosedSummary summary={createFakeClient('closed').getSnapshot().closed!} lastView={null} onNewRoom={vi.fn()} onPractice={vi.fn()} onHome={vi.fn()} />, ready: () => screen.findByTestId('R-07.screen') },
   { id: 'R-08 close room', modal: true, element: () => <CloseRoomDialog open onOpenChange={vi.fn()} handInPlay onClose={vi.fn()} />, ready: () => screen.findByTestId('R-08.dialog') },
   { id: 'R-08 close room, no hand', modal: true, element: () => <CloseRoomDialog open onOpenChange={vi.fn()} handInPlay={false} onClose={vi.fn()} />, ready: () => screen.findByTestId('R-08.dialog') },
   { id: 'T-01 kick confirm', modal: true, element: () => <KickConfirm />, ready: () => screen.findByTestId('T-01.kickDialog') },
@@ -122,6 +147,16 @@ export const SCREENS: ScreenCase[] = [
   { id: 'T-01 friend guest reconnecting', element: () => friend('reconnecting', 'guest'), ready: () => screen.findByTestId('T-01.reconnecting') },
   { id: 'S-03 connection tips page', element: () => <HelpConnectPage />, ready: () => screen.findByTestId('S-03.connect') },
   { id: 'X-01 load failed', element: () => <LoadFailScreen onRetry={() => Promise.resolve()} onHome={vi.fn()} />, ready: () => screen.findByTestId('X-01.loadFail') },
+  // LLM table screens (story 3-3).
+  { id: 'H-01 still seated', element: () => <SeatedHome />, ready: () => screen.findByTestId('H-01.stillSeated') },
+  { id: 'K-01 AI keys (sheet)', modal: true, element: () => <KeysSheet open onOpenChange={vi.fn()} ai={fakeAi({ anthropic: 'sk-ant-TEST-bbbbbbbbbbbb' })} />, ready: () => screen.findByTestId('K-01.cardAnthropic') },
+  { id: 'PR-01 AI bots', element: () => <PracticeSetup initial={{ ...defaultChoice(true, null), kind: 'ai' }} busy={false} offlineReady onStart={vi.fn()} ai={practiceAi(KEYED())} onAddKey={vi.fn()} />, ready: () => screen.findByTestId('PR-01.aiUses') },
+  { id: 'T-02 bot reveal (side panel)', element: () => aiHost('bot-reveal'), ready: () => screen.findByTestId('T-02.revealPanel') },
+  { id: 'T-04 seat an AI bot', modal: true, element: () => <AddBotSheet open onOpenChange={vi.fn()} mode={{ kind: 'add', seat: 2 }} ai={KEYED()} onSubmit={vi.fn(() => Promise.resolve({ ok: true as const }))} onNeedKey={vi.fn()} />, ready: () => screen.findByTestId('T-04.seatBot') },
+  { id: 'T-05 AI usage banner (host, 85 %)', element: () => aiHost('my-turn'), ready: () => screen.findByTestId('T-05.usageWarn') },
+  { id: 'A-01 arena setup', element: () => <ArenaSetup ai={KEYED()} busy={false} error={null} onStart={vi.fn()} onOpenKeys={vi.fn()} />, ready: () => screen.findByTestId('A-01.card') },
+  { id: 'A-02 arena watching', element: () => <ArenaTable client={createFakeClient('arena')} decider={null} onLeave={vi.fn()} onOpenKeys={vi.fn()} />, ready: () => screen.findByTestId('A-02.thoughtFeed') },
+  { id: 'A-02 arena paused', element: () => <ArenaTable client={createFakeClient('arena-paused-away')} decider={null} onLeave={vi.fn()} onOpenKeys={vi.fn()} />, ready: () => screen.findByTestId('A-02.resume') },
 ];
 
 export async function renderScreen(c: ScreenCase, lang: Lang): Promise<Harness> {

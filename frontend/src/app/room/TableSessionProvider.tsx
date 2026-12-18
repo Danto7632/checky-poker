@@ -2,16 +2,20 @@
 // on /host; a guest's client is made on /join. Route components come and go with navigation, so the client lives
 // here, above the router (App.tsx), and only these end it:
 //   end()        Leave, an R-04 / R-05 / R-07 exit, Cancel on R-03 — dispose() exactly once, then forget it;
-//   begin()      a new room replaces the old one (the old client is disposed first);
+//   begin()      a new room replaces the old one (the old client is disposed first — a live guest leaves first);
 //   unmount      the app going away.
 // dispose() gives the tab's shared dealer Worker back (session 2-1 AC-20), so practice after a friend room reuses it.
-// The provider holds no snapshot: screens subscribe to the client themselves (useTableClient).
+// The provider holds no snapshot: screens subscribe to the client themselves (useTableClient). A host room also keeps
+// the decider it was made with (3-3: its usage meter and cap banners outlive route changes like the client does).
+// begin() also starts the client's chat memory (chat/chat-memory), so chat entries that arrive while no table screen is
+// mounted (H-01 "Back to the table") are still pinned to the bot that was seated when they came (3-3 AC-21).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RoomSettings } from '@checky/engine/protocol';
-import type { HostTableClient, TableClient } from '@/session';
+import type { BotDecider, HostTableClient, TableClient } from '@/session';
+import { chatMemory } from '../chat/chat-memory';
 
 export type ActiveRoom =
-  | { role: 'host'; client: HostTableClient; settings: RoomSettings }
+  | { role: 'host'; client: HostTableClient; settings: RoomSettings; decider?: BotDecider }
   | { role: 'guest'; client: TableClient; code: string };
 
 export interface TableSession {
@@ -21,6 +25,25 @@ export interface TableSession {
 }
 
 const TableSessionContext = createContext<TableSession | null>(null);
+
+/**
+ * Ends a room that a new one replaces (H-01 "Play with friends" while still seated, another room's link on /join). A
+ * guest who still holds a place in it gives that place up first, by the H-01 "Leave table" rule: seated -> leave(),
+ * queued for the next hand -> cancelWait() (lead R2-L6, 3-3 review O-1). G.LEAVE frees the seat for the others — no
+ * "disconnected" seat the host waits on — and clears the stored reconnect, so a reload does not rejoin the old room.
+ * Not for a guest with no view yet (still joining: nothing to give up, design-pre §4.2 replaces it at once), nor one
+ * already gone (closed — a caller that called leave() itself, as /join does before joining — or failed). dispose()
+ * right after is safe: leave() has already stopped the client (its transport closes after the leave grace) and
+ * dispose() of a stopped client adds nothing. A host is only disposed (its page is the room).
+ */
+function retire(room: ActiveRoom): void {
+  const { view, closed, conn } = room.client.getSnapshot();
+  if (room.role === 'guest' && view !== null && closed === null && conn.stage !== 'closed' && conn.stage !== 'failed') {
+    if (view.me.status === 'WAITING_NEXT') room.client.cancelWait();
+    else if (view.me.seat !== null) void room.client.leave().catch(() => undefined);
+  }
+  room.client.dispose();
+}
 
 export function TableSessionProvider({ children }: { children: ReactNode }) {
   const [room, setRoom] = useState<ActiveRoom | null>(null);
@@ -35,7 +58,8 @@ export function TableSessionProvider({ children }: { children: ReactNode }) {
   const begin = useCallback((next: ActiveRoom) => {
     const old = current.current;
     current.current = next;
-    if (old !== null && old.client !== next.client) old.client.dispose();
+    if (old !== null && old.client !== next.client) retire(old);
+    chatMemory(next.client);
     setRoom(next);
   }, []);
   useEffect(

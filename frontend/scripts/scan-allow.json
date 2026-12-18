@@ -16,6 +16,7 @@
     { "prefix": "https://radix-ui.com/primitives/docs/", "why": "text of Radix accessibility warnings; never fetched" },
     { "prefix": "https://tailwindcss.com", "why": "Tailwind licence banner comment in the CSS" },
     { "prefix": "http://localhost", "why": "react-router URL-parsing base for new URL(); never fetched" },
+    { "prefix": "http://localhost:11434/v1", "why": "the local model's default endpoint (K-02 field, ai registry). Release builds have VITE_FEATURE_LOCAL_LLM off (lead R2-L9): the flag is a runtime value read across chunks, so this code is not dropped, but it is never fetched — the ai adapter refuses local (E-LLM-LOCAL-BLOCKED) and dist/_headers connect-src has no loopback (scan-dist S10 checks that pair)" },
     { "prefix": "https://feross.org/opensource", "why": "licence banner of safe-buffer, bundled inside Trystero's net runtime chunk; comment text, never fetched" },
     { "prefix": "https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE", "why": "licence banner of @babel/runtime helpers, bundled inside Trystero's net runtime chunk; comment text, never fetched" }
   ],
@@ -33,7 +34,7 @@
   },
   "e2e_names": ["__CHECKY_E2E__", "__CHECKY_E2E_CAPTURE__", "__CHECKY_E2E_TAP__", "checky-dev-tap"],
   "practice_flow": {
-    "_doc": "S9: once the shell warm-up has run after the gate (any gated screen, or X-01 for a tab that passed the gate before), Practice -> Deal me in -> Leave, again and again, must fetch nothing. Every chunk reached lazily (import() or a Worker script) from app.html is listed here: preloaded by that warm-up (practice/warmup.ts PracticeWarmup, once per tab; warmup.test.tsx and GateRoute.test.tsx assert one trigger per entry) or outside the practice flow, with the reason. Names are Vite chunk names ([name]-[hash].js).",
+    "_doc": "S9: once the shell warm-up has run after the gate (any gated screen, or X-01 for a tab that passed the gate before), Practice -> Deal me in -> Leave, again and again, must fetch nothing. Every chunk reached lazily (import() or a Worker script) from app.html is listed here: preloaded by that warm-up (practice/warmup.ts PracticeWarmup, once per tab; warmup.test.tsx and GateRoute.test.tsx assert one trigger per entry), a static import of a preloaded chunk (it loads with it: e.g. KeysSection, which S-01 imports lazily and PracticeScreen statically), or outside the practice flow, with the reason. Names are Vite chunk names ([name]-[hash].js).",
     "entry": "app.html",
     "preloaded": [
       { "chunk": "PracticeScreen", "how": "the /practice route chunk (React.lazy(loadPracticeScreen)): the shell warm-up preloads it with the same loader, PR-01 is that chunk; TableScreen, the menu sheet, BetSizer, result, refill and alert screens are static parts of it" },
@@ -48,7 +49,9 @@
       { "chunk": "JoinScreen", "why": "/join (friend room guest, story 2-3): joining needs the network" },
       { "chunk": "CreateRoomSheet", "why": "R-01 'Open a room' sheet, fetched on 'Play with friends' (kept out of the pre-gate entry); opening a room needs the network" },
       { "chunk": "HelpConnectPage", "why": "/help/connect (connection tips for friend rooms, opened from R-04 and links); not the practice flow" },
-      { "chunk": "runtime", "why": "session's net runtime (Trystero + Nostr/MQTT relays, WebRTC): loaded only when a friend room is opened or joined (net module_shape, RL-07)" }
+      { "chunk": "runtime", "why": "session's net runtime (Trystero + Nostr/MQTT relays, WebRTC): loaded only when a friend room is opened or joined (net module_shape, RL-07)" },
+      { "chunk": "ArenaScreen", "why": "/arena (A-01/A-02, story 3-3, behind VITE_FEATURE_ARENA): watching AI bots needs the network; house-bot arenas are not part of the offline practice promise" },
+      { "chunk": "LeaveConfirm", "why": "H-01 'Leave table' confirmation for a seated friend-room guest (story 3-3 AC-20): only reachable with a live friend-room client, which needs the network" }
     ],
     "computed_imports": [
       { "near": "Error loading route module", "why": "react-router's framework-mode loadRouteModule (import(route.module) of a HydratedRouter manifest). routes.tsx is a createBrowserRouter data router with no route `lazy` and no route modules, so this never runs" }

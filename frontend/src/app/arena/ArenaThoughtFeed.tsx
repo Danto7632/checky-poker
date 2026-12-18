@@ -1,0 +1,96 @@
+// ArenaThoughtFeed (components.md 8, ui-spec A-02): every bot decision as it happens, newest first — avatar, name,
+// street tag, the thought (model output: a text node), "Backup move" (warn) for a house-rules backup, and the bot's
+// numbers as CalcChips `compact` (Win + "vs n random hands") when the decision carried metrics. When a hand ends a
+// divider "Hand #12 — Ada wins 1,200" goes in (reveal.hand + result.wins: the winners of the main pot). Header info
+// chip "Bots only · every card visible". No tallies, win rates or rankings anywhere (N24, US47 AC8).
+// The decisions come from arena/thoughts (the arena field during the hand, result.botReveals at its end — R2-L2).
+// The view only holds the current hand's, so the list is kept across hands by useArenaFeed, which ArenaTable calls:
+// the list outlives this component, so crossing the 1024 breakpoint (side panel <-> under the felt, a remount) loses
+// nothing (3-3 re-review O-5, lead R2-L19). This page only, newest 200 entries — ponytail: a fixed cap, page through
+// older ones if a long session needs them.
+import { useEffect, useState } from 'react';
+import type { BotEngine, MetricsLite, PlayerView, ProviderId } from '@checky/engine/protocol';
+import { BotAvatar } from '../bots/BotAvatar';
+import { useI18n, type TFunction } from '../i18n/useT';
+import { CalcChips } from '../reveal/CalcChips';
+import { streetLabel } from '../reveal/format';
+import { formatChips } from '../table/format';
+import { Badge } from '../ui/Badge';
+import { handThoughts } from './thoughts';
+
+const MAX = 200;
+
+export type FeedEntry =
+  | { key: string; kind: 'thought'; seat: number; name: string; street: string | null; text: string; fallback: boolean; metrics: MetricsLite | null; engine: BotEngine; provider: ProviderId | null }
+  | { key: string; kind: 'divider'; text: string };
+
+function newEntries(view: PlayerView, known: ReadonlySet<string>, t: TFunction, lang: PlayerView['room']['lang']): FeedEntry[] {
+  const out: FeedEntry[] = [];
+  for (const th of handThoughts(view)) {
+    if (known.has(th.key)) continue;
+    out.push({ key: th.key, kind: 'thought', seat: th.seat, name: th.name, street: streetLabel(th.street, t), text: th.text, fallback: th.fallback, metrics: th.metrics, engine: th.engine, provider: th.provider });
+  }
+  const result = view.result;
+  const hand = view.hand;
+  if (result !== null && hand !== null && !known.has(`end:${result.handId}`)) {
+    const main = result.pots[0];
+    const winner = main?.winners[0];
+    const name = view.seats.find((s) => s.seat === winner)?.occupant?.name;
+    const won = main?.shares[0] ?? 0;
+    const label = t('reveal.hand', { no: new Intl.NumberFormat(lang).format(hand.no) });
+    out.push({ key: `end:${result.handId}`, kind: 'divider', text: name === undefined ? label : `${label} — ${t('result.wins', { name, n: formatChips(won, lang) })}` });
+  }
+  return out;
+}
+
+/** The feed's list for this page, newest first: what each new view adds, kept across hands. */
+export function useArenaFeed(view: PlayerView | null): FeedEntry[] {
+  const { t, lang } = useI18n();
+  const [entries, setEntries] = useState<FeedEntry[]>([]);
+  useEffect(() => {
+    if (view === null) return;
+    setEntries((prev) => {
+      const known = new Set(prev.map((e) => e.key));
+      const added = newEntries(view, known, t, lang);
+      return added.length === 0 ? prev : [...added.reverse(), ...prev].slice(0, MAX);
+    });
+  }, [view, t, lang]);
+  return entries;
+}
+
+export function ArenaThoughtFeed({ entries }: { entries: readonly FeedEntry[] }) {
+  const { t } = useI18n();
+  return (
+    <section aria-labelledby="A-02-feed" className="flex min-h-0 flex-1 flex-col" data-testid="A-02.thoughtFeed">
+      <header className="flex flex-col gap-2 border-b border-border px-4 py-3">
+        <h2 id="A-02-feed" className="text-small font-semibold">
+          {t('arena.feed')}
+        </h2>
+      </header>
+      <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+        {entries.map((e) =>
+          e.kind === 'divider' ? (
+            <li key={e.key} className="num border-t border-border pt-2 text-small font-semibold text-muted-foreground">
+              {e.text}
+            </li>
+          ) : (
+            <li key={e.key} className="flex flex-col gap-1">
+              <p className="flex flex-wrap items-center gap-2 text-small">
+                <BotAvatar seat={e.seat} size={20} engine={e.engine} provider={e.provider} />
+                <span className="font-semibold text-foreground">{e.name}</span>
+                {e.street !== null ? <Badge tone="neutral">{e.street}</Badge> : null}
+                {e.fallback ? (
+                  <Badge tone="warn" caps={false}>
+                    {t('seat.backup')}
+                  </Badge>
+                ) : null}
+              </p>
+              <p className="text-small break-words whitespace-pre-wrap text-foreground">{e.text}</p>
+              {e.metrics !== null ? <CalcChips metrics={e.metrics} compact /> : null}
+            </li>
+          ),
+        )}
+      </ol>
+    </section>
+  );
+}

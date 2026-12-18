@@ -188,6 +188,23 @@
   .motion-delay-300 {
     animation-delay: 300ms;
   }
+  /* M-REVEAL (motion-spec 3; delays from app/reveal/timeline.ts, tokens only): a bot's seat cards flip, the panel fades
+     in, each card's headline fades and rises 8 px. The flip and the rise are transforms, so their elements carry
+     data-motion="flip" / "move" and tokens.css' reduced-motion rule leaves the fade only (!important beats an
+     animation); the reduced durations (140 ms, --stagger 0) come from the tokens themselves. */
+  .motion-reveal-flip {
+    animation: cp-flip var(--dur-reveal) var(--ease-out) both;
+  }
+  .motion-reveal-panel {
+    animation: cp-fade-in var(--dur-slow) var(--ease-out) both;
+  }
+  .motion-reveal-rise {
+    animation: cp-rise var(--dur-base) var(--ease-out) both;
+  }
+  /* A tab or button badge that says "something new arrived" pulses once (opacity only, so reduced motion keeps it). */
+  .motion-pulse-once {
+    animation: cp-shimmer var(--dur-slow) var(--ease-in-out) 2 alternate;
+  }
   /* Skeleton shimmer (components.md 1.14: 1.2 s, stopped under reduced motion by `motion-reduce:animate-none`). */
   .motion-shimmer {
     animation: cp-shimmer 1.2s var(--ease-in-out) infinite alternate;
@@ -222,13 +239,15 @@
   pointer-events: none;
 }
 
-/* app.html boot-failure notice (E-UI-BOOT, X-01): hidden for 3 s, then shown if React never mounted over it. Here and
-   not inline in app.html so the shell works without style-src 'unsafe-inline' (ADR-0014). Built into the app CSS that
-   Vite links in app.html's head, so it applies even when the entry script fails to run. Unlayered, like the inline
-   <style> it replaces. Values unchanged from that block. */
+/* app.html static boot notice (O-R1-14, w5-r2-design-pre section 6): hidden for 5 s, then shown if React has not
+   mounted over it yet. 5 s, not 3: the entry chunk takes about 3-3.5 s on a slow-3G-class link, so 3 s flashed the
+   notice during normal loads; its sentence ("is starting… if it doesn't open…") stays true however late the app
+   mounts. The first React commit clears #root, which removes it (main.tsx renders synchronously; lazy screens sit in
+   Suspense). Here and not inline in app.html so the shell works without style-src 'unsafe-inline' (ADR-0014); built
+   into the app CSS that Vite links in app.html's head, so it applies even when the entry script fails to run. */
 .cp-boot-fallback {
   visibility: hidden;
-  animation: cp-boot-show 0s linear 3s forwards;
+  animation: cp-boot-show 0s linear 5s forwards;
   max-width: 32rem;
   margin: 0 auto;
   padding: var(--s-8) var(--s-4);
@@ -255,6 +274,28 @@
   }
   to {
     opacity: 0.55;
+  }
+}
+
+@keyframes cp-flip {
+  from {
+    opacity: 0;
+    transform: rotateY(90deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s-2));
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 

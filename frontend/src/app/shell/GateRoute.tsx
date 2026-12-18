@@ -5,7 +5,8 @@
 // Steps: G-01 notice (consent.get() !== NOTICE_VERSION) -> G-03 adult step (only if the UI language is listed in
 // flags.ADULT_CHECK) -> P-01 nickname (no profile) -> P-01 confirm ("Join as {name}?") when this tab opened an invite
 // link (/join with the fragment boot moved to cp.boot.v1 — FS-GATE-7; a typed code or a same-tab reload goes
-// straight in) -> the route. Consent is re-read on every render so a full wipe
+// straight in; and not while this tab already sits in a room — that nickname is in use there and the leave
+// confirmation is the one question, w5-r2-design-pre 4.2) -> the route. Consent is re-read on every render so a full wipe
 // (4-3) sends the user back to G-01. Nothing on this path imports session or ai before the gate: once it is passed,
 // PracticeWarmup (practice/warmup.ts) wraps the route and loads them for the tab through composition.loadGameServices
 // (R0-L29: one shell warm-up, whichever gated screen the tab entered on), so relay and LLM code is not even evaluated
@@ -21,6 +22,8 @@ import { NicknameScreen } from '../gate/NicknameScreen';
 import { NOTICE_VERSION } from '../gate/notice';
 import { useT } from '../i18n/useT';
 import { PracticeWarmup } from '../practice/warmup';
+import { liveGuest } from '../room/join-request';
+import { useTableSession } from '../room/TableSessionProvider';
 import { readBootInvite } from './boot';
 import { Banner } from '../ui/Banner';
 import { GateLoading } from './GateLoading';
@@ -45,6 +48,7 @@ export function GateRoute() {
   const t = useT();
   const { services, profile, lang } = useServices();
   const { pathname } = useLocation();
+  const session = useTableSession();
   // Tab-only memory: consent that could not be persisted (gate.storageWarn), the adult step, the under-18 screen.
   const [memoryConsent, setMemoryConsent] = useState(false);
   const [storageWarn, setStorageWarn] = useState(false);
@@ -88,7 +92,8 @@ export function GateRoute() {
   }
 
   if (profile === undefined) return <GateLoading />;
-  const inviteLink = pathname === '/join' && !joinConfirmed && readBootInvite() !== null;
+  const seated = session.room?.role === 'guest' && liveGuest(session.room.client.getSnapshot());
+  const inviteLink = pathname === '/join' && !joinConfirmed && !seated && readBootInvite() !== null;
   // A nickname made on the way in is the answer to "join as?" too: no second question.
   if (profile === null) return <NicknameScreen onDone={() => setJoinConfirmed(true)} />;
   if (inviteLink) return <NicknameScreen confirm onDone={() => setJoinConfirmed(true)} />;

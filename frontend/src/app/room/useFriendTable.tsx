@@ -5,6 +5,9 @@
 //   overlay   phase OPENING or WAITING: the host's R-02 InviteCard / a guest's "Waiting for the host to start"
 //   side      ChatPanel for the >= 1024 side panel
 //   layers    the < 1024 chat sheet, the Help sheet, the kick alertdialog, R-06 (guest, conn.stage host_lost)
+// Both chat panels read the client's chat memory (chat/chat-memory): the names and bots pinned when each entry
+// arrived and the composer draft, so neither is lost when a panel unmounts (sheet closed, route left). The seat mutes
+// and the unread count start from that memory's marks and are written back, so H-01 does not reset them (R2-L19).
 //   muted     the seats whose chat I folded (my screen only — US25 AC3)
 //   commands  addHouseBot, toggleMute, askKick for TableActions
 //   invite    the one InviteInfo the HUD chip, the card and TableMenu's Copy invite link all read
@@ -17,10 +20,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { PlayerView, SeatIndex } from '@checky/engine/protocol';
 import type { ClientSnapshot, HostTableClient, InviteInfo, TableClient } from '@/session';
 import { houseBotSpec } from '../bots/AddSeatMenu';
+import { chatMemory, NO_PINS } from '../chat/chat-memory';
 import { ChatPanel } from '../chat/ChatPanel';
 import { useI18n } from '../i18n/useT';
 import { HelpSection, type HelpTopic } from '../settings/HelpSection';
-import type { HudFriend } from '../table/TableHud';
+import type { HudConnection, HudFriend } from '../table/TableHud';
 import { ConfirmDialog } from '../ui/Dialog';
 import { Sheet } from '../ui/Sheet';
 import { showToast } from '../ui/Toast';
@@ -49,9 +53,23 @@ export interface FriendTable {
   layers: ReactNode;
   muted: ReadonlySet<number> | null;
   onHelp: ((topic: 'fair' | 'connect') => void) | undefined;
+  /** Close the chat sheet, Help and the kick question (a modal from the route screen is about to cover the table). */
+  closeOverlays(): void;
   addHouseBot(seat: SeatIndex | null): void;
   toggleMute(seat: SeatIndex): void;
   askKick(seat: SeatIndex): void;
+}
+
+/**
+ * The HUD connection dot (w5-r2-design-pre section 5, O-R1-13): green only while this device's link is really up.
+ * host_lost counts as reconnecting — the guest's beat is already trying to get back; the host isolated
+ * (selfOnline false) too; the host's room still opening reads "Opening…".
+ */
+export function hudConnection(snap: ClientSnapshot, role: 'host' | 'guest'): HudConnection {
+  if (snap.conn.stage === 'opening_room') return 'opening';
+  if (snap.conn.reconnecting || snap.conn.stage === 'host_lost') return 'reconnecting';
+  if (role === 'host' && snap.host !== null && !snap.host.selfOnline) return 'reconnecting';
+  return 'connected';
 }
 
 /** Two seats with chips, playing (display rule for Start; the reducer decides — E-ROOM-START-MIN-PLAYERS). */
@@ -61,16 +79,24 @@ export function canStart(view: PlayerView): boolean {
 
 const NONE: ReadonlySet<number> = new Set();
 
-export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: FriendRoom | null, onLeave: () => void): FriendTable {
+export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: FriendRoom | null, onLeave: () => void, botsMuted = false): FriendTable {
   const { t } = useI18n();
   const view = snap.view;
-  const [muted, setMuted] = useState<ReadonlySet<number>>(NONE);
+  // Practice has no chat UI, so only a friend room's client gets a memory (TableSessionProvider.begin already made it).
+  const memory = room === null ? null : chatMemory(client);
+  const pins = memory?.pins ?? NO_PINS;
+  const [muted, setMuted] = useState<ReadonlySet<number>>(() => memory?.marks.muted ?? NONE);
   const [kick, setKick] = useState<SeatIndex | null>(null);
   const [help, setHelp] = useState<HelpTopic | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  const [unread, setUnread] = useState(0);
-  const seenLines = useRef(snap.chat.length === 0 ? null : snap.chat[snap.chat.length - 1]!.id);
+  const [unread, setUnread] = useState(() => memory?.marks.unread ?? 0);
+  const seenLines = useRef(memory !== null ? memory.marks.seenLine : (snap.chat.at(-1)?.id ?? null));
   useFriendToasts(snap, room?.role ?? 'guest', room === null ? () => undefined : showToast);
+  useEffect(() => {
+    if (memory === null) return;
+    memory.marks.muted = muted;
+    memory.marks.unread = unread;
+  }, [memory, muted, unread]);
 
   // Unread = other people's lines since the chat sheet was last open (the badge is only drawn below 1024).
   useEffect(() => {
@@ -78,10 +104,11 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
     if (last === undefined || last.id === seenLines.current) return;
     const from = snap.chat.findIndex((l) => l.id === seenLines.current) + 1;
     seenLines.current = last.id;
+    if (memory !== null) memory.marks.seenLine = last.id;
     if (chatOpen) return;
     const added = snap.chat.slice(from).filter((l) => l.kind !== 'system' && l.seat !== view?.me.seat).length;
     if (added > 0) setUnread((n) => n + added);
-  }, [snap.chat, chatOpen, view]);
+  }, [snap.chat, chatOpen, view, memory]);
 
   const host = room?.host ?? null;
   const addHouseBot = useCallback(
@@ -103,16 +130,33 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
   }, []);
   const askKick = useCallback((seat: SeatIndex) => setKick(seat), []);
   const openHelp = useCallback((topic: 'fair' | 'connect') => setHelp(topic), []);
+  const closeOverlays = useCallback(() => {
+    setChatOpen(false);
+    setHelp(null);
+    setKick(null);
+  }, []);
   useEffect(() => {
     if (help !== null) requestAnimationFrame(() => document.getElementById(`help-${help}`)?.scrollIntoView?.({ block: 'start' }));
   }, [help]);
 
   return useMemo<FriendTable>(() => {
-    if (room === null || view === null) {
-      return { hud: null, invite: null, banners: null, overlay: null, side: null, layers: null, muted: null, onHelp: undefined, addHouseBot, toggleMute, askKick };
+    if (room === null || view === null || memory === null) {
+      return { hud: null, invite: null, banners: null, overlay: null, side: null, layers: null, muted: null, onHelp: undefined, closeOverlays, addHouseBot, toggleMute, askKick };
     }
     const paused = snap.conn.stage === 'host_lost';
-    const panel = <ChatPanel lines={snap.chat} notices={snap.notices} view={view} muted={muted} onSend={(text) => client.chat(text)} paused={paused} />;
+    const panel = (
+      <ChatPanel
+        lines={snap.chat}
+        notices={snap.notices}
+        pins={pins}
+        draft={memory.draft}
+        roomLang={view.room.lang}
+        muted={muted}
+        onSend={(text) => client.chat(text)}
+        paused={paused}
+        botsMuted={botsMuted}
+      />
+    );
     const invite = snap.conn.stage === 'opening_room' ? null : (snap.host?.invite ?? client.inviteInfo());
     const waiting = view.room.phase === 'WAITING' || view.room.phase === 'OPENING';
     const others = view.seats.some((s) => s.occupant !== null && !s.occupant.isMe && s.occupant.kind === 'human');
@@ -135,7 +179,7 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
     return {
       hud: {
         code: invite?.display ?? null,
-        reconnecting: snap.conn.reconnecting,
+        connection: hudConnection(snap, room.role),
         chat: {
           unread,
           onOpen: () => {
@@ -180,9 +224,10 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
       ),
       muted,
       onHelp: openHelp,
+      closeOverlays,
       addHouseBot,
       toggleMute,
       askKick,
     };
-  }, [room, view, snap, client, host, muted, kick, help, chatOpen, unread, t, addHouseBot, toggleMute, askKick, openHelp, onLeave]);
+  }, [room, view, snap, client, memory, pins, host, muted, kick, help, chatOpen, unread, t, addHouseBot, toggleMute, askKick, openHelp, closeOverlays, onLeave, botsMuted]);
 }

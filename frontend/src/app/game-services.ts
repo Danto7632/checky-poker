@@ -1,16 +1,22 @@
 // Game services — loaded only after the gate (see composition.ts), first by the shell warm-up (practice/warmup.ts).
 // This is the one app module that imports the session and ai indexes as values, so their whole graph (host Worker,
-// metrics Worker, later net) stays out of the pre-gate bundle.
+// metrics Worker, net, the BYOK adapters) stays out of the pre-gate bundle.
 //
-// R0-R1 wiring (D-A12): SessionDeps has no botDecider — practice and friend-room house bots are decided by the rule
-// bot inside the Worker; no fake decider is ever injected here. 3-3 adds a fresh createLlmBotDecider() per room.
+// Bot deciders (A-APP-COMPOSE, A-AI-BOT.lifetime, story 3-3): every room this tab hosts — practice, a friend room, the
+// arena — gets a decider of its own from createRoomDecider(), passed in SessionDeps.botDecider, because usage and the
+// call cap (DV10) are counted per room. The screen keeps the same decider for UsageMeter and CallCapNotice
+// (decider.usage / subscribe / setCap). A guest needs none (the host decides). The release path only ever makes the
+// real createLlmBotDecider(); the scripted createMockDecider() is reached only in a VITE_E2E build whose hook object
+// carries `llm` (D-33-8): the build-time constant removes that branch, and with it the mock, from release bundles.
 // Friend room (I-12, story 2-3): the host and guest factories and the net helpers session re-exports (app never
 // imports net). Using them here makes session's lazy net runtime (Trystero) reachable from this chunk — it loads only
 // when a room is opened or joined, never for practice (scan-allow practice_flow.outside).
 import type { DecisionMetrics, MetricsView } from '@checky/analysis';
 import type { BotSpec, RoomSettings } from '@checky/engine/protocol';
-import { computeMetricsAsync, prewarmMetrics } from '@/ai';
+import { defaults, getE2EHooks } from '@/config';
+import { computeMetricsAsync, createLlmBotDecider, createMockDecider, keys, models, prewarmMetrics, testConnection } from '@/ai';
 import {
+  createArenaClient,
   createGuestClient,
   createHostClient,
   createPracticeClient,
@@ -21,7 +27,7 @@ import {
   parseRoomCode,
   prewarmPracticeHost,
 } from '@/session';
-import type { DevTap, Diagnosis, HostTableClient, PracticeTableClient, SessionDeps, TableClient } from '@/session';
+import type { ArenaTableClient, BotDecider, DevTap, Diagnosis, HostTableClient, PracticeTableClient, SessionDeps, TableClient } from '@/session';
 import type { LocalProfile } from '@/storage';
 import type { AppServices } from './composition';
 
@@ -30,6 +36,15 @@ export interface PracticeRequest {
   bots: BotSpec[];
   /** Snapshot taken by the caller at creation time: a nickname change applies from the next client (US2 AC3). */
   profile: LocalProfile;
+  /** This room's decider (createRoomDecider), used for its llm bots. */
+  decider?: BotDecider | undefined;
+}
+
+/** The BYOK surface the key screen, the add-bot sheet and the AI entry points use (api.ai.v1 A-AI-KEYS/TEST/MODELS). */
+export interface AiApi {
+  keys: typeof keys;
+  testConnection: typeof testConnection;
+  models: typeof models;
 }
 
 export interface GameServices {
@@ -44,7 +59,12 @@ export interface GameServices {
    */
   prewarm(): Promise<boolean>;
   /** A-SES-HOST. Rejects CheckyError E-ENG-INVALID-INIT for settings the friend room refuses (never sent by R-01). */
-  createHost(settings: RoomSettings, profile: LocalProfile): Promise<HostTableClient>;
+  createHost(settings: RoomSettings, profile: LocalProfile, decider?: BotDecider): Promise<HostTableClient>;
+  /** A-SES-ARENA (I-18). Throws CheckyError E-ENG-INVALID-INIT for 0/1/7+ bots or a bad spec. */
+  createArena(settings: RoomSettings, bots: BotSpec[], decider: BotDecider): ArenaTableClient;
+  /** A new decider for one room (see the header): mock only in an E2E build with hooks.llm, else the real one. */
+  createRoomDecider(): BotDecider;
+  ai: AiApi;
   /** A-SES-GUEST. Throws CheckyError E-JOIN-CODE-FORMAT synchronously for a malformed code (no connection made). */
   createGuest(code: string, profile: LocalProfile): TableClient;
   /** The room this tab was seated in (same-tab reload, cp.session.v1 — read only through session). */
@@ -59,19 +79,32 @@ export interface GameServices {
   devTap(client: TableClient): DevTap | null;
 }
 
-export function sessionDeps(services: AppServices): SessionDeps {
-  return { hands: services.storage.hands, device: services.storage.device, config: services.config };
+export function sessionDeps(services: AppServices, botDecider?: BotDecider): SessionDeps {
+  const deps: SessionDeps = { hands: services.storage.hands, device: services.storage.device, config: services.config };
+  return botDecider === undefined ? deps : { ...deps, botDecider };
+}
+
+function createRoomDecider(): BotDecider {
+  // A literal env read (not flags.E2E), so Vite folds it to false in release builds and the mock is tree-shaken away.
+  if (import.meta.env.VITE_E2E === 'true') {
+    const llm = getE2EHooks()?.llm;
+    if (llm) return createMockDecider(llm);
+  }
+  return createLlmBotDecider({ cap: defaults.DV10 });
 }
 
 export function createGameServices(services: AppServices): GameServices {
   return {
     createPractice(req) {
-      return createPracticeClient({ settings: req.settings, bots: req.bots, profile: req.profile, deps: sessionDeps(services) });
+      return createPracticeClient({ settings: req.settings, bots: req.bots, profile: req.profile, deps: sessionDeps(services, req.decider) });
     },
     computeMetrics: (view) => computeMetricsAsync(view, 'display'),
     // Both are called before either is awaited, so the two Worker scripts are fetched in parallel.
     prewarm: () => Promise.all([prewarmPracticeHost(), prewarmMetrics()]).then(([host, metrics]) => host && metrics),
-    createHost: (settings, profile) => createHostClient({ settings, profile, deps: sessionDeps(services) }),
+    createHost: (settings, profile, decider) => createHostClient({ settings, profile, deps: sessionDeps(services, decider) }),
+    createArena: (settings, bots, decider) => createArenaClient({ settings, bots, deps: sessionDeps(services, decider) }),
+    createRoomDecider,
+    ai: { keys, testConnection, models },
     createGuest: (code, profile) => createGuestClient({ code, profile, deps: sessionDeps(services) }),
     activeGuestRoom: getActiveGuestRoom,
     parseRoomCode,

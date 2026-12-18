@@ -7,10 +7,17 @@
 // Practice when `room` is absent (the client is a PracticeTableClient); a friend room passes `room` and
 // room/useFriendTable adds its pieces. Live odds: practice = the player's toggle, friend room = the room setting
 // (each device computes only its own, SS21 — off by default, DV27).
-import { useCallback, useMemo, useState } from 'react';
+// LLM bots (story 3-3): `bots` (the room's decider + the BYOK API, for the host and the practice player; a guest has
+// none) feeds bots/useBotTable — speech bubbles, Mute all bots, the AI bot sheets, usage and cap banners — and
+// reveal/useTableReveal places the hand-end RevealPanel: the >= 1024 side panel's Bot thoughts tab, or the < 1024
+// sheet that also takes the hand result and the slot's next step.
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { defaults, flags } from '@/config';
 import type { DevTap, PracticeTableClient, TableClient } from '@/session';
+import { useBotTable, type TableBots } from '../bots/useBotTable';
+import { chatMemory } from '../chat/chat-memory';
 import { useI18n } from '../i18n/useT';
+import { useTableReveal } from '../reveal/useTableReveal';
 import { useFriendTable, type FriendRoom } from '../room/useFriendTable';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/Dialog';
@@ -21,7 +28,6 @@ import { DevPanel } from './DevPanel';
 import { Felt } from './Felt';
 import { FeltCentre } from './FeltCentre';
 import { formatChips, inLiveHand, mustRefill, pauseState, potTotal, seatTurnClock } from './format';
-import { HandResult } from './HandResult';
 import { HoleCards } from './HoleCards';
 import { LiveOdds, type ComputeMetrics } from './LiveOdds';
 import { PreActionToggle, usePreAction } from './PreActionToggle';
@@ -46,23 +52,51 @@ interface Common {
   onRestart: () => void;
   /** Dev server / E2E builds: this client's session dev tap. */
   devTap?: (() => DevTap | null) | undefined;
+  /** The room's decider and the BYOK API (host, practice); absent for a guest. */
+  bots?: TableBots | undefined;
+  /**
+   * A modal question from the route screen is over the table (JoinScreen's leave.* for another room): the table's own
+   * sheets and dialogs close, so one modal shows at a time (w5-r2-design-pre 4.2). A seat popover closes by itself
+   * when that dialog takes focus.
+   */
+  covered?: boolean | undefined;
 }
 export type TableScreenProps = Common & ({ client: PracticeTableClient; room?: undefined } | { client: TableClient; room: FriendRoom });
 
 const DEV = import.meta.env.DEV || flags.E2E;
 
+/** Friend-room banners first (connection, room state), then the owner's AI bill banners (CallCapNotice). */
+function TableBanners({ friend, bots }: { friend: ReactNode; bots: ReactNode }) {
+  if (friend === null && bots === null) return null;
+  return (
+    <div className="flex flex-col">
+      {friend}
+      {bots !== null ? <div className="mx-auto flex w-full max-w-table flex-col gap-2 px-2 pt-2 md:px-4">{bots}</div> : null}
+    </div>
+  );
+}
+
 export function TableScreen(props: TableScreenProps) {
-  const { client, computeMetrics, liveOdds, onLiveOdds, onLeave, onRestart, devTap } = props;
+  const { client, computeMetrics, liveOdds, onLiveOdds, onLeave, onRestart, devTap, bots, covered = false } = props;
   const room = props.room ?? null;
   // Who controls the pause: practice (the player) or the friend-room host; a guest controls nothing.
   const controller = props.room === undefined ? props.client : props.room.host;
   const { t, lang } = useI18n();
   const snap = useTableClient(client);
   const view = snap.view;
-  const friend = useFriendTable(client, snap, room, onLeave);
+  const botTable = useBotTable(snap, room?.host ?? null, room === null || room.role === 'host', bots, room === null ? null : chatMemory(client));
+  const friend = useFriendTable(client, snap, room, onLeave, botTable.muted);
+  const reveal = useTableReveal(view, room === null ? null : friend.side);
   const [menuOpen, setMenuOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [shortcuts, setShortcuts] = useState(true);
+  const { closeOverlays } = friend;
+  useEffect(() => {
+    if (!covered) return;
+    setMenuOpen(false);
+    setLeaveOpen(false);
+    closeOverlays();
+  }, [covered, closeOverlays]);
 
   const actions = useMemo<TableActions>(
     () => ({
@@ -79,8 +113,12 @@ export function TableScreen(props: TableScreenProps) {
       addHouseBot: friend.addHouseBot,
       toggleMute: friend.toggleMute,
       askKick: friend.askKick,
+      addAiBot: botTable.addAiBot,
+      removeBot: botTable.removeBot,
+      editBot: botTable.editBot,
+      aiItem: botTable.aiItem,
     }),
-    [client, controller, room, onLeave, friend.addHouseBot, friend.toggleMute, friend.askKick],
+    [client, controller, room, onLeave, friend.addHouseBot, friend.toggleMute, friend.askKick, botTable.addAiBot, botTable.removeBot, botTable.editBot, botTable.aiItem],
   );
 
   const hand = view?.hand ?? null;
@@ -120,12 +158,12 @@ export function TableScreen(props: TableScreenProps) {
         seatCount={view.seats.length}
         heroOdds={oddsOn && me !== null}
         hud={<TableHud view={view} onOpenMenu={() => setMenuOpen(true)} friend={friend.hud} />}
-        banners={friend.banners}
+        banners={<TableBanners friend={friend.banners} bots={botTable.banners} />}
         overlay={friend.overlay}
-        side={friend.side}
+        side={reveal.side}
         felt={
           <Felt>
-            <SeatRing view={view} phase={view.room.phase} muted={friend.muted} />
+            <SeatRing view={view} phase={view.room.phase} muted={friend.muted} bots={botTable} />
             <FeltCentre view={view} />
           </Felt>
         }
@@ -133,7 +171,8 @@ export function TableScreen(props: TableScreenProps) {
         heroInfo={
           <>
             <LiveOdds view={view} compute={computeMetrics} enabled={oddsOn} />
-            <HandResult view={view} />
+            {reveal.heroResult}
+            {reveal.reopen}
             {waitingNext ? (
               <div className="flex items-center gap-3" data-testid="T-01.waitingNext">
                 <p className="text-body text-muted-foreground">{t('table.waitingNext')}</p>
@@ -149,6 +188,7 @@ export function TableScreen(props: TableScreenProps) {
             view={view}
             notices={snap.notices}
             disabled={snap.conn.reconnecting}
+            nextTarget={reveal.slotTarget}
             act={legal !== null && me !== null ? <ActionBar legal={legal} seat={seat} pot={pot} myBet={me.inHand?.bet ?? 0} bb={view.room.settings.bb} turn={myTurnClock} turnKey={turnKey} shortcuts={shortcuts} onAct={actions.act} /> : null}
             pre={inHandNotMyTurn ? <PreActionToggle on={preOn} onChange={setPreOn} /> : null}
           />
@@ -165,8 +205,13 @@ export function TableScreen(props: TableScreenProps) {
         invite={friend.invite}
         onHelp={friend.onHelp}
         dev={DEV && devTap !== undefined ? <DevPanel tap={devTap} /> : null}
+        botsMuted={botTable.muted}
+        onBotsMuted={botTable.setMuted}
+        usage={botTable.usage}
       />
+      {reveal.dock}
       {friend.layers}
+      {botTable.layers}
       <TableAnnouncer view={view} myTurn={legal !== null ? myTurnClock : null} />
       <ConfirmDialog
         open={leaveOpen}

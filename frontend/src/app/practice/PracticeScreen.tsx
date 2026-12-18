@@ -4,14 +4,15 @@
 // gated route (practice/warmup.ts PracticeWarmup, R0-L12 / R0-L13 / R0-L29); PR-01 only reads its status and draws
 // "Works offline once this page has loaded" when it is ready (R0-L27).
 //
-// Client lifecycle: created on "Deal me in" with a profile snapshot taken at that moment (US2 AC3); disposed exactly
-// once — on Leave (after leave()), on "Start again" (before the new one) and on unmount.
+// Client lifecycle: created on "Deal me in" with a profile snapshot taken at that moment (US2 AC3) and a decider of
+// its own (game.createRoomDecider — usage and the call cap count per table, story 3-3); disposed exactly once — on
+// Leave (after leave()), on "Start again" (before the new one, with a new decider) and on unmount.
 // E-WORKER-CRASH (creation failure, conn.error or closed.reason worker_fatal) -> practice.crash ErrorState with
 // "Start again" (same settings, new client) and Leave (-> /app).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { BotSpec, RoomSettings } from '@checky/engine/protocol';
-import type { PracticeTableClient } from '@/session';
+import type { BotDecider, PracticeTableClient } from '@/session';
 import { loadGameServices } from '../composition';
 import type { GameServices } from '../game-services';
 import { useI18n } from '../i18n/useT';
@@ -20,10 +21,12 @@ import { Button } from '../ui/Button';
 import { ErrorState } from '../ui/ErrorState';
 import { TableScreen } from '../table/TableScreen';
 import { useTableClient } from '../table/useTableClient';
-import { defaultChoice, PracticeSetup, practiceRequest, type PracticeChoice } from './PracticeSetup';
+import { useGameServices } from '../room/useGameServices';
+import { KeysSheet } from '../settings/KeysSection';
+import { defaultChoice, PracticeSetup, practiceAi, practiceRequest, type PracticeChoice } from './PracticeSetup';
 import { usePracticeOfflineReady } from './warmup';
 
-type Running = { client: PracticeTableClient; game: GameServices };
+type Running = { client: PracticeTableClient; game: GameServices; decider: BotDecider };
 type Phase = { kind: 'setup' } | { kind: 'starting' } | { kind: 'playing'; run: Running } | { kind: 'crashed' };
 
 function CrashScreen({ onRestart, onLeave }: { onRestart: () => void; onLeave: () => void }) {
@@ -65,7 +68,17 @@ function PlayingTable({ run, liveOdds, onLiveOdds, onLeave, onRestart, onCrash }
   useEffect(() => {
     if (fatal) onCrash();
   }, [fatal, onCrash]);
-  return <TableScreen client={run.client} computeMetrics={run.game.computeMetrics} liveOdds={liveOdds} onLiveOdds={onLiveOdds} onLeave={onLeave} onRestart={onRestart} />;
+  return (
+    <TableScreen
+      client={run.client}
+      computeMetrics={run.game.computeMetrics}
+      liveOdds={liveOdds}
+      onLiveOdds={onLiveOdds}
+      onLeave={onLeave}
+      onRestart={onRestart}
+      bots={{ decider: run.decider, ai: run.game.ai }}
+    />
+  );
 }
 
 export default function PracticeScreen() {
@@ -77,6 +90,11 @@ export default function PracticeScreen() {
   const [liveOdds, setLiveOdds] = useState(true);
   const request = useRef<{ settings: RoomSettings; bots: BotSpec[] } | null>(null);
   const client = useRef<PracticeTableClient | null>(null);
+  // The BYOK API for PR-01's "AI bots" (normally already loaded by the shell warm-up); null until then.
+  const [game] = useGameServices();
+  const ai = game.kind === 'ready' ? game.game.ai : null;
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [, setKeysVersion] = useState(0);
 
   const disposeClient = useCallback(() => {
     client.current?.dispose();
@@ -105,16 +123,17 @@ export default function PracticeScreen() {
     try {
       const game = await loadGameServices(services);
       // Snapshot of the profile right now; with the room language = current UI language (D-A1).
-      const created = game.createPractice({ ...request.current, profile: { ...profile } });
+      const decider = game.createRoomDecider();
+      const created = game.createPractice({ ...request.current, profile: { ...profile }, decider });
       client.current = created;
-      setPhase({ kind: 'playing', run: { client: created, game } });
+      setPhase({ kind: 'playing', run: { client: created, game, decider } });
     } catch {
       setPhase({ kind: 'crashed' });
     }
   }, [profile, services, disposeClient]);
 
   const start = (choice: PracticeChoice) => {
-    request.current = practiceRequest(choice, (n) => t('bot.houseName', { n: String(n) }));
+    request.current = practiceRequest(choice, (n) => t('bot.houseName', { n: String(n) }), practiceAi(ai));
     setLiveOdds(choice.liveOdds);
     void services.storage.settings.patch({ liveEquityPractice: choice.liveOdds, lastPracticeBots: request.current.bots }).catch(() => undefined);
     void create();
@@ -146,5 +165,28 @@ export default function PracticeScreen() {
     return <PlayingTable run={phase.run} liveOdds={liveOdds} onLiveOdds={toggleLiveOdds} onLeave={leave} onRestart={() => void create()} onCrash={onCrash} />;
   }
   if (initial === null) return null; // settings read is local and fast; no spinner (ui-spec PR-01 loading)
-  return <PracticeSetup initial={initial} busy={phase.kind === 'starting'} offlineReady={offlineReady} onStart={start} />;
+  return (
+    <>
+      <PracticeSetup
+        initial={initial}
+        busy={phase.kind === 'starting'}
+        offlineReady={offlineReady}
+        onStart={start}
+        ai={practiceAi(ai)}
+        onAddKey={ai === null ? undefined : () => setKeysOpen(true)}
+      />
+      <KeysSheet
+        open={keysOpen}
+        onOpenChange={(o) => {
+          setKeysOpen(o);
+          if (!o) setKeysVersion((v) => v + 1);
+        }}
+        ai={ai}
+        onSaved={() => {
+          setKeysOpen(false);
+          setKeysVersion((v) => v + 1);
+        }}
+      />
+    </>
+  );
 }

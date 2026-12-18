@@ -161,13 +161,11 @@ export const en = {
   'odds.needed': 'Needed to call',
   'odds.value.exact': '{v}%',
   'odds.value.mc': '≈{v}%',
-  'odds.exact': 'Exact', // reserved: not rendered (T2-005, exact shows no badge)
   'odds.estimate': 'Estimate ±{hw}%',
   'odds.estimate.noHw': 'Estimate',
   'odds.sr.exact': '{v} percent, exact',
   'odds.sr.mc': 'about {v} percent, estimate, usually within {hw} points',
   'odds.sr.mcNoHw': 'about {v} percent, estimate',
-  'odds.exact.tip': 'Counted over every remaining board.', // reserved: not rendered (T2-005)
   'odds.estimate.tip': 'Estimated from {samples} random boards — usually within ±{hw} points.',
   'leave.title': 'Leave the table?',
   'leave.body':
@@ -444,6 +442,8 @@ export const en = {
   'table.connected': 'Connected',
   'table.chat.open': 'Chat',
   'table.chat.openNew': 'Chat, {n} new',
+  'table.thoughts.open': 'Bot thoughts',
+  'table.thoughts.openNew': 'Bot thoughts, {n} new',
   'table.reconnecting': 'Reconnecting… Your seat is kept.',
   'table.offline': "You're offline. Reconnecting when the network is back.", // alias of err.E-NET-OFFLINE
   'table.backInSeat': "You're back in your seat.",
@@ -502,6 +502,147 @@ export const en = {
   'loadFail.title': "This screen didn't load",
   'loadFail.body': "The connection may have dropped, or Checky Poker was updated after you opened this tab. Try again. If it still doesn't load, reload the page to get the latest version.",
   'loadFail.offline': "You're not connected to the internet, and this screen hasn't been downloaded yet. Connect, then try again.",
+
+  // ---- story 3-3 (R2): AI keys, bots, reveal, usage, arena — ui-spec values verbatim -------------------------
+  // K-01 / K-02 (ui-spec-settings-landing). keys.err.* and local.err are aliases of err.E-LLM-* (i18n-codes test).
+  'keys.title': 'AI keys',
+  'keys.intro': 'Everything works without a key. Add one to seat GPT, Claude or Gemini and to get AI explanations.',
+  'keys.n.local': 'Stored only in this browser.',
+  'keys.n.provider': 'Sent only to the provider you choose.',
+  'keys.n.billing': 'Usage is billed to your own account.',
+  'keys.p.openai': 'OpenAI (GPT)',
+  'keys.p.anthropic': 'Anthropic (Claude)',
+  'keys.p.gemini': 'Google (Gemini)',
+  'keys.p.local': 'Local (OpenAI-compatible)',
+  'keys.status.none': 'Not set',
+  'keys.status.saved': 'Saved',
+  'keys.status.ok': 'Connected',
+  'keys.status.error': "Didn't connect",
+  'keys.saved.hint': 'Not tested since this page opened.',
+  'keys.tabOnly': 'This tab only', // design-pre §11.1 (K-01 partial-state badge)
+  'keys.field': 'API key',
+  'keys.show': 'Show key',
+  'keys.hide': 'Hide key',
+  'keys.remember': 'Remember on this browser',
+  'keys.remember.off': 'Forgotten when you close this tab.',
+  'keys.remember.on': 'Kept until you delete it. Anyone using this browser could use it.',
+  'keys.saveTest': 'Save and test',
+  'keys.test': 'Test connection',
+  'keys.testing': 'Testing…',
+  'keys.ok': 'Connected · answered in {ms} ms',
+  'keys.replace': 'Replace key',
+  'keys.delete': 'Delete key…',
+  'keys.get': 'Get a key',
+  'keys.err.auth': 'That key was rejected. Check that you copied the whole key.', // alias of err.E-LLM-AUTH
+  'keys.err.forbidden': "This key can't use this model. Check model access or your region in the provider console.", // alias of err.E-LLM-FORBIDDEN
+  'keys.err.rate': 'The provider reports a usage limit or billing problem. Check your provider console.', // alias of err.E-LLM-RATE
+  'keys.err.server': 'The provider is having problems. Try again in a few minutes.', // alias of err.E-LLM-SERVER
+  'keys.err.network': "Couldn't reach the provider. Check your connection or blocker extensions.", // alias of err.E-LLM-NETWORK
+  'keys.err.timeout': 'The provider took more than 10 seconds to answer.', // alias of err.E-LLM-TIMEOUT
+  'keys.err.storage': "This browser won't let us save the key. It works until you close this tab.", // alias of err.E-KEY-STORAGE
+  'keys.err.anthropicWorkspace': "This key isn't scoped to a workspace. In the Claude Console, create a key for a specific workspace, then paste it here.",
+  'keys.tip.anthropic': 'When you create the key, choose a specific workspace.',
+  'keys.del.title': 'Delete your {provider} key from this browser?',
+  'keys.del.body': 'AI bots using it switch to house rules.',
+  'keys.del.cta': 'Delete key',
+  'keys.usageWhere': 'AI usage for a room is shown in the table menu while the room is open.',
+  'keys.open': 'Open AI keys', // design-pre §11.1 (N-LLM-KEY banner action, CallCapNotice)
+  'local.title': 'Local model (experimental)',
+  'local.chrome': 'Checked in Chrome. Other browsers may block it.',
+  'local.endpoint': 'Endpoint',
+  'local.model': 'Model name',
+  'local.step1': 'Let Ollama accept this site: set OLLAMA_ORIGINS to {origin} and restart Ollama.',
+  'local.step2': 'When your browser asks to access devices on your local network, choose Allow.',
+  'local.copy': 'Copy', // design-pre §11.1 (K-02 step 1 copy button)
+  'local.err': 'The browser or Ollama blocked the request. Check both steps above.', // alias of err.E-LLM-LOCAL-BLOCKED
+  'local.docs': 'Ollama docs',
+  // T-04 add a seat, AI bot
+  'addSeat.ai': 'AI bot',
+  'addSeat.ai.sub': 'GPT, Claude, Gemini or a local model', // VITE_FEATURE_LOCAL_LLM on only
+  'addSeat.ai.sub.cloud': 'GPT, Claude or Gemini', // flag off: Local cannot be picked (design-pre §11.3)
+  'addSeat.ai.noKey': 'Add an AI key first', // alias of err.E-LLM-NO-KEY
+  'addBot.title': 'Seat an AI bot',
+  'addBot.provider': 'Provider',
+  'addBot.model': 'Model',
+  'addBot.otherModel': 'Other model…',
+  'addBot.style': 'Style',
+  'addBot.note': 'Joins from the next hand. Uses your AI key — calls are billed to your account.',
+  'addBot.cta': 'Seat bot',
+  'addBot.noKeyProvider': 'No key · Add key',
+  'bot.remove': 'Remove bot',
+  'bot.change': 'Change model or style',
+  'bot.changeStyle': 'Change style', // design-pre §11.1 (house-bot Popover item)
+  'bot.removeAfterHand': 'Leaves after this hand',
+  'bot.badge.ai': 'AI · {provider}',
+  'bot.badge.aiOnly': 'AI',
+  'bot.provider.local': 'Local', // design-pre §11.1 (BotBadge provider name; GPT, Claude and Gemini are brand names)
+  'seat.aiTip': "Runs on the host's AI key",
+  'seat.backup': 'Backup move',
+  'seat.backup.tip': "The AI didn't answer in time, so house rules decided this move.",
+  // T-02 bot reveal
+  'reveal.title': 'Bots show their cards',
+  'reveal.hand': 'Hand #{no}',
+  'reveal.thought': 'Thought',
+  'reveal.won': 'Won {n}',
+  'reveal.foldedPre': 'Folded before the flop',
+  'reveal.foldedOn': 'Folded on the {street}',
+  'reveal.lost': 'Lost at showdown',
+  'reveal.backup': "Backup move — the AI didn't answer in time",
+  'reveal.couldSee': 'What this bot could see',
+  'reveal.couldSee.body': "Its own two cards, the board, everyone's bets and the last 10 chat lines. Never anyone else's cards.",
+  'reveal.share': 'Share this hand',
+  'reveal.expand': 'Show every decision',
+  'reveal.collapse': 'Hide',
+  'street.preflop': 'Preflop',
+  'street.flop': 'Flop',
+  'street.turn': 'Turn',
+  'street.river': 'River',
+  'calc.win': 'Win chance',
+  'calc.vs': 'vs {n} random hands',
+  'calc.potOdds': 'Pot odds',
+  'calc.needed': 'Needed to call',
+  'calc.spr': 'SPR',
+  'calc.position': 'Position',
+  'calc.inPosition': 'in position',
+  'calc.outOfPosition': 'out of position',
+  // T-03 bot thoughts tab, T-05 usage
+  'chat.thoughtsTab': 'Bot thoughts',
+  'chat.thoughtsEmpty': 'Bots reveal their cards and thoughts after each hand.',
+  'chat.muteBots': 'Mute all bots',
+  'menu.usage': 'AI usage',
+  'usage.calls': 'AI calls in this room {n} / {cap}',
+  'usage.tokens': 'Tokens {n} (reported by the provider)',
+  'usage.noTokens': 'Token count not reported',
+  'usage.warn': '{n} of {cap} AI calls used in this room.',
+  'usage.raise': 'Raise limit to {n}',
+  // PR-01 bot type
+  'practice.kind': 'Bot type',
+  'practice.kind.house': 'House bots',
+  'practice.kind.ai': 'AI bots',
+  'practice.kind.ai.uses': 'Uses {provider} · {model} with your key',
+  'practice.kind.ai.noKey': 'Add an AI key',
+  // A-01 / A-02 arena, H-01 arena card
+  'home.arena.title': 'Watch bots play',
+  'home.arena.body': 'Seat 2–6 bots and see every card and every thought.',
+  'arena.title': 'Watch bots play',
+  'arena.sub': 'No one sits down. You see every card and every thought as it happens.',
+  'arena.count': 'Bots',
+  'arena.aiNote': "AI bots use your key. Play pauses when this tab is hidden, so you aren't billed for hands you don't watch.",
+  'arena.noKey': 'Add an AI key to seat GPT, Claude or Gemini.',
+  'arena.cta': 'Start watching',
+  'arena.badge': 'Bots only · every card visible',
+  'arena.feed': 'Live thoughts',
+  'arena.pausing': 'Pausing…',
+  'arena.pausedAway': 'Paused while you were away',
+  'arena.pausedAway.body': 'No new AI calls are made while this tab is hidden.',
+  'arena.leave': 'Stop watching',
+  'arena.denied': "The bots-only view isn't available in this room.", // alias of err.E-PROJ-ARENA-DENIED
+  'arena.playYourself': 'Want to play? Start a practice game.',
+  'arena.refilled': 'Refilled',
+  'arena.seat': 'Seat {n}', // design-pre §11.1 (A-01 per-seat Select label, n from 1)
+  // H-01 "Back to the table" (w5-r2-design-pre section 1.1)
+  'home.stillSeated': "You're still seated at a table.",
+  'home.backToTable': 'Back to the table',
 };
 
 export type MessageKey = keyof typeof en;

@@ -10,7 +10,7 @@
 //   mount like the real game screens will.
 // Release gate requirement: relay and LLM code is not even loaded before the notice is accepted (SS2 rule 3).
 // The build-level twin of this check is scan-dist S8 (no Worker/WebSocket/RTCPeerConnection in the entry chunk).
-import { createElement, type ReactElement } from 'react';
+import { createElement, useEffect, type ReactElement } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 // The idb wrapper needs the IDB* globals (IDBKeyRange, ...) that fake-indexeddb/auto installs; each test still passes
@@ -26,6 +26,8 @@ import { PROFILE, renderRoutes } from '../testing/render';
 import { captureBootDestination } from './boot';
 import { GateRoute } from './GateRoute';
 import { ServicesProvider } from './ServicesProvider';
+import { createFakeClient } from '@/session';
+import { TableSessionProvider, useTableSession } from '../room/TableSessionProvider';
 import { TooltipProvider } from '../ui/Tooltip';
 
 // R0-L23 (Jonnathan, w5-r0-design-changes-2): one neutral sentence, true whichever store failed.
@@ -40,9 +42,10 @@ vi.mock('@/session', async (importOriginal) => {
   watch.session = true;
   return importOriginal<object>();
 });
-vi.mock('@/ai', () => {
+vi.mock('@/ai', async () => {
   watch.ai = true;
-  return { computeMetricsAsync: vi.fn(() => new Promise(() => undefined)), createMockDecider: vi.fn(), prewarmMetrics: vi.fn() };
+  const { aiModuleMock } = await vi.importActual<typeof import('../testing/fake-ai')>('../testing/fake-ai');
+  return aiModuleMock({ prewarmMetrics: vi.fn() });
 });
 vi.mock('@/config', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/config')>();
@@ -97,9 +100,10 @@ async function freshGraph(opts: { consented?: boolean } = {}) {
     // The real practice client starts a Worker; a fake table is enough to prove the module was reached.
     return { ...real, createPracticeClient: () => real.createFakeClient('practice-my-turn') };
   });
-  vi.doMock('@/ai', () => {
+  vi.doMock('@/ai', async () => {
     watch.ai = true;
-    return { computeMetricsAsync: vi.fn(() => new Promise(() => undefined)), createMockDecider: vi.fn(), prewarmMetrics: vi.fn() };
+    const { aiModuleMock } = await vi.importActual<typeof import('../testing/fake-ai')>('../testing/fake-ai');
+    return aiModuleMock({ prewarmMetrics: vi.fn() });
   });
   const rtl = await vi.importActual<typeof import('@testing-library/react')>('@testing-library/react');
   const React = await vi.importActual<typeof import('react')>('react');
@@ -352,7 +356,10 @@ describe('G-01 with the real storage: localStorage refuses the consent write (R0
     render(
       <ServicesProvider services={createAppServices(storage)}>
         <TooltipProvider>
-          <RouterProvider router={createMemoryRouter(gateRoutes(), { initialEntries: ['/app'] })} />
+          {/* The tab's table session sits above the router in App.tsx; GateRoute reads it (P-01 skip while seated). */}
+          <TableSessionProvider>
+            <RouterProvider router={createMemoryRouter(gateRoutes(), { initialEntries: ['/app'] })} />
+          </TableSessionProvider>
         </TooltipProvider>
       </ServicesProvider>,
     );
@@ -509,6 +516,25 @@ describe('P-01 confirm for an invite link', () => {
     fireEvent.change(await screen.findByTestId('P-01.nickname'), { target: { value: 'Rex' } });
     fireEvent.click(screen.getByTestId('P-01.continue'));
     await waitFor(() => expect(screen.getByText('join screen')).toBeTruthy());
+    expect(screen.queryByTestId('P-01.confirm')).toBeNull();
+  });
+
+  // Review m-3 M22 (lead L2 b, w5-r2-design-pre 4.3): a guest already seated in this tab who gets a new invite (the
+  // address bar's #CODE edited -> cp.boot.v1) is not asked "Join as Mina?" — JoinScreen's decision table handles it
+  // over the table (leave.* dialog), and P-01 would hide the table they are sitting at.
+  it('a live seated guest with a new invite in cp.boot.v1: no P-01 confirm, straight to the join screen', async () => {
+    function Seat() {
+      const { begin } = useTableSession();
+      useEffect(() => begin({ role: 'guest', client: createFakeClient('my-turn'), code: 'K7M2Q9XRT4' }), [begin]);
+      return null;
+    }
+    const h = renderRoutes([{ element: <><Seat /><GateRoute /></>, children: gateRoutes()[0]!.children }], '/app');
+    await screen.findByText('home screen');
+    sessionStorage.setItem('cp.boot.v1', JSON.stringify({ route: '/join', secret: 'K7Q2MA9XPB' }));
+    await act(async () => {
+      await h.router.navigate('/join');
+    });
+    expect(screen.getByText('join screen')).toBeTruthy();
     expect(screen.queryByTestId('P-01.confirm')).toBeNull();
   });
 });

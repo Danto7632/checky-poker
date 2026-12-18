@@ -29,6 +29,14 @@ export interface TableActions {
   toggleMute(seat: SeatIndex): void;
   /** Host: ask to remove this seat's player (the kick alertdialog). */
   askKick(seat: SeatIndex): void;
+  /** Host: the add-seat menu's AI item (AddBotSheet, or the K-01 sheet first when no key is saved — 3-3). */
+  addAiBot(seat: SeatIndex | null): void;
+  /** Host: remove a bot (Ack refusals are silent + a diagnostic line; the seat follows the next snapshot). */
+  removeBot(seat: SeatIndex): void;
+  /** Host: change a bot — model or style (AI bot) or style (house bot). */
+  editBot(seat: SeatIndex): void;
+  /** Whether the host's add-seat menu offers "AI bot" and if a key is saved; null = not offered. */
+  aiItem: { hasKey: boolean } | null;
 }
 
 export const TableActionsContext = createContext<TableActions | null>(null);

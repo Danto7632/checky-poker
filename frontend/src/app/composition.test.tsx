@@ -1,10 +1,12 @@
 // A-APP-COMPOSE (I-23): one storage instance; game services load lazily once (a failed load is retried); the practice
-// client gets SessionDeps {hands, device, config} without a botDecider (D-A12) and the profile snapshot of the moment
-// it was created — a rename in S-01 reaches the next client only (US2 AC3); leaving or unmounting disposes it exactly
-// once, even when leave() rejects.
+// client gets SessionDeps {hands, device, config, botDecider} — a NEW decider per table (3-3 AC-12, A-AI-BOT.lifetime:
+// usage and the cap count per room), the real createLlmBotDecider unless an E2E build's hooks carry `llm` (D-33-8) —
+// and the profile snapshot of the moment it was created — a rename in S-01 reaches the next client only (US2 AC3);
+// leaving or unmounting disposes it exactly once, even when leave() rejects.
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FakeClient, PracticeOptions } from '@/session';
+import * as ai from '@/ai';
 import { getAppServices, loadGameServices, resetGameServicesForTest, setAppServicesForTest } from './composition';
 import PracticeScreen from './practice/PracticeScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
@@ -30,7 +32,10 @@ vi.mock('@/session', async (importOriginal) => {
     },
   };
 });
-vi.mock('@/ai', () => ({ computeMetricsAsync: vi.fn(() => new Promise(() => undefined)), createMockDecider: vi.fn(), prewarmMetrics: vi.fn() }));
+vi.mock('@/ai', async () => {
+  const { aiModuleMock } = await vi.importActual<typeof import('./testing/fake-ai')>('./testing/fake-ai');
+  return aiModuleMock({ prewarmMetrics: vi.fn() });
+});
 
 beforeEach(() => {
   made.opts.length = 0;
@@ -62,7 +67,7 @@ describe('composition', () => {
     await first;
   });
 
-  it('passes the profile snapshot and SessionDeps without botDecider', async () => {
+  it('passes the profile snapshot and SessionDeps with a decider made for this table', async () => {
     const h = renderRoutes(routes(), '/practice');
     fireEvent.click(await screen.findByTestId('PR-01.dealIn'));
     await screen.findByTestId('T-01.felt');
@@ -71,7 +76,9 @@ describe('composition', () => {
     expect(opts.profile).toMatchObject({ nickname: 'Mina', avatarSeed: 7, lang: 'en' });
     expect(opts.settings).toMatchObject({ turnSeconds: 60, sb: 50, bb: 100, startStack: 10000, liveEquity: true });
     expect(opts.bots.map((b) => b.label)).toEqual(['House 1', 'House 2', 'House 3']);
-    expect(Object.keys(opts.deps).sort()).toEqual(['config', 'device', 'hands']);
+    expect(Object.keys(opts.deps).sort()).toEqual(['botDecider', 'config', 'device', 'hands']);
+    expect(vi.mocked(ai.createLlmBotDecider)).toHaveBeenLastCalledWith({ cap: 300 }); // DV10
+    expect(opts.deps.botDecider).toBe(vi.mocked(ai.createLlmBotDecider).mock.results.at(-1)?.value);
     expect(opts.deps.hands).toBe(h.storage.hands);
     expect(opts.deps.device).toBe(h.storage.device);
     const settings = await h.storage.settings.get();
@@ -156,6 +163,36 @@ describe('composition', () => {
     await screen.findByTestId('T-01.felt');
     expect(made.opts).toHaveLength(2);
     expect((made.opts[1] as PracticeOptions).settings).toEqual((made.opts[0] as PracticeOptions).settings);
+  });
+
+  it('one decider per room: two tables, two deciders; the release path never makes the mock (3-3 AC-12)', async () => {
+    const { services } = servicesWith();
+    const game = await loadGameServices(services);
+    const made0 = vi.mocked(ai.createLlmBotDecider).mock.calls.length;
+    const a = game.createRoomDecider();
+    const b = game.createRoomDecider();
+    expect(a).not.toBe(b);
+    expect(vi.mocked(ai.createLlmBotDecider).mock.calls.length - made0).toBe(2);
+    expect(vi.mocked(ai.createMockDecider)).not.toHaveBeenCalled(); // VITE_E2E is not 'true' in this run
+  });
+
+  it('VITE_E2E build with hooks.llm: that room gets createMockDecider(llm) (D-33-8); without llm, the real one', async () => {
+    vi.stubEnv('VITE_E2E', 'true');
+    const w = window as unknown as { __CHECKY_E2E__?: unknown };
+    try {
+      const { services } = servicesWith();
+      const game = await loadGameServices(services);
+      w.__CHECKY_E2E__ = { llm: { delayMs: 12000 } };
+      game.createRoomDecider();
+      expect(vi.mocked(ai.createMockDecider)).toHaveBeenLastCalledWith({ delayMs: 12000 });
+      w.__CHECKY_E2E__ = {};
+      const before = vi.mocked(ai.createLlmBotDecider).mock.calls.length;
+      game.createRoomDecider();
+      expect(vi.mocked(ai.createLlmBotDecider).mock.calls.length).toBe(before + 1);
+    } finally {
+      delete w.__CHECKY_E2E__;
+      vi.unstubAllEnvs();
+    }
   });
 
   it('a failed game-services load is not cached: the next call retries the import (review m1)', async () => {

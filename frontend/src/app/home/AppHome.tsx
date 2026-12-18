@@ -10,10 +10,13 @@
 // table session, then /host. The Practice card's "works offline" is backed by the shell warm-up (R0-L29).
 // R-01's sheet is its own chunk (room/load.ts), fetched on the first "Play with friends"; if it does not come, an
 // inline "This screen didn't load" + Try again replaces nothing else on H-01 (w5-r1-design-pre 1.3, fragment rule).
+// 3-3: the "still seated" banner on top (AC-20, StillSeatedBanner) and, with VITE_FEATURE_ARENA, "Watch bots play"
+// (A-01 at /arena; the card is absent when the flag is off — no dead entry point).
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { Bot, Users } from 'lucide-react';
+import { Bot, Eye, Users } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import type { RoomSettings } from '@checky/engine/protocol';
+import { flags } from '@/config';
 import { loadGameServices } from '../composition';
 import { useT } from '../i18n/useT';
 import type { CreateRoomSheetProps } from '../room/CreateRoomSheet';
@@ -25,6 +28,7 @@ import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { JoinCodeField } from './JoinCodeField';
 import { ModeCard } from './ModeCard';
+import { StillSeatedBanner } from './StillSeatedBanner';
 import { StorageBanner } from './StorageBanner';
 
 type Notice = 'roomGone' | 'joinIncomplete';
@@ -48,6 +52,7 @@ export function AppHome() {
   const location = useLocation();
   const navigate = useNavigate();
   const codeField = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [sheet, setSheet] = useState<{ prefill: RoomSettings | null } | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
@@ -91,8 +96,10 @@ export function AppHome() {
     setOpenError(null);
     try {
       const game = await loadGameServices(services);
-      const client = await game.createHost(settings, { ...profile });
-      session.begin({ role: 'host', client, settings });
+      // One decider per room (A-AI-BOT.lifetime): the host's AI bots, usage and cap belong to this room.
+      const decider = game.createRoomDecider();
+      const client = await game.createHost(settings, { ...profile }, decider);
+      session.begin({ role: 'host', client, settings, decider });
       void services.storage.settings.patch({ lastRoomSettings: settings }).catch(() => undefined);
       setSheet(null);
       void navigate('/host');
@@ -104,6 +111,7 @@ export function AppHome() {
 
   return (
     <>
+      <StillSeatedBanner onLeft={() => heading.current?.focus()} />
       <StorageBanner />
       {notice !== null ? (
         <Banner tone="info" onDismiss={() => setNotice(null)} dismissLabel={t('common.close')} testId={`H-01.${notice}`}>
@@ -113,7 +121,10 @@ export function AppHome() {
       {profile ? (
         <div className="flex items-center gap-3">
           <Avatar name={profile.nickname} seed={profile.avatarSeed} size={32} />
-          <h1 className="text-title-sm font-semibold">{t('home.hi', { name: profile.nickname })}</h1>
+          {/* tabIndex -1: the programmatic focus target after "Leave table" removes the banner's buttons. */}
+          <h1 ref={heading} tabIndex={-1} className="text-title-sm font-semibold">
+            {t('home.hi', { name: profile.nickname })}
+          </h1>
           <Link to="/settings#profile" className="inline-flex min-h-11 items-center px-1 text-small text-info underline" data-testid="H-01.edit">
             {t('home.edit')}
           </Link>
@@ -136,6 +147,7 @@ export function AppHome() {
           meta={t('home.friends.meta')}
         />
         <ModeCard to="/practice" testId="H-01.practice" icon={<Bot width={24} height={24} />} title={t('home.practice.title')} body={t('home.practice.body')} />
+        {flags.FEATURE_ARENA ? <ModeCard to="/arena" testId="H-01.arena" icon={<Eye width={24} height={24} />} title={t('home.arena.title')} body={t('home.arena.body')} /> : null}
         <JoinCodeField
           ref={codeField}
           parse={(input) => loadGameServices(services).then((game) => game.parseRoomCode(input))}

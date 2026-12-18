@@ -35,12 +35,16 @@
 //      outside the practice flow (scan-allow practice_flow) longer matches a reachable chunk is a finding too, and
 //                                                           so is a computed import() without a listed signature
 //   S10 hosting files: dist/_headers with a `/*` CSP that   dist (copied from public/; 2-3 story task 1.3; _routes.json
-//      has connect-src, dist/_redirects, and dist/_routes.json  from U-R1-7)
-//      = Functions on /api/* only
-// S3's allow list has two sources: scan-allow.json external_urls (namespaces, error-message links, the origin, the
-// source link) and the connect-src sources of dist/_headers (relays, BYOK providers, analytics, local loopback with
-// any port). The second is read from the built file, so the hosts the app may contact are listed in ONE place —
-// _headers, which app/__tests__/csp.contract.test.ts ties to session relayOrigins() and ai PROVIDER_HOSTS.
+//      has connect-src, dist/_redirects, and dist/_routes.json  from U-R1-7; the local-model pair from lead R2-L9)
+//      = Functions on /api/* only; the local model flag as
+//      built and connect-src's loopback sources agree
+// S3's allow list has three sources: scan-allow.json external_urls (namespaces, error-message links, the origin, the
+// source link), the connect-src sources of dist/_headers (relays, BYOK providers, analytics, and local loopback with
+// any port when the local model is built on) and the key screens' external links — "Get a key" and "Ollama docs" — read from
+// src/app/settings/external-links.ts (3-3 AC-2, D-33-9), the same file the app renders them from, so the built links
+// and the allow-list cannot drift apart. The second is read from the built file, so the hosts the app may contact are
+// listed in ONE place — _headers, which app/__tests__/csp.contract.test.ts ties to session relayOrigins() and ai
+// PROVIDER_HOSTS; the third are navigations (new tab), never fetches.
 // The final version (landing, SEO rules) is 5-3's.
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -181,10 +185,12 @@ function lazyLoads(name, js) {
 /**
  * S9 (lead review 2 R0-L12, review 3 R0-L29): once the shell warm-up has run after the gate, the practice flow —
  * Practice -> "Deal me in" -> Leave, again and again — must fetch nothing, so every lazily loaded chunk the app can
- * reach must be one the warm-up loads (`flow.preloaded`) or one declared as never part of that flow (`flow.outside`,
- * with a reason). Static imports load
- * with their importer and are only followed. An import() with a computed specifier is a finding unless a listed
- * library signature (`flow.computed_imports`) follows it — today only react-router's framework-mode loader.
+ * reach must be one the warm-up loads (`flow.preloaded`), a static import of one of those (it loads with its importer,
+ * so a later import() of it fetches nothing — S-01's import() of KeysSection, which the practice chunk imports
+ * statically: R2 review m-7), or one declared as never part of that flow (`flow.outside`, with a reason). Static
+ * imports of an `outside` chunk do not count: that chunk is not loaded in the practice flow. Static imports load with
+ * their importer and are only followed. An import() with a computed specifier is a finding unless a listed library
+ * signature (`flow.computed_imports`) follows it — today only react-router's framework-mode loader.
  * ponytail: chunks are matched by name from Vite's default `[name]-[hash].js` pattern and the two lazy-load shapes
  * Rollup emits today; re-check on a Vite/Rollup major upgrade or a custom chunkFileNames (the self-test's synthetic
  * samples would not notice a format change).
@@ -194,6 +200,16 @@ export function scanPracticeFlow(files, flow) {
   const entry = files.get(flow.entry);
   if (entry === undefined) return [hit('S9', flow.entry, 0, `practice flow entry ${flow.entry} is missing`)];
   const known = new Set([...flow.preloaded, ...flow.outside].map((e) => e.chunk));
+  const preloaded = new Set(flow.preloaded.map((e) => e.chunk));
+  const warm = [...files.keys()].filter((name) => preloaded.has(chunkName(name)));
+  while (warm.length > 0) {
+    const name = warm.shift();
+    for (const dep of staticImports(files.get(name) ?? '')) {
+      const target = path.posix.join(path.posix.dirname(name), dep);
+      if (!known.has(chunkName(target))) warm.push(target);
+      known.add(chunkName(target));
+    }
+  }
   const reached = new Set();
   const seen = new Set();
   const queue = htmlEntryChunks(entry);
@@ -263,12 +279,30 @@ function sameJson(text, expected) {
 }
 
 /**
+ * The local model flag as built: flags.ts' object literal, which the minifier emits in the entry chunk as
+ * `FEATURE_LOCAL_LLM:!0` (on) or `!1` (off). null = not found in any chunk (a changed minifier output, or no app).
+ */
+export function builtLocalModel(files) {
+  for (const [name, text] of files) {
+    if (!name.endsWith('.js')) continue;
+    const m = /FEATURE_LOCAL_LLM:(!0|!1|true|false)\b/.exec(text);
+    if (m) return m[1] === '!0' || m[1] === 'true';
+  }
+  return null;
+}
+
+const LOOPBACK_SOURCE = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i;
+
+/**
  * S10: the Pages hosting files are in dist, and _headers has a site-wide CSP with connect-src, each directive once.
  * A repeated directive is ignored by browsers (the first wins, CSP3), while a reader of the file may take the later one
  * — S3's allow list above reads the first, like a browser, so S10 makes the duplicate itself a violation.
  * _routes.json must keep Functions on /api/* only (routes.v1 functions.routes_json): a missing file lets wrangler
  * generate one, and a wider include sends static requests through Functions (ADR-0013, Workers Free daily budget).
  * A build that turns on 5-1's dormant middleware widens include on purpose and changes ROUTES_JSON with it.
+ * The local model (lead R2-L9, SEC-R2-09): its flag as built and connect-src's loopback sources go together. On without
+ * loopback is a Local card the browser then blocks; loopback while off opens the page's CSP to every local port for
+ * nothing. A flag that cannot be read is a finding too, so a change in the minifier's output fails loudly here.
  */
 export function scanHostingFiles(files) {
   const out = [];
@@ -283,6 +317,11 @@ export function scanHostingFiles(files) {
   const routes = files.get('_routes.json');
   if (routes === undefined) out.push(hit('S10', '_routes.json', 0, 'dist/_routes.json is missing (frontend/public/_routes.json)'));
   else if (!sameJson(routes, ROUTES_JSON)) out.push(hit('S10', '_routes.json', 0, 'dist/_routes.json is not "/api/* only"'));
+  const local = builtLocalModel(files);
+  const loopback = connectSrcAllowList(headersText ?? '').some((e) => LOOPBACK_SOURCE.test(e.prefix));
+  if (local === null) out.push(hit('S10', 'flags', 0, 'FEATURE_LOCAL_LLM not found in the built JS (flags.ts literal)'));
+  else if (local && !loopback) out.push(hit('S10', '_headers', 0, 'local model built on, but connect-src has no loopback source'));
+  else if (!local && loopback) out.push(hit('S10', '_headers', 0, 'connect-src allows loopback, but the local model is built off (R2-L9)'));
   return out;
 }
 
@@ -329,11 +368,17 @@ export function scanDictionary(lang, dict, rules) {
   return out;
 }
 
-export async function scan({ dist, i18nDir, rules = loadRules(), ko = false, e2e = false }) {
+/** S3 allow entries for the key screens' external links (src/app/settings/external-links.ts — no imports, erasable TS). */
+export async function loadExternalLinks(file = path.join(FRONTEND, 'src', 'app', 'settings', 'external-links.ts')) {
+  const mod = await import(pathToFileURL(file).href);
+  return mod.EXTERNAL_LINKS.map((prefix) => ({ prefix, why: 'K-01/K-02 external link (app/settings/external-links.ts, D-33-9)' }));
+}
+
+export async function scan({ dist, i18nDir, rules = loadRules(), ko = false, e2e = false, links = [] }) {
   const findings = [];
   // Dist-relative POSIX paths, so S8 can follow `./x.js` imports the way the browser resolves them.
   const files = new Map(walk(dist).map((file) => [path.relative(dist, file).split(path.sep).join('/'), readFileSync(file, 'utf8')]));
-  const withHeaders = { ...rules, external_urls: [...rules.external_urls, ...connectSrcAllowList(files.get('_headers') ?? '')] };
+  const withHeaders = { ...rules, external_urls: [...rules.external_urls, ...connectSrcAllowList(files.get('_headers') ?? ''), ...links] };
   for (const [name, text] of files) if (name !== '_headers' && name !== '_redirects') findings.push(...scanFile(name, text, withHeaders, { ko, e2e }));
   findings.push(...scanHostingFiles(files));
   findings.push(...scanPreGate(files));
@@ -398,7 +443,9 @@ async function selfTest() {
       ['S8', 'assets/s8-entry.js', 'import{s}from"./s8-dep.js";const w=new Worker(new URL("./w.js",import.meta.url))'],
       // S9: app.html -> app chunk lazily imports a table piece the warm-up does not load, and computes a specifier;
       // the practice chunk spawns a Worker script that is not prewarmed.
-      ['S9', 'assets/app-AAAAAAAA.js', 'const p=()=>import("./PracticeScreen-BBBBBBBB.js"),s=()=>import("./BetSizer-CCCCCCCC.js")'],
+      ['S9', 'assets/app-AAAAAAAA.js', 'const p=()=>import("./PracticeScreen-BBBBBBBB.js"),s=()=>import("./BetSizer-CCCCCCCC.js"),h=()=>import("./HostScreen-HHHHHHHH.js")'],
+      // ...and an `outside` chunk lazily loads its own static import: that chunk is not warm (only preloaded ones are).
+      ['S9', 'assets/HostScreen-HHHHHHHH.js', 'import"./Lonely-JJJJJJJJ.js";const l=()=>import("./Lonely-JJJJJJJJ.js")'],
       ['S9', 'assets/app-computed-AAAAAAAA.js', 'const k=n=>import(n)'],
       ['S9', 'assets/PracticeScreen-BBBBBBBB.js', 'import"./app-AAAAAAAA.js";new Worker(new URL("/assets/sound-DDDDDDDD.js",import.meta.url),{type:"module"})'],
       // S3 + _headers: a relay not in connect-src, a wildcard-port host look-alike, a provider path on another host.
@@ -411,6 +458,7 @@ async function selfTest() {
     writeFileSync(path.join(dist, 'app.html'), '<script type="module" crossorigin src="/assets/app-AAAAAAAA.js"></script><script type="module" src="/assets/app-computed-AAAAAAAA.js"></script>');
     writeFileSync(path.join(dist, 's8.html'), '<script type="module" crossorigin src="/assets/s8-entry.js"></script>');
     for (const [, file, body] of cases) if (body !== null) writeFileSync(path.join(dist, file), body);
+    writeFileSync(path.join(dist, 'assets', 'Lonely-JJJJJJJJ.js'), 'export const l=1;');
     writeFileSync(path.join(dist, '_headers'), "/*\n  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://nos.lol http://localhost:*\n");
     // S10 also catches a _headers whose CSP is not site-wide (only under another path).
     const noSiteCsp = scanHostingFiles(new Map([['_headers', "/app\n  Content-Security-Policy: connect-src 'self'\n"], ['_redirects', '']])).some((f) => f.rule === 'S10' && f.where === '_headers');
@@ -419,6 +467,17 @@ async function selfTest() {
     // ...and a _routes.json that sends every request through Functions, or is not JSON (reported, never thrown).
     const routesHit = (text) => scanHostingFiles(new Map([['_headers', "/*\n  Content-Security-Policy: connect-src 'self'\n"], ['_redirects', ''], ['_routes.json', text]])).some((f) => f.rule === 'S10' && f.where === '_routes.json');
     const wideRoutes = routesHit('{"version": 1, "include": ["/*"], "exclude": []}') && routesHit('{"version": 1, "include": ["/api/*", "/app"], "exclude": []}') && routesHit('{"version": 1,') && !routesHit('{"version": 1, "include": ["/api/*"], "exclude": []}\n');
+    // ...and the local model pair (R2-L9): built on without loopback, built off with loopback, and a flag that cannot be
+    // read are findings; off without loopback (the release build) and on with it are not.
+    const pairHits = (js, sources) =>
+      scanHostingFiles(new Map([['_headers', `/*\n  Content-Security-Policy: connect-src 'self'${sources}\n`], ['_redirects', ''], ['_routes.json', JSON.stringify(ROUTES_JSON)], ['assets/app.js', js]])).length;
+    const localPair =
+      pairHits('const f={FEATURE_KO:!1,FEATURE_LOCAL_LLM:!0}', '') === 1 &&
+      pairHits('const f={FEATURE_KO:!1,FEATURE_LOCAL_LLM:!1}', ' http://localhost:*') === 1 &&
+      pairHits('const f={FEATURE_KO:!1,FEATURE_LOCAL_LLM:!1}', ' http://[::1]:*') === 1 &&
+      pairHits('const f={FEATURE_KO:!1}', '') === 1 &&
+      pairHits('const f={FEATURE_KO:!1,FEATURE_LOCAL_LLM:!1}', ' wss://nos.lol') === 0 &&
+      pairHits('const f={FEATURE_KO:!1,FEATURE_LOCAL_LLM:!0}', ' http://localhost:* http://127.0.0.1:* http://[::1]:*') === 0;
     // Clean dictionaries plus one dictionary-only violation per text rule.
     writeFileSync(path.join(i18n, 'en.ts'), "export const en = { 'gate.item.chips': \"Chips have no cash value and can't be bought.\", 'x.bad': 'Get 100\u20AC', 'y.bad': 'cash prize' };\n");
     writeFileSync(path.join(i18n, 'ja.ts'), "export const ja = { 'a.ok': '\u904A\u3073\u7528\u30C1\u30C3\u30D7' };\n");
@@ -457,22 +516,33 @@ async function selfTest() {
     writeFileSync(path.join(cleanI18n, 'en.ts'), "export const en = { 'a': 'Pot 1,200' };\n");
     writeFileSync(path.join(cleanI18n, 'ja.ts'), "export const ja = { 'a': '\u30dd\u30c3\u30c8 1,200' };\n");
     // The practice flow as the real build emits it: app.html -> app chunk -> lazy PracticeScreen, game-services and
-    // the ko stub; game-services spawns the two prewarmed Workers.
+    // the ko stub; game-services spawns the two prewarmed Workers. KeysSection is a static import of PracticeScreen and
+    // a lazy one of the app chunk (S-01): warm, so no finding and no `outside` entry needed. KeyCard is two static steps
+    // away (PracticeScreen -> KeysSection -> KeyCard) and also lazy from the app: warm through the closure, not only the
+    // first step (re-review m-10 W2).
     writeFileSync(path.join(cleanDist, 'app.html'), '<script type="module" crossorigin src="/assets/app-AAAAAAAA.js"></script>');
     // react-router's framework-mode loader, minified as the real build emits it: listed in computed_imports.
-    writeFileSync(path.join(cleanDist, 'assets', 'app-AAAAAAAA.js'), 'const p=()=>import("./PracticeScreen-BBBBBBBB.js"),g=()=>import("./game-services-CCCCCCCC.js"),k=()=>import("./_checky-i18n-off-DDDDDDDD.js");async function X(n,r){try{let i=await import(n.module);return i}catch(i){return console.error(`Error loading route module \\`${n.module}\\`, reloading page...`)}}');
-    writeFileSync(path.join(cleanDist, 'assets', 'PracticeScreen-BBBBBBBB.js'), 'import{a}from"./app-AAAAAAAA.js";');
+    // Its flags literal says the local model is on, as the loopback source in this _headers requires (S10, R2-L9).
+    writeFileSync(path.join(cleanDist, 'assets', 'app-AAAAAAAA.js'), 'const f={FEATURE_LOCAL_LLM:!0},p=()=>import("./PracticeScreen-BBBBBBBB.js"),g=()=>import("./game-services-CCCCCCCC.js"),k=()=>import("./_checky-i18n-off-DDDDDDDD.js"),s=()=>import("./KeysSection-GGGGGGGG.js"),c=()=>import("./KeyCard-KKKKKKKK.js");async function X(n,r){try{let i=await import(n.module);return i}catch(i){return console.error(`Error loading route module \\`${n.module}\\`, reloading page...`)}}');
+    writeFileSync(path.join(cleanDist, 'assets', 'PracticeScreen-BBBBBBBB.js'), 'import{a}from"./app-AAAAAAAA.js";import"./KeysSection-GGGGGGGG.js";');
+    writeFileSync(path.join(cleanDist, 'assets', 'KeysSection-GGGGGGGG.js'), 'import"./KeyCard-KKKKKKKK.js";export const K=1;');
+    writeFileSync(path.join(cleanDist, 'assets', 'KeyCard-KKKKKKKK.js'), 'export const C=1;');
     writeFileSync(path.join(cleanDist, 'assets', 'game-services-CCCCCCCC.js'), 'import"./app-AAAAAAAA.js";new Worker(new URL("/assets/worker-EEEEEEEE.js",import.meta.url),{type:"module"});new Worker(new URL("/assets/metrics.worker-FFFFFFFF.js",import.meta.url))');
     writeFileSync(path.join(cleanDist, 'assets', '_checky-i18n-off-DDDDDDDD.js'), 'export const ko={};');
     writeFileSync(path.join(cleanDist, 'assets', 'worker-EEEEEEEE.js'), 'self.onmessage=()=>{}');
     writeFileSync(path.join(cleanDist, 'assets', 'metrics.worker-FFFFFFFF.js'), 'self.onmessage=()=>{}');
-    const clean = await scan({ dist: cleanDist, i18nDir: cleanI18n, rules });
+    // The key screens' links are allowed through external-links.ts only (3-3): the clean tree carries one.
+    writeFileSync(path.join(cleanDist, 'assets', 'keys.js'), 'const k={openai:"https://platform.openai.com/api-keys"}');
+    const realLinks = await loadExternalLinks();
+    const clean = await scan({ dist: cleanDist, i18nDir: cleanI18n, rules, links: realLinks });
+    const linkNeedsList = (await scan({ dist: cleanDist, i18nDir: cleanI18n, rules })).some((f) => f.rule === 'S3' && f.where === 'assets/keys.js');
+    const linksFromFile = realLinks.some((l) => l.prefix === 'https://platform.openai.com/api-keys') && realLinks.some((l) => l.prefix === 'https://docs.ollama.com/faq');
     // A stale preload entry (no reachable chunk by that name) is reported at the entry.
     const staleFlow = { ...rules.practice_flow, preloaded: [...rules.practice_flow.preloaded, { chunk: 'gone', how: 'self-test' }] };
     const cleanFiles = new Map(walk(cleanDist).map((file) => [path.relative(cleanDist, file).split(path.sep).join('/'), readFileSync(file, 'utf8')]));
     const staleCaught = scanPracticeFlow(cleanFiles, staleFlow).some((f) => f.rule === 'S9' && f.where === 'app.html');
-    const ok = missed.length === 0 && noSiteCsp && dupCsp && wideRoutes && dictCurrency && dictWord && disclosureAllowed && strictByDefault && staleCaught && clean.length === 0;
-    console.log(`self-test: cases caught ${cases.length - missed.length}/${cases.length} (S1-S10)${missed.length ? ` (missed ${missed.join(', ')})` : ''}; S10 non-site CSP ${noSiteCsp}, repeated directive ${dupCsp}, wide or malformed _routes.json ${wideRoutes}; dictionary S5 ${dictCurrency}, S6 ${dictWord}; disclosure key allowed ${disclosureAllowed}; env does not relax ${strictByDefault}; stale preload entry caught ${staleCaught}; clean sample findings ${clean.length}`);
+    const ok = missed.length === 0 && noSiteCsp && dupCsp && wideRoutes && localPair && dictCurrency && dictWord && disclosureAllowed && strictByDefault && staleCaught && linkNeedsList && linksFromFile && clean.length === 0;
+    console.log(`self-test: cases caught ${cases.length - missed.length}/${cases.length} (S1-S10)${missed.length ? ` (missed ${missed.join(', ')})` : ''}; S10 non-site CSP ${noSiteCsp}, repeated directive ${dupCsp}, wide or malformed _routes.json ${wideRoutes}, local model flag vs loopback ${localPair}; dictionary S5 ${dictCurrency}, S6 ${dictWord}; disclosure key allowed ${disclosureAllowed}; env does not relax ${strictByDefault}; stale preload entry caught ${staleCaught}; key link needs external-links.ts ${linkNeedsList}, read from the file ${linksFromFile}; clean sample findings ${clean.length}`);
     for (const f of clean) console.log(`  clean finding ${f.rule} ${f.where}: ${f.snippet}`);
     console.log(ok ? 'self-test: PASS' : 'self-test: FAIL');
     return ok ? 0 : 1;
@@ -484,7 +554,7 @@ async function selfTest() {
 async function main() {
   if (process.argv.includes('--self-test')) process.exit(await selfTest());
   const dist = path.join(FRONTEND, 'dist');
-  const findings = await scan({ dist, i18nDir: path.join(FRONTEND, 'src', 'app', 'i18n'), ...scanOptions(process.argv.slice(2)) });
+  const findings = await scan({ dist, i18nDir: path.join(FRONTEND, 'src', 'app', 'i18n'), links: await loadExternalLinks(), ...scanOptions(process.argv.slice(2)) });
   report(findings);
   console.log(findings.length === 0 ? 'scan-dist: OK (0 violations)' : `scan-dist: FAIL (${findings.length} violations)`);
   process.exit(findings.length === 0 ? 0 : 1);

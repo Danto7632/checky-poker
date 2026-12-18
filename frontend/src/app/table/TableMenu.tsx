@@ -6,6 +6,8 @@
 //             and one for off, 9.7) · Host tools (HostTools.tsx) ·
 //             You · Help (+ Is this fair?, Connection tips)
 //   guest     Room (the same, Copy invite link included — D28 / D-7) · You · Help. No Host tools section at all.
+// 3-3: "Mute all bots" in You (any table with a bot, my screen only) and "AI usage" (UsageMeter) at the end of Host
+// tools / the practice Game section, for whoever owns the room's decider, while an AI bot is seated.
 // You: Sit out / Sit back in — "Sit back in" is not drawn with my stack at 0 in any room (the contract drops SIT{in}
 // then; the bottom slot's refill card or "refill.missed" line takes over — w5-r1-design-pre 4 d) — and Leave table
 // (components 3.14, every room; for the host it opens R-08 like the HUD Leave — a host closes, never leaves).
@@ -50,6 +52,11 @@ export interface TableMenuProps {
   onHelp?: ((topic: HelpTopic) => void) | undefined;
   /** Dev server / E2E builds: the dev panel toggle row. */
   dev?: ReactNode;
+  /** "Mute all bots" (You — my screen only, 3-3 AC-9). */
+  botsMuted?: boolean;
+  onBotsMuted?: ((on: boolean) => void) | undefined;
+  /** The owner's "AI usage" meter (host tools / practice game section) when an AI bot is seated, else null. */
+  usage?: ReactNode;
 }
 
 function SectionTitle({ children }: { children: string }) {
@@ -176,8 +183,18 @@ function CopyInvite({ invite }: { invite: InviteInfo | null }) {
   );
 }
 
+/** "AI usage" (3-3 AC-12): this room's calls and tokens, for the decider's owner. */
+function UsageRow({ usage }: { usage: ReactNode }) {
+  const t = useI18n().t;
+  return (
+    <div className="flex flex-col gap-2" data-testid="T-05.usage">
+      <h4 className="text-body font-semibold">{t('menu.usage')}</h4>
+      {usage}
+    </div>
+  );
+}
 
-export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, shortcuts, onShortcuts, invite = null, onHelp, dev = null }: TableMenuProps) {
+export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, shortcuts, onShortcuts, invite = null, onHelp, dev = null, botsMuted = false, onBotsMuted, usage = null }: TableMenuProps) {
   const { t, lang } = useI18n();
   const actions = useTableActions();
   const friend = actions.role !== 'practice';
@@ -223,12 +240,14 @@ export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, shor
               onCheckedChange={(on) => actions.setOption({ botChatter: on })}
               testId="T-05.chatter"
             />
+            {usage !== null ? <UsageRow usage={usage} /> : null}
           </>
         ) : null}
         {actions.role === 'host' ? (
           <section className="flex flex-col gap-3" data-testid="T-05.host">
             <SectionTitle>{t('menu.host')}</SectionTitle>
             <HostTools view={view} pauseRow={pauseRow} close={close} />
+            {usage !== null ? <UsageRow usage={usage} /> : null}
           </section>
         ) : null}
 
@@ -243,6 +262,9 @@ export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, shor
           >
             {t(seatRow === 'in' ? 'menu.sitIn' : 'menu.sitOut')}
           </Button>
+        ) : null}
+        {onBotsMuted !== undefined && view.seats.some((s) => s.occupant?.kind === 'bot') ? (
+          <Toggle label={t('chat.muteBots')} checked={botsMuted} onCheckedChange={onBotsMuted} testId="T-05.muteBots" />
         ) : null}
         <Button
           onClick={() => {

@@ -1,8 +1,8 @@
 <!doctype html>
 <!-- App shell (ADR-0013). Cloudflare Pages serves this file for every app route (/app, /practice, ...).
      lang is updated at runtime to the UI language. The app shell is always noindex.
-     #root holds a static boot-failure notice (E-UI-BOOT, X-01) that only becomes visible after 3 seconds; when the app
-     mounts, React replaces it. Its rules (.cp-boot-fallback) live in src/styles/theme.css, which the build links in
+     #root holds a static boot notice (O-R1-14, w5-r2-design-pre section 6) that only becomes visible after 5 seconds;
+     when the app mounts, React replaces it. Both languages show (the UI language is unknown before JS runs). Its rules (.cp-boot-fallback) live in src/styles/theme.css, which the build links in
      this head. No inline script or style (CSP script-src 'self'; ADR-0014 plans to drop style-src 'unsafe-inline'). -->
 <html lang="en">
   <head>
@@ -17,13 +17,13 @@
     <div id="root">
       <div class="cp-boot-fallback">
         <section lang="en">
-          <h1>Checky Poker couldn't start</h1>
-          <p>Your browser may be out of date or blocking scripts. Update it or try another browser, then reload.</p>
+          <h1>Checky Poker is starting…</h1>
+          <p>If it doesn't open, check your internet connection and reload. If it still doesn't open, your browser may be out of date or blocking scripts — update it or try another browser.</p>
           <p><a href="">Reload</a></p>
         </section>
         <section lang="ja">
-          <h1>チェッキーポーカーを起動できませんでした</h1>
-          <p>ブラウザが古いか、スクリプトがブロックされている可能性があります。更新するか別のブラウザで試し、再読み込みしてください。</p>
+          <h1>チェッキーポーカーを起動しています…</h1>
+          <p>開かない場合は、インターネット接続を確認して再読み込みしてください。それでも開かない場合は、ブラウザが古いか、スクリプトがブロックされている可能性があります。更新するか、別のブラウザで試してください。</p>
           <p><a href="">再読み込み</a></p>
         </section>
       </div>

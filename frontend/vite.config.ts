@@ -7,6 +7,14 @@
 // The build also stamps the git sha into `import.meta.env.VITE_APP_VERSION`; config/app-version.ts (lead) turns it
 // into APP_VERSION for records, exports and diagnostics. Without git (tarball builds) nothing is set and the app
 // reports 'dev'.
+//
+// Release defaults (`vite build` only — every release, preview and E2E build; never the dev server or the tests):
+// VITE_FEATURE_LOCAL_LLM is 'false' unless the environment or an .env file sets it (lead R2-L9 — the local model stays
+// off until its manual Ollama check passes; flags.ts keeps its code default). It is set here and not in an
+// .env.production because .gitignore keeps every .env.* but .env.example out of the repository, so such a file would
+// never reach a clean checkout. public/_headers has no loopback connect-src to match, and scan-dist S10 fails a build
+// whose Local card and CSP disagree. Turning it back on: VITE_FEATURE_LOCAL_LLM=true for the build (or flip
+// RELEASE_DEFAULTS) plus the three loopback sources back in _headers and app/__tests__/csp.contract.test.ts.
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
@@ -84,7 +92,17 @@ function koSwitch(mode: string): Plugin {
 
 const sha = gitSha();
 
-export default defineConfig(({ mode }) => ({
+/** Build-time defaults for flags the environment leaves unset (see the header). */
+const RELEASE_DEFAULTS: Record<string, string> = { VITE_FEATURE_LOCAL_LLM: 'false' };
+
+/** `define` entries for the release defaults the environment and the .env files do not set. */
+function releaseDefaults(command: string, mode: string): Record<string, string> {
+  if (command !== 'build') return {};
+  const env = loadEnv(mode, __dirname, 'VITE_');
+  return Object.fromEntries(Object.entries(RELEASE_DEFAULTS).filter(([k]) => env[k] === undefined).map(([k, v]) => [`import.meta.env.${k}`, JSON.stringify(v)]));
+}
+
+export default defineConfig(({ command, mode }) => ({
   plugins: [
     // The React and Tailwind plugins are both required for Make, even if
     // Tailwind is not being actively used – do not remove them
@@ -99,7 +117,7 @@ export default defineConfig(({ mode }) => ({
       '@': path.resolve(__dirname, './src'),
     },
   },
-  define: sha === null ? {} : { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(sha) },
+  define: { ...(sha === null ? {} : { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(sha) }), ...releaseDefaults(command, mode) },
   build: {
     rollupOptions: {
       input: {

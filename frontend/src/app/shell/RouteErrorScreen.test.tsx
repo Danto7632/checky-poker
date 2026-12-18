@@ -1,7 +1,7 @@
 // O-6 / AC-16 (w5-r1-design-pre section 1.4): a gated screen whose chunk does not load shows "This screen didn't load"
 // — never the boot text — with Try again (imports it again, once), Reload (only online) and Go home; offline it says
-// so without Reload; any other render error keeps the boot screen. Real routes.tsx, fresh module graph per test
-// (React.lazy and the lazy registry are module state).
+// so without Reload; any other render error reaches the routes' errorElement, the boot screen. Real routes.tsx, fresh
+// module graph per test (React.lazy and the lazy registry are module state).
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOTICE_VERSION } from '../gate/notice';
@@ -99,6 +99,28 @@ describe('a screen chunk that does not load (O-6)', () => {
     expect(await rtl.screen.findByTestId('X-01.boot')).toBeTruthy();
     expect(rtl.screen.queryByTestId('X-01.loadFail')).toBeNull();
     rtl.cleanup();
+  });
+
+  // 3-3 AC-22 ① (MS run 2 (5)): a chunk that did not load is an expected state with its own screen — it must not print
+  // React's "caught error" and React Router's RenderErrorBoundary lines (two console.error per failure in release
+  // builds). The chunk failure no longer throws into React at all; a real render bug still logs.
+  it('AC-22 ①: a failed chunk logs nothing (console.error 0); a real render error still logs', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const { rtl } = await open('/help/connect');
+      await rtl.screen.findByTestId('X-01.loadFail');
+      expect(spy).toHaveBeenCalledTimes(0);
+      rtl.cleanup();
+      failFirst = 0;
+      throwInRender = true;
+      vi.resetModules();
+      const second = await open('/help/connect');
+      await second.rtl.screen.findByTestId('X-01.boot');
+      expect(spy.mock.calls.length).toBeGreaterThan(0); // other errors keep their log lines
+      second.rtl.cleanup();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('axe: no violations on the load-failure screen', async () => {

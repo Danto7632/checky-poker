@@ -17,13 +17,23 @@
 // Every exit navigates first (replacing /join, so browser Back cannot land on a room the user left) and ends the
 // session after the move. The typed code is also taken out of the history entry once its client exists.
 // The game services chunk failing to load is X-01's load failure (Try again re-imports it, Go home), not a skeleton.
-import { useEffect, useRef, useState } from 'react';
+// Another room while this tab holds a client (lead kickoff L2 (b), w5-r2-design-pre 4.2): a new /join#CODE in the
+// address bar (`hashchange` — boot.ts captures it like a first load) or a code typed on H-01 under the "still seated"
+// banner goes through room/join-request.ts decideJoin: same room -> nothing; joining or ended -> join now; seated ->
+// T-01 Leave's rule (the leave.* dialog only while my cards are live; Stay keeps the table) and then the new room;
+// R-06 -> leave at once; a code that does not parse -> stay + the "joinIncomplete" toast. cp.boot.v1 is cleared
+// whatever happens, so a reload never takes a request the user declined. The newest request wins (the dialog keeps
+// one pending code). While the dialog is up the table is `covered`: its open sheets close, one modal at a time.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { ConnStage } from '@checky/engine/protocol';
 import type { ClientSnapshot, TableClient } from '@/session';
 import { loadGameServices } from '../composition';
 import type { GameServices } from '../game-services';
-import { clearBootInvite, readBootInvite } from '../shell/boot';
+import { useI18n } from '../i18n/useT';
+import { clearBootInvite, readBootInvite, subscribeBootInvite } from '../shell/boot';
+import LeaveConfirm from '../home/LeaveConfirm';
+import { showToast } from '../ui/Toast';
 import { LoadFailScreen } from '../shell/LoadFailScreen';
 import { useServices } from '../shell/ServicesProvider';
 import { TableLoading } from '../table/TableLoading';
@@ -33,11 +43,25 @@ import { JoiningScreen, type JoinStep } from './ConnectStepper';
 import { ConnectFailure, type StageTime } from './ConnectFailure';
 import { JoinRejected } from './JoinRejected';
 import { rejectVariant } from './reject-variant';
+import { decideJoin } from './join-request';
 import { RoomClosedSummary } from './RoomClosedSummary';
 import { useTableSession, type ActiveRoom } from './TableSessionProvider';
 import { useGameServices } from './useGameServices';
 
 type GuestRoom = Extract<ActiveRoom, { role: 'guest' }>;
+
+// A React key per client object (keys must be strings): the n-th client this page made.
+const clientKeys = new WeakMap<TableClient, string>();
+let clientCount = 0;
+function clientKey(client: TableClient): string {
+  let key = clientKeys.get(client);
+  if (key === undefined) {
+    clientCount += 1;
+    key = `client${clientCount}`;
+    clientKeys.set(client, key);
+  }
+  return key;
+}
 
 const STEPS: readonly ConnStage[] = ['idle', 'finding_room', 'connecting_host', 'taking_seat'];
 /** R-03's step for a stage; stages missing here (reconnecting) fall back to the last join stage seen. */
@@ -70,7 +94,7 @@ function useStageTimes(client: TableClient, snap: ClientSnapshot): { stages: Sta
   return { stages, step: STEP_OF[m.seen.at(-1)?.stage ?? 'idle'] ?? 'find' };
 }
 
-function GuestRoomView({ room, game }: { room: GuestRoom; game: GameServices }) {
+function GuestRoomView({ room, game, covered }: { room: GuestRoom; game: GameServices; covered: boolean }) {
   const navigate = useNavigate();
   const session = useTableSession();
   const { profile } = useServices();
@@ -106,11 +130,13 @@ function GuestRoomView({ room, game }: { room: GuestRoom; game: GameServices }) 
         />
       );
     }
-    return <ConnectFailure code={error ?? 'E-NET-RELAY-UNREACHABLE'} stages={stages} diagnose={game.diagnose} onRetry={again} onPractice={() => leaveTo('/practice')} />;
+    // Keyed by the client (3-3 AC-22 ⑥): a retried client that fails at once is a new failure — its offline-at-failure
+    // reading and diagnosis start over instead of carrying the previous client's.
+    return <ConnectFailure key={clientKey(room.client)} code={error ?? 'E-NET-RELAY-UNREACHABLE'} stages={stages} diagnose={game.diagnose} onRetry={again} onPractice={() => leaveTo('/practice')} />;
   }
   if (snap.closed !== null) {
     const settings = snap.closed.settings;
-    return <RoomClosedSummary summary={snap.closed} onNewRoom={() => leaveTo('/app', { createRoom: { prefill: settings } })} onPractice={() => leaveTo('/practice')} onHome={() => leaveTo('/app')} />;
+    return <RoomClosedSummary summary={snap.closed} lastView={snap.view} onNewRoom={() => leaveTo('/app', { createRoom: { prefill: settings } })} onPractice={() => leaveTo('/practice')} onHome={() => leaveTo('/app')} />;
   }
   if (isJoining(snap)) {
     const notice = error === 'E-NET-OFFLINE' ? 'offline' : stage === 'host_lost' ? 'hostLost' : null;
@@ -140,6 +166,7 @@ function GuestRoomView({ room, game }: { room: GuestRoom; game: GameServices }) 
       }}
       onRestart={() => undefined}
       devTap={() => game.devTap(room.client)}
+      covered={covered}
     />
   );
 }
@@ -148,29 +175,107 @@ export default function JoinScreen() {
   const navigate = useNavigate();
   const location = useLocation();
   const session = useTableSession();
+  const { t } = useI18n();
   const { services, profile } = useServices();
   const [game, retryGame] = useGameServices();
   const [missing, setMissing] = useState(false);
+  // The code waiting behind the leave.* dialog (one dialog; a newer request replaces the code).
+  const [pending, setPending] = useState<string | null>(null);
   const stateCode = (location.state as { code?: unknown } | null)?.code;
   const typed = typeof stateCode === 'string' ? stateCode : null;
   const current = session.room?.role === 'guest' ? session.room : null;
+  const currentRef = useRef(current);
+  currentRef.current = current;
 
+  const join = useCallback(
+    (code: string) => {
+      if (game.kind !== 'ready' || !profile) return;
+      try {
+        session.begin({ role: 'guest', client: game.game.createGuest(code, { ...profile }), code: game.game.parseRoomCode(code) });
+      } catch {
+        setMissing(true); // E-JOIN-CODE-FORMAT: a link without usable room details
+      }
+    },
+    [game, profile, session],
+  );
+
+  /** One request (a new fragment or a typed code) against the client this tab holds — the decideJoin table. */
+  const request = useCallback(
+    (raw: string) => {
+      if (game.kind !== 'ready' || !profile) return;
+      const live = currentRef.current;
+      let next: string | null;
+      try {
+        next = game.game.parseRoomCode(raw);
+      } catch {
+        next = null;
+      }
+      clearBootInvite(); // considered once, whatever the outcome (a reload must not replay it)
+      const action = decideJoin(live === null ? null : { code: live.code, snap: live.client.getSnapshot() }, next);
+      switch (action.kind) {
+        case 'missing':
+          setMissing(true);
+          return;
+        case 'invalid':
+          showToast(t('home.joinIncomplete'));
+          return;
+        case 'ignore':
+          setPending(null);
+          return;
+        case 'join':
+          setPending(null);
+          join(raw);
+          return;
+        case 'confirm':
+          setPending(raw);
+          return;
+        case 'leave': {
+          setPending(null);
+          const old = live!.client;
+          if (action.via === 'cancelWait') {
+            // Queued: begin() gives the place up (cancelWait) as it replaces the client — TableSessionProvider retire().
+            join(raw);
+          } else {
+            // T-01 / R-06 Leave: leave() resolves by contract; a rejection (transport gone) still moves on.
+            void old
+              .leave()
+              .catch(() => undefined)
+              .finally(() => join(raw));
+          }
+          return;
+        }
+      }
+    },
+    [game, profile, join, t],
+  );
+
+  // First load: the typed code > the invite fragment boot moved > this tab's seat. With a client already here, a typed
+  // code for another room is a request (the H-01 code field under "still seated"), not a silent replacement.
   useEffect(() => {
     if (game.kind !== 'ready' || !profile) return;
-    if (current !== null && (typed === null || current.code === game.game.parseRoomCode(typed))) return;
+    if (current !== null) {
+      if (typed !== null && current.code !== safeParse(game.game, typed)) request(typed);
+      return;
+    }
     const code = typed ?? readBootInvite() ?? game.game.activeGuestRoom()?.code ?? null;
     if (code === null) return setMissing(true);
-    try {
-      const client = game.game.createGuest(code, { ...profile });
-      session.begin({ role: 'guest', client, code: game.game.parseRoomCode(code) });
-    } catch {
-      setMissing(true); // E-JOIN-CODE-FORMAT: a link without usable room details
-    }
+    join(code);
     // Tried once either way: a malformed invite must not make P-01 ask "Join as…?" again on a later /join in this tab.
     clearBootInvite();
     // Runs once per resolved code; `current` changing to the client it just made must not run it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, profile, typed]);
+  // A fragment edited in the address bar of this open tab (hashchange): boot captured it into cp.boot.v1.
+  useEffect(
+    () =>
+      subscribeBootInvite(() => {
+        const code = readBootInvite();
+        // The router still holds the old location (replaceState does not tell it): drop the hash there too.
+        void navigate('/join', { replace: true, state: null });
+        if (code !== null) request(code);
+      }),
+    [navigate, request],
+  );
   // Once a client exists, the typed code leaves this history entry (session keeps the seat for a same-tab reload): an
   // old entry still holding it would, on Back / Forward, make a second client for that room without asking. Runs after
   // the render that has the client, so the effect above never sees "no code and no client".
@@ -188,5 +293,31 @@ export default function JoinScreen() {
     return <LoadFailScreen onRetry={() => loadGameServices(services).then(retryGame)} onHome={() => void navigate('/app', { replace: true })} />;
   }
   if (current === null || game.kind !== 'ready') return <TableLoading />;
-  return <GuestRoomView room={current} game={game.game} />;
+  // The view the leave.* question is about (pending is only ever set while a seated table is shown).
+  const seatedView = current.client.getSnapshot().view;
+  const leaveForPending = () => {
+    const code = pending;
+    setPending(null);
+    if (code === null) return;
+    void current.client
+      .leave()
+      .catch(() => undefined)
+      .finally(() => join(code));
+  };
+  return (
+    <>
+      <GuestRoomView room={current} game={game.game} covered={pending !== null} />
+      {seatedView !== null ? (
+        <LeaveConfirm testId="R-03.leaveDialog" view={seatedView} open={pending !== null} onOpenChange={(o) => !o && setPending(null)} onLeave={leaveForPending} />
+      ) : null}
+    </>
+  );
+}
+
+function safeParse(game: GameServices, code: string): string | null {
+  try {
+    return game.parseRoomCode(code);
+  } catch {
+    return null;
+  }
 }

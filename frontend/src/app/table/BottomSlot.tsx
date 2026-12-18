@@ -12,12 +12,16 @@
 // Being outside the scroll area, a card is on screen without scrolling at every width (MS-R0-3 O1), and no button
 // of the slot can sit under the board (D4). A mode change fades the new content in (M-SLOT, --dur-base) and never
 // moves focus.
+// `nextTarget` (story 3-3, ui-spec T-02 placement): while the < 1024 reveal sheet covers the slot, the `next` content
+// is rendered into the sheet's top block through a portal — the same element and state (useRefillDone stays here),
+// in one place only — and the slot keeps its empty frame (data-mode "moved").
 //
 // Table toasts (components.md 1.10, R0-L18 / MS-R0-3 D5): while the table is up, `--toast-bottom` on :root is this
 // slot's border-box height + 16 px, so a toast floats just above whatever the slot holds — an opened BetSizer lifts it
 // too (ResizeObserver). `data-table-toasts` on :root makes toasts click-through (theme.css), so even a toast that
 // overlaps something never takes a click or a hover (hover used to freeze it for minutes over the confirm button).
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import type { PlayerView } from '@checky/engine/protocol';
 import type { ClientNotice } from '@/session';
 import { useT } from '../i18n/useT';
@@ -36,10 +40,13 @@ export interface BottomSlotProps {
   pre: ReactNode;
   /** My connection is reconnecting (friend room): the slot stays in view but cannot be used (ui-spec T-01 error row). */
   disabled?: boolean;
+  /** The < 1024 reveal sheet's top block: `next` content goes there instead (null = here). */
+  nextTarget?: HTMLElement | null;
 }
 
-/** Keeps --toast-bottom (and click-through toasts) in step with the slot while it is mounted. */
-function useToastsAbove(slot: RefObject<HTMLDivElement | null>): void {
+/** Keeps --toast-bottom (and click-through toasts) in step with the slot while it is mounted (also the arena's
+ *  SpectatorBar, which takes the slot's place — components 1.10 "table screens, arena included"). */
+export function useToastsAbove(slot: RefObject<HTMLDivElement | null>): void {
   useLayoutEffect(() => {
     const el = slot.current;
     if (el === null) return undefined;
@@ -88,6 +95,14 @@ export function BottomSlot(props: BottomSlotProps) {
   }, [disabled]);
   const done = useRefillDone(props.view);
   const [mode, key, content] = pick(props, done);
+  const target = props.nextTarget ?? null;
+  if (mode === 'next' && target !== null) {
+    return (
+      <div ref={ref} className="flex min-h-29 flex-col md:min-h-28" data-testid="T-01.slot" data-mode="moved" data-disabled={disabled}>
+        {createPortal(<div key={key} className="motion-fade-in-base flex w-full max-w-160 items-center justify-center">{content}</div>, target)}
+      </div>
+    );
+  }
   return (
     <div ref={ref} className={`flex min-h-29 flex-col md:min-h-28 ${disabled ? 'opacity-45' : ''}`} data-testid="T-01.slot" data-mode={mode} data-disabled={disabled}>
       {mode === 'act' ? (

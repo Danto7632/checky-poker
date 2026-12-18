@@ -66,9 +66,10 @@ import { useServices } from '../shell/ServicesProvider';
 const ASCII = Array.from({ length: 0x7f - 0x20 }, (_, i) => String.fromCharCode(0x20 + i)).join('');
 /**
  * Glyphs written by code, not by the dictionary (· joins in PotDisplay/Seat/ActionBar, — BetSizer and LiveOdds
- * placeholders, − formatDelta's minus) and the symbols the lead review names for the table (→ ½ ¾ ≈ ±).
+ * placeholders, − formatDelta's minus, • the saved key's "•••• last4" in the K-01 sheet PR-01 opens — 3-3) and the
+ * symbols the lead review names for the table (→ ½ ¾ ≈ ±).
  */
-export const CODE_GLYPHS = '·—−→½¾≈±';
+export const CODE_GLYPHS = '·—−→½¾≈±•';
 const FONT_TOKENS = ['--font-ui', '--font-display', '--font-mono'] as const;
 
 /** Every distinct character the practice flow can draw in `lang`, once each. */

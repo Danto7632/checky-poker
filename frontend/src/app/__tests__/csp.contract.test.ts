@@ -3,7 +3,10 @@
 // copies public/ to dist/ as is).
 //
 // connect-src must be exactly: 'self' + Cloudflare analytics + the relay origins (session relayOrigins(), Phillip) +
-// the BYOK provider hosts (ai PROVIDER_HOSTS, Stephen) — compared by origin, path ignored (PH-10) — and nothing else.
+// the BYOK provider hosts (ai PROVIDER_HOSTS, Stephen) — compared by origin, path ignored (PH-10) — and nothing else,
+// except that PROVIDER_HOSTS' local-model loopback sources stay out while release builds have the local model off
+// (lead R2-L9, SEC-R2-09: vite.config.ts RELEASE_DEFAULTS). Turning it back on puts them back here (LOCAL_MODEL_OFF)
+// and in _headers in the same commit; scan-dist S10 fails a build whose flag and connect-src disagree.
 // When the relays change (5-1) or a provider is added, this fails until _headers changes in the same commit. Every
 // other directive and header is ADR-0014's text, kept here because the product cannot read .agent-team/ (D18).
 // X-Robots-Tag: noindex is the pre-launch rule (ADR-0013 D30): the lead deletes that line after R4 and the assertion
@@ -72,6 +75,11 @@ const header = (name: string) => site.filter(([n]) => n.toLowerCase() === name.t
 const directives = cspDirectives(header('Content-Security-Policy')[0] ?? '');
 const csp = enforced(directives);
 
+/** R2-L9: release builds have VITE_FEATURE_LOCAL_LLM off, so _headers carries no loopback source. */
+const LOCAL_MODEL_OFF = true;
+const LOOPBACK = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\*$/;
+const providerHosts = PROVIDER_HOSTS.filter((h) => !(LOCAL_MODEL_OFF && LOOPBACK.test(h)));
+
 // ADR-0014's directives other than connect-src, verbatim.
 const ADR_DIRECTIVES: Record<string, string> = {
   'default-src': "'self'",
@@ -103,11 +111,17 @@ describe('C10 _headers: CSP connect-src = relays + providers + analytics + self 
   });
 
   it('connect-src is that set and nothing else (origins, path ignored)', () => {
-    const expected = new Set(["'self'", 'https://cloudflareinsights.com', ...relayOrigins(), ...PROVIDER_HOSTS].map(origin));
+    const expected = new Set(["'self'", 'https://cloudflareinsights.com', ...relayOrigins(), ...providerHosts].map(origin));
     const actual = (csp.get('connect-src') ?? []).map(origin);
     expect(new Set(actual)).toEqual(expected);
     expect(actual).toHaveLength(expected.size); // no duplicates either
     expect(relayOrigins()).toHaveLength(8); // 5 Nostr + 3 MQTT (I-13)
+  });
+
+  it('R2-L9: no loopback source while the local model is off in release builds (failed: three loopback sources)', () => {
+    // The three PROVIDER_HOSTS loopback entries are what was removed — a regex that matched nothing would pass vacuously.
+    expect(PROVIDER_HOSTS.filter((h) => LOOPBACK.test(h))).toEqual(['http://localhost:*', 'http://127.0.0.1:*', 'http://[::1]:*']);
+    expect((csp.get('connect-src') ?? []).filter((t) => /localhost|127\.0\.0\.1|\[::1\]/i.test(t))).toEqual([]);
   });
 
   it('every other directive is ADR-0014 verbatim, and there are no others', () => {

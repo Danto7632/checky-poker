@@ -23,6 +23,7 @@ import { routes } from '../routes';
 import { formatChips, formatDelta, formatPercent1, formatPotOdds } from '../table/format';
 import { renderRoutes, servicesWith } from '../testing/render';
 import { CODE_GLYPHS, practiceGlyphs, resetPracticeWarmupForTest } from './warmup';
+import * as KeysSectionModule from '../settings/KeysSection';
 
 const calls = vi.hoisted(() => ({ host: 0, metrics: 0, clients: 0, gameServices: 0, practiceChunk: 0 }));
 /** What each Worker's prewarm promise resolves to (R0-L36: true = it answered); a test may hand out pending ones. */
@@ -42,22 +43,34 @@ vi.mock('@/session', async (importOriginal) => {
     },
   };
 });
-vi.mock('@/ai', () => ({
-  computeMetricsAsync: vi.fn(() => new Promise(() => undefined)),
-  createMockDecider: vi.fn(),
-  prewarmMetrics: () => {
-    calls.metrics += 1;
-    return ready.metrics();
-  },
-}));
+vi.mock('@/ai', async () => {
+  // The BYOK parts game-services also imports (3-3) are faked; the warm-up only ever calls prewarmMetrics.
+  const { aiModuleMock } = await vi.importActual<typeof import('../testing/fake-ai')>('../testing/fake-ai');
+  return aiModuleMock({
+    prewarmMetrics: () => {
+      calls.metrics += 1;
+      return ready.metrics();
+    },
+  });
+});
 vi.mock('../game-services', async (importOriginal) => {
   calls.gameServices += 1;
   return importOriginal<object>();
 });
+// S-01's key cards are a lazy chunk (3-3). A test below resets the module registry, after which a real import()
+// would evaluate a second i18n module whose context the mounted provider does not feed — so S-01 gets this file's
+// own copy of the cards module (the same instance as the providers).
+const keysModule = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock('../settings/load', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../settings/load')>()),
+  loadKeysCards: () => Promise.resolve(keysModule.current as typeof import('../settings/KeysSection')),
+}));
 vi.mock('./PracticeScreen', async (importOriginal) => {
   calls.practiceChunk += 1;
   return importOriginal<object>();
 });
+
+keysModule.current = KeysSectionModule;
 
 const FAMILIES = { '--font-ui': '"Pretendard JP Variable", sans-serif', '--font-display': '"Bricolage Grotesque Variable", "Pretendard JP Variable"', '--font-mono': '"JetBrains Mono Variable", monospace' };
 let load: ReturnType<typeof vi.fn<(font: string, text: string) => Promise<FontFace[]>>>;
@@ -283,9 +296,12 @@ describe('PR-01 draws its offline sentence only after the warm-up (R0-L27, MS-R0
 // ---------------------------------------------------------------------------------------------------------------
 // The practice flow: PR-01 + table (practice/, table/, cards/, bots/, ui/, brand/ — and since 2-3 what the table chunk
 // imports for friend rooms: chat/, settings/HelpSection and the room/ pieces below; R-03..R-08 screens are /host and
-// /join chunks, not this flow) and H-01 after Leave (home/, shell/ top bar and app shell).
+// /join chunks, not this flow) and H-01 after Leave (home/, shell/ top bar and app shell). 3-3 adds the hand-end
+// reveal (reveal/: RevealPanel, CalcChips, the sheet), the bot speech bubble (chat/) and the AI key sheet PR-01 and the
+// table open (settings/: K-01/K-02, UsageMeter — they need the network to do anything, but their words are drawn
+// inside the practice chunk) (AC-19).
 const sources = import.meta.glob(
-  ['../practice/**/*.{ts,tsx}', '../table/**/*.{ts,tsx}', '../cards/**/*.{ts,tsx}', '../bots/**/*.{ts,tsx}', '../ui/**/*.{ts,tsx}', '../brand/**/*.{ts,tsx}', '../home/**/*.{ts,tsx}', '../room/{useFriendTable,FriendBanners,useFriendToasts,notice-lines,InviteCard,HostLostOverlay,copy,presets}.{ts,tsx}', '../chat/**/*.{ts,tsx}', '../settings/HelpSection.tsx', '../shell/{AppShell,TopBar,LanguageSwitch}.tsx', '!../**/*.test.{ts,tsx}'],
+  ['../practice/**/*.{ts,tsx}', '../table/**/*.{ts,tsx}', '../cards/**/*.{ts,tsx}', '../bots/**/*.{ts,tsx}', '../ui/**/*.{ts,tsx}', '../brand/**/*.{ts,tsx}', '../home/**/*.{ts,tsx}', '../room/{useFriendTable,FriendBanners,useFriendToasts,notice-lines,InviteCard,HostLostOverlay,copy,presets}.{ts,tsx}', '../chat/**/*.{ts,tsx}', '../reveal/**/*.{ts,tsx}', '../settings/{HelpSection,KeysSection,ProviderKeyCard,LocalModelGuide,UsageMeter,key-result}.{ts,tsx}', '../shell/{AppShell,TopBar,LanguageSwitch}.tsx', '!../**/*.test.{ts,tsx}'],
   { eager: true, query: '?raw', import: 'default' },
 ) as Record<string, string>;
 const code = Object.fromEntries(Object.entries(sources).map(([f, src]) => [f, src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')]));
@@ -321,7 +337,7 @@ describe.each([
   it('scans the flow sources and finds the table keys', () => {
     expect(Object.keys(sources).length).toBeGreaterThan(40);
     const used = keysUsed();
-    for (const k of ['refill.done', 'table.sr.turn', 'sizer.halfPot', 'act.timeout.fold', 'result.wins', 'menu.pause', 'home.greeting']) {
+    for (const k of ['refill.done', 'table.sr.turn', 'sizer.halfPot', 'act.timeout.fold', 'result.wins', 'menu.pause', 'home.greeting', 'reveal.title', 'calc.win', 'seat.backup', 'keys.saveTest']) {
       if (KEYS.includes(k)) expect(used).toContain(k);
     }
     expect(used.some((k) => k.startsWith('rank.'))).toBe(true);
