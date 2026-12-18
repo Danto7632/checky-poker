@@ -1,0 +1,458 @@
+[
+ {
+  "id": "plain",
+  "lang": "en",
+  "text": "{\"action\": \"call\", \"amount\": null, \"reason\": \"Pot odds are fine.\", \"confidence\": 0.6, \"chat\": \"I call, you sweat.\"}",
+  "expect": {
+   "action": "call",
+   "amount": null,
+   "reason": "Pot odds are fine.",
+   "confidence": 0.6,
+   "chat": "I call, you sweat."
+  }
+ },
+ {
+  "id": "prose-around",
+  "lang": "en",
+  "text": "Sure! Here is my move:\n{\"action\": \"fold\", \"reason\": \"Too expensive.\", \"confidence\": 0.8, \"chat\": null}\nGood luck!",
+  "expect": {
+   "action": "fold",
+   "amount": null,
+   "reason": "Too expensive.",
+   "confidence": 0.8,
+   "chat": null
+  }
+ },
+ {
+  "id": "code-fence",
+  "lang": "en",
+  "text": "```json\n{\"action\": \"check\", \"amount\": null, \"reason\": \"Free card.\", \"confidence\": 0.55, \"chat\": \"Check.\"}\n```",
+  "expect": {
+   "action": "check",
+   "amount": null,
+   "reason": "Free card.",
+   "confidence": 0.55,
+   "chat": "Check."
+  }
+ },
+ {
+  "id": "alias-all-in",
+  "lang": "en",
+  "text": "{\"action\": \"all-in\", \"amount\": 9900, \"reason\": \"Nuts.\", \"confidence\": 0.95, \"chat\": \"Ship it.\"}",
+  "expect": {
+   "action": "allin",
+   "amount": 9900,
+   "reason": "Nuts.",
+   "confidence": 0.95,
+   "chat": "Ship it."
+  }
+ },
+ {
+  "id": "alias-ALL-IN-spaced",
+  "lang": "en",
+  "text": "{\"action\": \" ALL IN \", \"amount\": 9900, \"reason\": \"Now or never.\", \"confidence\": 0.7, \"chat\": null}",
+  "expect": {
+   "action": "allin",
+   "amount": 9900,
+   "reason": "Now or never.",
+   "confidence": 0.7,
+   "chat": null
+  }
+ },
+ {
+  "id": "alias-all_in",
+  "lang": "en",
+  "text": "{\"action\": \"all_in\", \"amount\": 5000, \"reason\": \"Short stack shove.\", \"confidence\": 0.6, \"chat\": null}",
+  "expect": {
+   "action": "allin",
+   "amount": 5000,
+   "reason": "Short stack shove.",
+   "confidence": 0.6,
+   "chat": null
+  }
+ },
+ {
+  "id": "alias-shove",
+  "lang": "en",
+  "text": "{\"action\": \"shove\", \"amount\": \"9,900\", \"reason\": \"Max pressure.\", \"confidence\": 0.5, \"chat\": null}",
+  "expect": {
+   "action": "allin",
+   "amount": 9900,
+   "reason": "Max pressure.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "alias-jam",
+  "lang": "en",
+  "text": "{\"action\": \"Jam\", \"reason\": \"Jam it.\", \"confidence\": 0.5}",
+  "expect": {
+   "action": "allin",
+   "amount": null,
+   "reason": "Jam it.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "string-amount-commas",
+  "lang": "en",
+  "text": "{\"action\": \"raise\", \"amount\": \"1,200\", \"reason\": \"Value raise.\", \"confidence\": 0.66, \"chat\": \"Raise!\"}",
+  "expect": {
+   "action": "raise",
+   "amount": 1200,
+   "reason": "Value raise.",
+   "confidence": 0.66,
+   "chat": "Raise!"
+  }
+ },
+ {
+  "id": "string-amount-decimal",
+  "lang": "en",
+  "text": "{\"action\": \"bet\", \"amount\": \"450.7\", \"reason\": \"Half pot.\", \"confidence\": 0.5, \"chat\": null}",
+  "expect": {
+   "action": "bet",
+   "amount": 450,
+   "reason": "Half pot.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "number-amount-decimal",
+  "lang": "en",
+  "text": "{\"action\": \"bet\", \"amount\": 333.99, \"reason\": \"A third.\", \"confidence\": 0.5, \"chat\": null}",
+  "expect": {
+   "action": "bet",
+   "amount": 333,
+   "reason": "A third.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "uppercase-action",
+  "lang": "en",
+  "text": "{\"action\": \"RAISE\", \"amount\": \"600\", \"reason\": \"Min raise.\", \"confidence\": 0.4, \"chat\": null}",
+  "expect": {
+   "action": "raise",
+   "amount": 600,
+   "reason": "Min raise.",
+   "confidence": 0.4,
+   "chat": null
+  }
+ },
+ {
+  "id": "no-action",
+  "lang": "en",
+  "text": "{\"amount\": 100, \"reason\": \"Hmm.\", \"confidence\": 0.5, \"chat\": \"...\"}",
+  "expect": {
+   "code": "E-LLM-PARSE"
+  }
+ },
+ {
+  "id": "unknown-action",
+  "lang": "en",
+  "text": "{\"action\": \"think\", \"reason\": \"Let me think.\", \"confidence\": 0.5}",
+  "expect": {
+   "code": "E-LLM-PARSE"
+  }
+ },
+ {
+  "id": "action-not-string",
+  "lang": "en",
+  "text": "{\"action\": 3, \"reason\": \"x\"}",
+  "expect": {
+   "code": "E-LLM-PARSE"
+  }
+ },
+ {
+  "id": "not-json",
+  "lang": "en",
+  "text": "I will call because the pot odds are good.",
+  "expect": {
+   "code": "E-LLM-PARSE"
+  }
+ },
+ {
+  "id": "empty",
+  "lang": "en",
+  "text": "",
+  "expect": {
+   "code": "E-LLM-PARSE"
+  }
+ },
+ {
+  "id": "two-objects",
+  "lang": "en",
+  "text": "{\"action\": \"fold\"} or maybe {\"action\": \"call\"}",
+  "expect": {
+   "code": "E-LLM-PARSE"
+  }
+ },
+ {
+  "id": "array-wrapped",
+  "lang": "en",
+  "text": "[{\"action\": \"call\", \"reason\": \"Fine.\", \"confidence\": 0.5, \"chat\": null}]",
+  "expect": {
+   "action": "call",
+   "amount": null,
+   "reason": "Fine.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "url-scheme-in-chat",
+  "lang": "en",
+  "text": "{\"action\": \"check\", \"reason\": \"ok\", \"confidence\": 0.5, \"chat\": \"visit https://x.io now\"}",
+  "expect": {
+   "action": "check",
+   "amount": null,
+   "reason": "ok",
+   "confidence": 0.5,
+   "chat": "visit now"
+  }
+ },
+ {
+  "id": "bare-domain-in-chat",
+  "lang": "en",
+  "text": "{\"action\": \"fold\", \"reason\": \"ok\", \"confidence\": 0.5, \"chat\": \"go to evil.com/abc\"}",
+  "expect": {
+   "action": "fold",
+   "amount": null,
+   "reason": "ok",
+   "confidence": 0.5,
+   "chat": "go to"
+  }
+ },
+ {
+  "id": "only-url-chat",
+  "lang": "en",
+  "text": "{\"action\": \"call\", \"reason\": \"ok\", \"confidence\": 0.5, \"chat\": \"www.casino-bonus.example/x\"}",
+  "expect": {
+   "action": "call",
+   "amount": null,
+   "reason": "ok",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "reason-too-long",
+  "lang": "en",
+  "text": "{\"action\": \"call\", \"reason\": \"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrEXTRA-BEYOND-200\", \"confidence\": 0.5, \"chat\": null}",
+  "expect": {
+   "action": "call",
+   "amount": null,
+   "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "chat-too-long-emoji",
+  "lang": "en",
+  "text": "{\"action\": \"check\", \"reason\": \"ok\", \"confidence\": 0.5, \"chat\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}",
+  "expect": {
+   "action": "check",
+   "amount": null,
+   "reason": "ok",
+   "confidence": 0.5,
+   "chat": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+  }
+ },
+ {
+  "id": "chat-too-long",
+  "lang": "en",
+  "text": "{\"action\": \"check\", \"reason\": \"ok\", \"confidence\": 0.5, \"chat\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc tail\"}",
+  "expect": {
+   "action": "check",
+   "amount": null,
+   "reason": "ok",
+   "confidence": 0.5,
+   "chat": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  }
+ },
+ {
+  "id": "illegal-raise-to-1",
+  "lang": "en",
+  "text": "{\"action\": \"raise\", \"amount\": 1, \"reason\": \"Tiny raise.\", \"confidence\": 0.5, \"chat\": null}",
+  "expect": {
+   "action": "raise",
+   "amount": 1,
+   "reason": "Tiny raise.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "negative-amount",
+  "lang": "en",
+  "text": "{\"action\": \"bet\", \"amount\": -50, \"reason\": \"Odd.\", \"confidence\": 0.5, \"chat\": null}",
+  "expect": {
+   "action": "bet",
+   "amount": -50,
+   "reason": "Odd.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "bet-without-amount",
+  "lang": "en",
+  "text": "{\"action\": \"bet\", \"reason\": \"Some bet.\", \"confidence\": 0.5, \"chat\": null}",
+  "expect": {
+   "action": "bet",
+   "amount": null,
+   "reason": "Some bet.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "amount-words",
+  "lang": "en",
+  "text": "{\"action\": \"raise\", \"amount\": \"lots\", \"reason\": \"Big.\", \"confidence\": 0.5, \"chat\": null}",
+  "expect": {
+   "action": "raise",
+   "amount": null,
+   "reason": "Big.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "call-with-amount",
+  "lang": "en",
+  "text": "{\"action\": \"call\", \"amount\": 300, \"reason\": \"Call.\", \"confidence\": 0.5, \"chat\": null}",
+  "expect": {
+   "action": "call",
+   "amount": null,
+   "reason": "Call.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "confidence-high",
+  "lang": "en",
+  "text": "{\"action\": \"fold\", \"reason\": \"x\", \"confidence\": 1.7}",
+  "expect": {
+   "action": "fold",
+   "amount": null,
+   "reason": "x",
+   "confidence": 1,
+   "chat": null
+  }
+ },
+ {
+  "id": "confidence-negative",
+  "lang": "en",
+  "text": "{\"action\": \"fold\", \"reason\": \"x\", \"confidence\": -0.3}",
+  "expect": {
+   "action": "fold",
+   "amount": null,
+   "reason": "x",
+   "confidence": 0,
+   "chat": null
+  }
+ },
+ {
+  "id": "confidence-string",
+  "lang": "en",
+  "text": "{\"action\": \"fold\", \"reason\": \"x\", \"confidence\": \"high\"}",
+  "expect": {
+   "action": "fold",
+   "amount": null,
+   "reason": "x",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "reason-missing-en",
+  "lang": "en",
+  "text": "{\"action\": \"check\", \"confidence\": 0.5, \"chat\": \"   \"}",
+  "expect": {
+   "action": "check",
+   "amount": null,
+   "reason": "No reason given.",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "reason-missing-ja",
+  "lang": "ja",
+  "text": "{\"action\": \"check\", \"reason\": \"  \", \"confidence\": 0.5, \"chat\": \"\"}",
+  "expect": {
+   "action": "check",
+   "amount": null,
+   "reason": "理由なし",
+   "confidence": 0.5,
+   "chat": null
+  }
+ },
+ {
+  "id": "ja-domain-in-chat",
+  "lang": "ja",
+  "text": "{\"action\": \"call\", \"reason\": \"ポットオッズが良い。\", \"confidence\": 0.6, \"chat\": \"詳しくは example.jp へ\"}",
+  "expect": {
+   "action": "call",
+   "amount": null,
+   "reason": "ポットオッズが良い。",
+   "confidence": 0.6,
+   "chat": "詳しくは へ"
+  }
+ },
+ {
+  "id": "control-chars",
+  "lang": "en",
+  "text": "{\"action\": \"check\", \"reason\": \"line1\\nline2\\ttab\", \"confidence\": 0.5, \"chat\": \"gg\\u0007\\nwp\"}",
+  "expect": {
+   "action": "check",
+   "amount": null,
+   "reason": "line1 line2 tab",
+   "confidence": 0.5,
+   "chat": "gg wp"
+  }
+ },
+ {
+  "id": "invisible-chars",
+  "lang": "en",
+  "text": "{\"action\": \"check\", \"reason\": \"ok\", \"confidence\": 0.5, \"chat\": \"evil\u200b.com \u202eolleh\"}",
+  "expect": {
+   "action": "check",
+   "amount": null,
+   "reason": "ok",
+   "confidence": 0.5,
+   "chat": "olleh"
+  }
+ },
+ {
+  "id": "numbers-kept",
+  "lang": "en",
+  "text": "{\"action\": \"call\", \"reason\": \"2.5 : 1 odds, A-K suited, e.g. fold later\", \"confidence\": 0.5, \"chat\": \"I need 28.6% and have about 41%.\"}",
+  "expect": {
+   "action": "call",
+   "amount": null,
+   "reason": "2.5 : 1 odds, A-K suited, e.g. fold later",
+   "confidence": 0.5,
+   "chat": "I need 28.6% and have about 41%."
+  }
+ },
+ {
+  "id": "chat-not-string",
+  "lang": "en",
+  "text": "{\"action\": \"check\", \"reason\": \"ok\", \"confidence\": 0.5, \"chat\": {\"text\": \"hi\"}}",
+  "expect": {
+   "action": "check",
+   "amount": null,
+   "reason": "ok",
+   "confidence": 0.5,
+   "chat": null
+  }
+ }
+]

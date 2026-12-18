@@ -7,7 +7,9 @@
 // reports E-KEY-STORAGE; requests can still use it until the page is closed (M17S-19 3).
 //
 // Memory holds only those failed writes. A key that was stored is read back from storage on every get(), so a
-// removal in another tab is seen at the next request instead of a stale in-memory copy being used.
+// removal in another tab is seen at the next request instead of a stale in-memory copy being used. A memory copy
+// also yields to a key another tab saves later (`storage` event, story 3-2 AC-19): "for this page" in M17S-19 3
+// means "instead of the write that failed" (W5 R2 kickoff L4), not "over newer keys saved elsewhere".
 // The local provider's endpoint (Ollama URL) is stored here and nowhere else (M33-03); its key may be ''.
 import type { ProviderId } from '@checky/engine/protocol';
 
@@ -85,6 +87,27 @@ function isProvider(p: unknown): p is ProviderId {
 }
 
 /**
+ * Another tab wrote one of our entries. A valid new key for a provider this page holds only in memory replaces
+ * that memory copy; get() then reads the new key from storage. A removal or an unreadable value changes nothing:
+ * only a newer saved key is a reason to stop using the key this page could not store. The event fires in other
+ * tabs only (never in the writing one), so a key this page saves itself never comes through here.
+ */
+function onStorage(e: StorageEvent): void {
+  if (e.key === null || !e.key.startsWith(PREFIX)) return;
+  const p = e.key.slice(PREFIX.length);
+  if (isProvider(p) && memory.has(p) && parse(e.newValue) !== null) memory.delete(p);
+}
+
+let watching = false;
+
+/** Listens only once a memory copy exists, so a page that never failed a write adds no listener. */
+function watchOtherTabs(): void {
+  if (watching || typeof globalThis.addEventListener !== 'function') return;
+  globalThis.addEventListener('storage', onStorage);
+  watching = true;
+}
+
+/**
  * Saves a key (trimmed) and, for 'local', the endpoint. A cloud key must not be empty; 'local' may have '' (the
  * endpoint is what matters). Throws RangeError for an unknown provider or an empty cloud key (caller bugs: the key
  * screen validates first).
@@ -106,6 +129,7 @@ function set(provider: ProviderId, key: string, opts: { remember: boolean; endpo
     // Whatever was there before is now out of date: this page uses the memory copy, nothing else does.
     removeFrom(target, provider);
     memory.set(provider, entry);
+    watchOtherTabs();
     return { ok: false, code: 'E-KEY-STORAGE', last4: last4(k) };
   }
   memory.delete(provider);
@@ -115,6 +139,21 @@ function set(provider: ProviderId, key: string, opts: { remember: boolean; endpo
 /** ai internal only (never exported from the ai index, ADR-0009): the key and endpoint a request should use. */
 export function getKey(provider: ProviderId): StoredKey | null {
   return memory.get(provider) ?? read('sessionStorage', provider) ?? read('localStorage', provider);
+}
+
+/**
+ * ai internal: a 32-bit FNV-1a fingerprint of the key (and local endpoint) a request would use now, null when
+ * there is none. The bot decider keeps it, never the key, to notice that a blocked bot's key was replaced
+ * (D-S15). It lives in memory only and is never logged. Two different keys share a fingerprint with chance
+ * 2^-32; then a blocked bot stays blocked until the key changes again, nothing worse.
+ */
+export function keyFingerprint(provider: ProviderId): number | null {
+  const k = getKey(provider);
+  if (k === null) return null;
+  const text = `${k.key}\n${k.endpoint ?? ''}`;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
 }
 
 function list(): KeyListItem[] {

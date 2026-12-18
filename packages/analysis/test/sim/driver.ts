@@ -9,14 +9,17 @@
 // clockwise among dealable seats and a bot busted to 0 is refilled at hand end (D-P4).
 //
 // Legality is judged twice and never corrected here: `illegalReason` against the LegalActions in the bot's own
-// view, and the engine through the table. The table replaces an action the engine refuses with its safe default
-// and an E-ACT-ILLEGAL error effect, so the engine check is "no error effect, and the action-log entry the table
-// wrote for that turn is the decision itself". Every miss is recorded with its hand number and seat (the test
-// prints the seed), and the table plays on.
+// view, and the engine through the table. The table plays every bot decision through nearestLegal (story 3-1,
+// bot.io.v1 worker_rules) and logs only the corrected action, so the engine check is "no error effect, and the
+// action-log entry the table wrote for that turn is the decision itself". Every miss is recorded with its hand
+// number and seat (the test prints the seed), and the table plays on.
 //
 // `spotView` serves the fixed-spot tests (rule-bot shape, perf bench): reduceTable cannot reach a hand with chosen
 // stacks and actions, so an engine-dealt HandState is placed in a practice TableState and the view still comes from
-// projectView + verifyView. Only plain table data is written here, no visibility rule.
+// projectView + verifyView. Only plain table data is written here, no visibility rule. The hand's seats are marked as
+// dealt and as bots (`TableSeat.dealt`, `TableState.handBots`, story 3-1 R2-N1), as startHand would: projection gives a
+// seat its part of the hand (cards, bets, in-hand state) only when its occupant was dealt into it, so without the flags
+// the bot view has no hole cards and no opponents (computeMetrics: "no opponent left in the hand").
 import type { HandState } from '@checky/engine';
 import { projectView, verifyView } from '@checky/engine/projection';
 import type {
@@ -88,7 +91,7 @@ export function illegalReason(d: BotDecision, legal: LegalActions): string | nul
 }
 
 /**
- * True when `e` is the decision as given, not the safe default (check / fold) the table plays in its place.
+ * True when `e` is the decision as given, not the nearest legal action the table plays in its place.
  * The logged type can differ from the decision ('call' that spends the last chip is logged 'allin', an 'allin'
  * capped at the call is logged 'call'), so amounts are compared through `to`, the street total.
  */
@@ -128,11 +131,13 @@ export function spotView(state: HandState, seat: number, seatCount = 6): PlayerV
         sitOutReason: null,
         connected: true,
         bot: ruleBot('balanced', s),
+        dealt: true as const,
       };
     }),
     buttonSeat: state.buttonSeat,
     handNo: 1,
     hand: state,
+    handBots: state.seats.map((p) => p.seat),
   };
   const viewer: Viewer = { kind: 'bot', seat };
   const view = projectView(table, viewer);

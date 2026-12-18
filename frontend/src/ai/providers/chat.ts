@@ -8,7 +8,8 @@
 // - fetch: POST, cors, credentials omit, no-store, no-referrer, redirect error (provider APIs do not redirect; a
 //   redirect must not carry the key elsewhere), and targetAddressSpace 'loopback' for local (Chrome Local Network
 //   Access). Key only in its header, never in the URL (B-A3).
-// - Results carry a code (and for one 400 a hint), never a response body, key or URL.
+// - Results carry a code (and for one 400 a hint), plus the HTTP status when a response arrived (the bot decider
+//   counts only 401/403-type refusals toward a block, R2-L8); never a response body, key or URL.
 import { flags } from '@/config';
 import type { AbortSignalLike } from '@checky/analysis';
 import type { ProviderId } from '@checky/engine/protocol';
@@ -42,9 +43,15 @@ export interface ChatRequest {
   maxTokens: number;
   timeoutMs: number;
   signal?: AbortSignalLike;
+  /**
+   * Called once, synchronously, right before fetch: after every pre-check passed, so a request refused locally
+   * (no key, unsafe key, local switched off) is never reported. The bot decider counts usage calls here.
+   */
+  onSend?: () => void;
 }
 
-export type ChatResult = ({ ok: true; latencyMs: number } & ChatReply) | ({ ok: false } & LlmFailure);
+/** `status` is the HTTP status of a non-2xx answer; absent when no response came (refused locally, timeout, network). */
+export type ChatResult = ({ ok: true; latencyMs: number } & ChatReply) | ({ ok: false; status?: number } & LlmFailure);
 
 interface Adapter {
   headers(key: string): Record<string, string>;
@@ -118,6 +125,7 @@ export async function chat(req: ChatRequest): Promise<ChatResult> {
     signal: controller.signal,
     ...(local ? { targetAddressSpace: 'loopback' as const } : {}),
   };
+  req.onSend?.();
   const started = performance.now();
   try {
     const res = await fetch(url, init);
@@ -126,11 +134,11 @@ export async function chat(req: ChatRequest): Promise<ChatResult> {
       // error_map needs the body for 400 only. Any other failure is its status at once, so a 429 or 5xx whose body
       // stalls stays E-LLM-RATE / E-LLM-SERVER instead of becoming a timeout. Aborting releases the unread body.
       controller.abort();
-      return { ok: false, ...classifyStatus(provider, res.status, '') };
+      return { ok: false, status: res.status, ...classifyStatus(provider, res.status, '') };
     }
     // Read inside the deadline: a 2xx or 400 body that stalls is E-LLM-TIMEOUT.
     const text = await res.text();
-    if (!res.ok) return { ok: false, ...classifyStatus(provider, res.status, text) };
+    if (!res.ok) return { ok: false, status: res.status, ...classifyStatus(provider, res.status, text) };
     return { ok: true, latencyMs, ...adapter.read(parseJson(text)) };
   } catch {
     if (callerAborted) throw abortError();

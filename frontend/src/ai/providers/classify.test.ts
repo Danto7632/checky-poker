@@ -1,6 +1,13 @@
 // byok.providers.v1 error_map as a table, including the two 400 cases and statuses the contract does not list.
-import { describe, expect, it } from 'vitest';
-import type { ProviderId } from '@checky/engine/protocol';
+// Story 3-2 AC-9: the same table through the bot decider (decide() rejects with CheckyError(code) and no hint —
+// the workspace hint is for K-01 only; the decider path also has the pre-request AUTH for an unusable key).
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PlayerView, PlayerViewShape, ProviderId } from '@checky/engine/protocol';
+import { isCheckyError } from '@checky/engine/util';
+import { buildInput } from '../bot/__tests__/bot-inputs';
+import { createLlmBotDecider } from '../bot/llm-decider';
+import { keys } from '../keys/key-store';
+import { createMockFetch, type MockFetchStep } from '../testing/mock-provider';
 import { classifyStatus, classifyThrown } from './classify';
 
 const GEMINI_BAD_KEY_ARRAY = JSON.stringify([
@@ -54,5 +61,65 @@ describe('classifyThrown', () => {
   it('network failure is E-LLM-NETWORK, a refused loopback is E-LLM-LOCAL-BLOCKED', () => {
     expect(classifyThrown('openai')).toEqual({ code: 'E-LLM-NETWORK' });
     expect(classifyThrown('local')).toEqual({ code: 'E-LLM-LOCAL-BLOCKED' });
+  });
+});
+
+describe('decider path (3-2 AC-9, SS19-AC1): the same codes reach the Worker through decide()', () => {
+  const brand = (v: PlayerViewShape): PlayerView => v as PlayerView;
+  const KEYS: Record<ProviderId, string> = {
+    openai: 'sk-TEST-classify-openai-0001',
+    anthropic: 'sk-ant-TEST-classify-00002',
+    gemini: 'AIzaTEST-classify-gemini-3',
+    local: 'ollama-TEST-classify-0004',
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    keys.wipeAll();
+  });
+
+  const rows: [ProviderId, MockFetchStep, string][] = [
+    ['gemini', { status: 400, body: GEMINI_BAD_KEY_ARRAY }, 'E-LLM-AUTH'],
+    ['anthropic', { status: 400, body: ANTHROPIC_WORKSPACE }, 'E-LLM-FORBIDDEN'],
+    ['anthropic', { status: 400, body: ANTHROPIC_OTHER_400 }, 'E-LLM-FORBIDDEN'],
+    ['openai', { status: 401, body: 'x' }, 'E-LLM-AUTH'],
+    ['openai', { status: 403, body: 'x' }, 'E-LLM-FORBIDDEN'],
+    ['gemini', { status: 404, body: 'x' }, 'E-LLM-FORBIDDEN'],
+    ['openai', { status: 422, body: 'x' }, 'E-LLM-FORBIDDEN'],
+    ['openai', { status: 429, body: 'x' }, 'E-LLM-RATE'],
+    ['anthropic', { status: 500, body: 'x' }, 'E-LLM-SERVER'],
+    ['anthropic', { status: 529, body: 'x' }, 'E-LLM-SERVER'],
+    ['openai', { status: 302, body: 'x' }, 'E-LLM-SERVER'],
+    ['openai', { networkError: true }, 'E-LLM-NETWORK'],
+    ['local', { networkError: true }, 'E-LLM-LOCAL-BLOCKED'],
+  ];
+  it.each(rows)('%s %j -> %s (one request, CheckyError with the code only)', async (provider, step, code) => {
+    keys.set(provider, KEYS[provider], { remember: false });
+    const f = createMockFetch([step]);
+    vi.stubGlobal('fetch', f);
+    const input = buildInput({ seed: 'classify', opponents: 1, street: 'TURN', method: 'exact', kind: 'friend', lang: 'en', facing: false, revealed: false, provider }, brand).input;
+    let err: unknown;
+    try {
+      await createLlmBotDecider().decide(input, new AbortController().signal);
+    } catch (e) {
+      err = e;
+    }
+    expect(isCheckyError(err) && err.code).toBe(code);
+    expect(err).not.toHaveProperty('hint');
+    expect(f.calls).toHaveLength(1);
+  });
+
+  it('a key that cannot go in a header: E-LLM-AUTH with no request (pre_checks 4)', async () => {
+    keys.set('openai', 'sk-TEST\u200bzero-width', { remember: false });
+    const f = createMockFetch([{ status: 200, body: {} }]);
+    vi.stubGlobal('fetch', f);
+    const input = buildInput({ seed: 'classify', opponents: 1, street: 'TURN', method: 'exact', kind: 'friend', lang: 'en', facing: false, revealed: false }, brand).input;
+    let err: unknown;
+    try {
+      await createLlmBotDecider().decide(input, new AbortController().signal);
+    } catch (e) {
+      err = e;
+    }
+    expect(isCheckyError(err) && err.code).toBe('E-LLM-AUTH');
+    expect(f.calls).toHaveLength(0);
   });
 });

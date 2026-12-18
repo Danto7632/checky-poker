@@ -1,6 +1,6 @@
 // AC-5 (SC12 groundwork, ADR-0009): the ways a BYOK key could leave its two allowed places (its request header and
 // cp.byok.v1.<provider>) are closed.
-// - The @/ai export list is pinned; `keys` has no `get`.
+// - The @/ai export list is pinned (3-2 added createLlmBotDecider); `keys` has no `get`.
 // - Source scan of product files (tests, __tests__ and testing/ excluded — they plant fake cp.byok.v1.* items on
 //   purpose, T-009): the cp.byok prefix appears only under ai/keys, the internal getKey only in key-store and the
 //   request path, no module outside ai reaches ai/keys, and ai/share hold no console call (lint no-console is the
@@ -29,7 +29,16 @@ afterEach(() => {
 
 describe('@/ai surface', () => {
   it('exports exactly these values; keys is list/set/remove/wipeAll (no get)', () => {
-    expect(Object.keys(ai).sort()).toEqual(['PROVIDER_HOSTS', 'computeMetricsAsync', 'createMockDecider', 'keys', 'models', 'prewarmMetrics', 'testConnection']);
+    expect(Object.keys(ai).sort()).toEqual([
+      'PROVIDER_HOSTS',
+      'computeMetricsAsync',
+      'createLlmBotDecider',
+      'createMockDecider',
+      'keys',
+      'models',
+      'prewarmMetrics',
+      'testConnection',
+    ]);
     expect(Object.keys(ai.keys).sort()).toEqual(['list', 'remove', 'set', 'wipeAll']);
     expect('get' in ai.keys).toBe(false);
     expect('getKey' in ai).toBe(false);
@@ -47,8 +56,16 @@ describe('source scan (product files)', () => {
     expect(files.filter((f) => f.text.includes('cp.byok') && !f.path.startsWith('ai/keys/')).map((f) => f.path)).toEqual([]);
   });
 
+  // Inside ai only: outside it, no file can reach ai/keys at all (next test + lint boundaries), and an unrelated
+  // local name elsewhere (app's "get a key" link variable) is not a key read.
+  const inAi = (re: RegExp): string[] => files.filter((f) => f.path.startsWith('ai/') && re.test(f.text)).map((f) => f.path).sort();
+
   it('getKey (the internal key read) is used only by the key store and the request path', () => {
-    expect(files.filter((f) => /\bgetKey\b/.test(f.text)).map((f) => f.path).sort()).toEqual(['ai/keys/key-store.ts', 'ai/providers/chat.ts']);
+    expect(inAi(/\bgetKey\b/)).toEqual(['ai/keys/key-store.ts', 'ai/providers/chat.ts']);
+  });
+
+  it('keyFingerprint (3-2, D-S15) is read only by the bot decider, which never sees the key itself', () => {
+    expect(inAi(/\bkeyFingerprint\b/)).toEqual(['ai/bot/llm-decider.ts', 'ai/keys/key-store.ts']);
   });
 
   it('nothing outside ai imports ai/keys', () => {

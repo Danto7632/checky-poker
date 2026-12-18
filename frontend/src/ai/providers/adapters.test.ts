@@ -123,7 +123,7 @@ describe('request shape per provider (AC-6)', () => {
   });
 
   it('a key with a character no header can carry is E-LLM-AUTH before any request', async () => {
-    for (const bad of ['sk-TEST with-space-000000', 'sk-TEST​-zero-width-0000', 'sk-TEST-キー-000000000']) {
+    for (const bad of ['sk-TEST with-space-000000', 'sk-TEST\u200B-zero-width-0000', 'sk-TEST-キー-000000000']) {
       sessionStorage.setItem('cp.byok.v1.openai', JSON.stringify({ key: bad }));
       const f = stubFetch();
       await expect(chat(req('openai'))).resolves.toEqual({ ok: false, code: 'E-LLM-AUTH' });
@@ -148,17 +148,17 @@ describe('request shape per provider (AC-6)', () => {
 });
 
 describe('body_rule at the request path (3-2 and 4-2 call chat() directly)', () => {
-  it('a failure result is the code (and hint) only: no body, key or URL', async () => {
+  it('a failure result is the code (and hint) and the HTTP status only: no body, key or URL', async () => {
     const mark = 'BODY-MARKER-chat';
     keys.set('anthropic', KEY.anthropic, { remember: false });
     const ws = { type: 'error', error: { type: 'invalid_request_error', message: `anthropic-workspace-id ${mark}` } };
     stubFetch([{ status: 400, body: ws }, { status: 500, body: mark }]);
     const a = await chat(req('anthropic'));
     const b = await chat(req('anthropic'));
-    expect(a).toEqual({ ok: false, code: 'E-LLM-FORBIDDEN', hint: 'anthropic_workspace' });
-    expect(b).toEqual({ ok: false, code: 'E-LLM-SERVER' });
+    expect(a).toEqual({ ok: false, status: 400, code: 'E-LLM-FORBIDDEN', hint: 'anthropic_workspace' });
+    expect(b).toEqual({ ok: false, status: 500, code: 'E-LLM-SERVER' });
     for (const r of [a, b]) {
-      expect(Object.keys(r).every((k) => ['ok', 'code', 'hint'].includes(k))).toBe(true);
+      expect(Object.keys(r).every((k) => ['ok', 'status', 'code', 'hint'].includes(k))).toBe(true);
       expect(JSON.stringify(r)).not.toMatch(new RegExp(`${mark}|${KEY.anthropic}|api\\.anthropic`));
     }
   });
@@ -199,7 +199,7 @@ describe('a response body that stalls', () => {
     let out: unknown = 'pending';
     void chat(req('openai')).then((r) => (out = r));
     await vi.advanceTimersByTimeAsync(0);
-    expect(out).toEqual({ ok: false, code });
+    expect(out).toEqual({ ok: false, status, code });
     expect(inits[0]!.signal!.aborted).toBe(true); // the request (and its open body) is released
   });
 
@@ -286,5 +286,38 @@ describe('reply readers', () => {
     keys.set('openai', KEY.openai, { remember: false });
     stubFetch([{ status: 200, body: 'not json' }]);
     await expect(chat(req('openai'))).resolves.toMatchObject({ ok: true, text: '', usage: { inputTokens: null, outputTokens: null } });
+  });
+});
+
+// 3-2: the bot decider counts usage calls through onSend, so it must mean "a request really went out".
+describe('onSend (3-2 usage counting)', () => {
+  it('is called once, before fetch, for a request that goes out — success or failure', async () => {
+    keys.set('openai', KEY.openai, { remember: false });
+    const order: string[] = [];
+    const f = createMockFetch([{ status: 200, body: {} }, { status: 500, body: 'x' }, { networkError: true }]);
+    vi.stubGlobal('fetch', (u: string, init?: RequestInit) => {
+      order.push('fetch');
+      return f(u, init);
+    });
+    for (let i = 0; i < 3; i += 1) await chat(req('openai', { onSend: () => order.push('send') }));
+    expect(order).toEqual(['send', 'fetch', 'send', 'fetch', 'send', 'fetch']);
+  });
+
+  it('is not called when a pre-check refuses the request (no key, unsafe key, local off or bad endpoint, aborted)', async () => {
+    const f = stubFetch();
+    let sent = 0;
+    const onSend = (): void => {
+      sent += 1;
+    };
+    expect(await chat(req('anthropic', { onSend }))).toEqual({ ok: false, code: 'E-LLM-NO-KEY' });
+    keys.set('openai', 'sk-TEST with space', { remember: false });
+    expect(await chat(req('openai', { onSend }))).toEqual({ ok: false, code: 'E-LLM-AUTH' });
+    keys.set('local', '', { remember: false, endpoint: 'http://192.168.0.2:11434/v1' });
+    expect(await chat(req('local', { onSend }))).toEqual({ ok: false, code: 'E-LLM-LOCAL-BLOCKED' });
+    const ac = new AbortController();
+    ac.abort();
+    await expect(chat(req('openai', { onSend, signal: ac.signal }))).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sent).toBe(0);
+    expect(f.calls).toHaveLength(0);
   });
 });
