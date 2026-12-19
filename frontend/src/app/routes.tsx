@@ -1,5 +1,6 @@
-// Routes (routes.v1). Every app path is a child of GateRoute; only X-01 (`*`) sits outside it. Paths whose screens
-// do not exist yet (/history, /replay) are added by the stories that build them (4-3), under the same GateRoute.
+// Routes (routes.v1). Every app path is a child of GateRoute; only X-01 (`*`) sits outside it. /history (V-01, V-02 on
+// `#h=`) and /replay (SH-02 / SH-03 — boot.ts has already moved the `#1.<payload>` fragment to cp.replay.v1) are
+// story 4-3's, lazy like the game screens: the shared link is decoded only after the gate (SS26).
 // /arena (A-01/A-02, story 3-3) exists only with VITE_FEATURE_ARENA (ADR-0012): with the flag off the path is not in
 // the table, so it falls to X-01 like any unknown path (and H-01 has no card for it).
 //
@@ -36,6 +37,8 @@ export const routes: RouteObject[] = [
           { path: '/host', element: <LazyScreen name="host" /> },
           { path: '/join', element: <LazyScreen name="join" /> },
           { path: '/help/connect', element: <LazyScreen name="helpConnect" /> },
+          { path: '/history', element: <LazyScreen name="history" /> },
+          { path: '/replay', element: <LazyScreen name="replay" /> },
           ...(flags.FEATURE_ARENA ? [{ path: '/arena', element: <LazyScreen name="arena" /> }] : []),
         ],
       },

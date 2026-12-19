@@ -5,14 +5,14 @@
 // Back after an exit (no silent rejoin), a malformed invite cleared. R1 close: R-03's step and banner rule
 // (w5-r1-design-pre 9.2/9.3/9.6 — "no view yet" is R-03, never "all three done"), E-NET-HOST-GONE -> R-04 seat,
 // offline at the failure -> R-04 relay, X-01 Go home replaces /join.
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeClient, type ClientSnapshot, type FakeClient } from '@/session';
 import type { GameServices } from '../game-services';
 import { AppHome } from '../home/AppHome';
 import { AppShell } from '../shell/AppShell';
 import { renderRoutes } from '../testing/render';
-import { liveClient, type LiveClient } from '../testing/table-fixtures';
+import { editedClient, liveClient, type LiveClient } from '../testing/table-fixtures';
 import JoinScreen from './JoinScreen';
 
 const game = vi.hoisted(() => ({ current: null as unknown }));
@@ -397,5 +397,20 @@ describe('R1 close: R-03 step and banner (w5-r1-design-pre 9.6, 9.2, 9.3)', () =
     } finally {
       Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
     }
+  });
+});
+
+// 4-3 AC-17 ② (Thomas 3-3 re-review 3 m-12, R2-L5 guest side): /join's R-07 after the host closed the room badges the
+// bots from the guest's LAST view — an LLM bot reads "AI · GPT", a house bot "House". Kills mutant B3
+// (JoinScreen lastView={null}), which turned the LLM bot back into a house bot here.
+describe('guest R-07 bot badges from the last view (R2-L5, m-12)', () => {
+  it('Lena (LLM, GPT) reads "AI · GPT", Ada (rule) reads "House"', async () => {
+    const summary = createFakeClient('closed').getSnapshot().closed!;
+    fakeGame('my-turn', { code: 'K7M2Q9XRT4' }, () => editedClient('my-turn', (s) => ({ ...s, conn: { ...s.conn, stage: 'closed' }, closed: summary })));
+    renderRoutes(routes(), '/join');
+    const table = await screen.findByTestId('R-07.table');
+    const row = (name: string) => within(table).getAllByRole('row').find((r) => r.textContent?.includes(name))!;
+    expect(row('Lena').textContent).toContain('AI · GPT');
+    expect(row('Ada').textContent).toContain('House');
   });
 });

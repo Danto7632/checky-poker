@@ -14,8 +14,9 @@
 import type { DecisionMetrics, MetricsView } from '@checky/analysis';
 import type { BotSpec, RoomSettings } from '@checky/engine/protocol';
 import { defaults, getE2EHooks } from '@/config';
-import { computeMetricsAsync, createLlmBotDecider, createMockDecider, keys, models, prewarmMetrics, testConnection } from '@/ai';
+import { computeMetricsAsync, createLlmBotDecider, createMockDecider, keys, looksLikeApiKey, models, prewarmMetrics, testConnection } from '@/ai';
 import {
+  clearActiveGuestRoom,
   createArenaClient,
   createGuestClient,
   createHostClient,
@@ -45,6 +46,8 @@ export interface AiApi {
   keys: typeof keys;
   testConnection: typeof testConnection;
   models: typeof models;
+  /** R3-L5: the add-bot sheet refuses a key pasted where a model id goes (the one rule, Stephen's — no app regex). */
+  looksLikeApiKey: typeof looksLikeApiKey;
 }
 
 export interface GameServices {
@@ -69,6 +72,8 @@ export interface GameServices {
   createGuest(code: string, profile: LocalProfile): TableClient;
   /** The room this tab was seated in (same-tab reload, cp.session.v1 — read only through session). */
   activeGuestRoom(): { code: string } | null;
+  /** Forgets that room (cp.session.v1) — another tab deleted everything (R3-L8, WipeListener). */
+  clearActiveGuestRoom(): void;
   /** routes.v1 room_code: upper-case, spaces and hyphens removed; throws E-JOIN-CODE-FORMAT unless 10 valid letters. */
   parseRoomCode(input: string): string;
   /** 'XXXXX-XXXXX'. */
@@ -104,9 +109,10 @@ export function createGameServices(services: AppServices): GameServices {
     createHost: (settings, profile, decider) => createHostClient({ settings, profile, deps: sessionDeps(services, decider) }),
     createArena: (settings, bots, decider) => createArenaClient({ settings, bots, deps: sessionDeps(services, decider) }),
     createRoomDecider,
-    ai: { keys, testConnection, models },
+    ai: { keys, testConnection, models, looksLikeApiKey },
     createGuest: (code, profile) => createGuestClient({ code, profile, deps: sessionDeps(services) }),
     activeGuestRoom: getActiveGuestRoom,
+    clearActiveGuestRoom,
     parseRoomCode,
     formatRoomCode,
     diagnose,

@@ -3,7 +3,12 @@
      lang is updated at runtime to the UI language. The app shell is always noindex.
      #root holds a static boot notice (O-R1-14, w5-r2-design-pre section 6) that only becomes visible after 5 seconds;
      when the app mounts, React replaces it. Both languages show (the UI language is unknown before JS runs). Its rules (.cp-boot-fallback) live in src/styles/theme.css, which the build links in
-     this head. No inline script or style (CSP script-src 'self'; ADR-0014 plans to drop style-src 'unsafe-inline'). -->
+     this head. No inline script or style (CSP script-src 'self'; ADR-0014 plans to drop style-src 'unsafe-inline').
+     Link previews (US39 AC4, story 4-3 AC-10): one shared Open Graph / Twitter card for every app URL, shared hands
+     included — the hand lives in the fragment, which no crawler sees, so there is no per-hand preview. The image file
+     itself (/og/og-en.png) arrives with story 5-3. noindex stays: a preview card is not an index entry. The words are
+     the landing's SEO strings (ui-spec L-01 SEO: the en <title> and meta description = land.sub + land.meta), as on
+     index.html. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -12,6 +17,12 @@
     <meta name="theme-color" content="#0B1012" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Checky Poker</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Checky Poker" />
+    <meta property="og:title" content="Checky Poker — Free poker with friends and AI bots" />
+    <meta property="og:description" content="They trash-talk, they bluff, and after every hand they show you what they were thinking. Free · No sign-up · Nothing to install" />
+    <meta property="og:image" content="https://checkypoker.pages.dev/og/og-en.png" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <div id="root">

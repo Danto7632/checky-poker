@@ -49,6 +49,9 @@ export function fakeAi(initial: Partial<Record<ProviderId, string>> = {}): FakeA
     } as unknown as AiApi['keys'],
     testConnection: vi.fn(() => Promise.resolve(ai.nextTest)) as unknown as AiApi['testConnection'],
     models: { list: vi.fn((p: ProviderId) => MODELS[p].map((m) => ({ ...m }))) } as AiApi['models'],
+    // Nothing looks like a key here: this file may not import @/ai values (it builds vi.mock('@/ai') factories). A test
+    // of the key check hands the real looksLikeApiKey in (bots/AddBotSheet.test.tsx).
+    looksLikeApiKey: vi.fn(() => false),
   };
   return ai;
 }
@@ -93,6 +96,7 @@ export function aiModuleMock(extra: Record<string, unknown> = {}): Record<string
     keys: ai.keys,
     models: ai.models,
     testConnection: ai.testConnection,
+    looksLikeApiKey: ai.looksLikeApiKey,
     ...extra,
   };
 }

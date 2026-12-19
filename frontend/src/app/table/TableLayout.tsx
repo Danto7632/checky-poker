@@ -22,8 +22,29 @@
 //   shorter result) nor when B's LiveOdds joins my cards on my turn (w5-r1-design-pre 9.1 ⑦).
 // - Layout C minimum (landscape, height < 500, theme.css): the A frame from 768 wide with B-size tokens and a felt floor
 //   of 180, so the felt is never 0 wide; my cards and odds are reached by scrolling (accepted, section 2.5).
-import type { CSSProperties, ReactNode } from 'react';
+// The overlay yields to keyboard focus (WCAG 2.2 SC 2.4.11, MS-R2 run 2 O-1, w5-r3-design-pre §1): when a control on
+// the felt row, outside the overlay, gets :focus-visible focus (ui/Tooltip isKeyboardFocus — the same judgement and
+// test hook) and its box overlaps an overlay child by >= 1 px, the overlay's children turn transparent and stop
+// taking the pointer (data-yield="true"; DOM, accessibility tree and Tab order unchanged — no visibility, display or
+// inert, or Tab would skip the card's own buttons). They come back when focus moves elsewhere inside the layout root
+// (off the felt row, or into the overlay — the card), on a pointerdown in the root, or when the overlay goes. Focus
+// and pointerdowns that happen outside the root's DOM (portals: the "+" menu Popover, sheets) change nothing, so
+// opening the seat menu from a yielded "+" keeps the card out of the way — also while the menu is used with a pointer
+// — and Esc back to the "+" too. React events bubble through portals, hence the DOM `contains` tests. Pointer focus never yields: a mouse user clicking a "+" beside the card keeps the
+// card (R2-L4 D-1 path).
+// ponytail: the overlap is measured at the moment of focus only — a viewport change (rotation, resize) while focus
+// stays does not measure again; if MS or W6 report a covered control after a resize, re-check with a ResizeObserver.
+import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type ReactNode } from 'react';
+import { isKeyboardFocus } from '../ui/Tooltip';
 import { feltCap } from './layout';
+
+function overlapsAny(el: Element, overlay: Element): boolean {
+  const r = el.getBoundingClientRect();
+  return [...overlay.children].some((c) => {
+    const o = c.getBoundingClientRect();
+    return Math.min(r.right, o.right) - Math.max(r.left, o.left) >= 1 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) >= 1;
+  });
+}
 
 export interface TableLayoutProps {
   hud: ReactNode;
@@ -49,8 +70,30 @@ export interface TableLayoutProps {
 }
 
 export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners = null, overlay = null, side = null, seatCards, seatCount, heroOdds = false }: TableLayoutProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const cover = useRef<HTMLDivElement>(null);
+  const [yielded, setYielded] = useState(false);
+  const hasOverlay = overlay !== null;
+  useEffect(() => {
+    if (!hasOverlay) setYielded(false);
+  }, [hasOverlay]);
+  const onFocus = (e: FocusEvent<HTMLDivElement>) => {
+    const target = e.target;
+    if (!hasOverlay || root.current === null || !root.current.contains(target)) return; // a portal: ignore
+    const onRow = row.current?.contains(target) === true && cover.current?.contains(target) !== true;
+    if (!onRow) setYielded(false);
+    else if (cover.current !== null && isKeyboardFocus(target) && overlapsAny(target, cover.current)) setYielded(true);
+  };
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background">
+    <div
+      ref={root}
+      onFocusCapture={onFocus}
+      onPointerDownCapture={(e) => {
+        if (root.current?.contains(e.target as Node) === true) setYielded(false);
+      }}
+      className="flex h-dvh flex-col overflow-hidden bg-background"
+    >
       {hud}
       <div className="flex min-h-0 flex-1">
         {/* One <main> landmark for the felt, my area and the action bar (axe "region"). tabIndex -1: the table has no
@@ -58,13 +101,22 @@ export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {banners}
           <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-4 pt-20 pb-2 md:pt-22" data-testid="T-01.scroll" data-seat-cards={seatCards}>
-            <div className="relative mt-auto flex w-full justify-center pb-18 md:pb-22" style={{ '--felt-cap': feltCap(seatCount) } as CSSProperties} data-testid="T-01.feltRow">
+            <div ref={row} className="relative mt-auto flex w-full justify-center pb-18 md:pb-22" style={{ '--felt-cap': feltCap(seatCount) } as CSSProperties} data-testid="T-01.feltRow">
               {felt}
               {/* The wrapper only centres the card over the felt; it is transparent and covers the whole felt row, so it
                   must not take the pointer (pointer-events-none) — otherwise the empty seats' "+" that show around the
                   R-02 card cannot be clicked while the room waits (MS-R2 run 1 D-1, lead R2-L4). Its children (the card,
                   the guest's waiting line, the arena's PausedAwayCard) take it back (*:pointer-events-auto). */}
-              {overlay !== null ? <div className="pointer-events-none absolute inset-0 z-(--z-panel) flex items-center justify-center p-2 *:pointer-events-auto" data-testid="T-01.overlay">{overlay}</div> : null}
+              {overlay !== null ? (
+                <div
+                  ref={cover}
+                  className={`pointer-events-none absolute inset-0 z-(--z-panel) flex items-center justify-center p-2 *:transition-opacity *:duration-(--dur-fast) *:ease-(--ease-out) ${yielded ? '*:pointer-events-none *:opacity-0' : '*:pointer-events-auto'}`}
+                  data-yield={yielded ? 'true' : undefined}
+                  data-testid="T-01.overlay"
+                >
+                  {overlay}
+                </div>
+              ) : null}
             </div>
             <div className="mb-auto flex min-h-(--hero-min-h) w-full max-w-table flex-wrap items-start justify-center gap-4 md:-mt-22 md:grid md:grid-cols-(--hero-cols) md:gap-0" data-testid="T-01.hero" data-odds={heroOdds ? 'on' : 'off'}>
               <div className="flex justify-center md:justify-end md:pr-2">{heroCards}</div>

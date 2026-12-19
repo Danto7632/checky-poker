@@ -8,6 +8,8 @@
 // the list outlives this component, so crossing the 1024 breakpoint (side panel <-> under the felt, a remount) loses
 // nothing (3-3 re-review O-5, lead R2-L19). This page only, newest 200 entries — ponytail: a fixed cap, page through
 // older ones if a long session needs them.
+// The divider of the hand on screen carries "Share this hand" while that hand is COMPLETE (ui-spec A-02 success state,
+// story 4-3 — share/ShareFromResult decides when, and shows share.notSaved under it if the record is missing).
 import { useEffect, useState } from 'react';
 import type { BotEngine, MetricsLite, PlayerView, ProviderId } from '@checky/engine/protocol';
 import { BotAvatar } from '../bots/BotAvatar';
@@ -16,6 +18,7 @@ import { CalcChips } from '../reveal/CalcChips';
 import { streetLabel } from '../reveal/format';
 import { formatChips } from '../table/format';
 import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
 import { handThoughts } from './thoughts';
 
 const MAX = 200;
@@ -58,7 +61,13 @@ export function useArenaFeed(view: PlayerView | null): FeedEntry[] {
   return entries;
 }
 
-export function ArenaThoughtFeed({ entries }: { entries: readonly FeedEntry[] }) {
+export interface FeedShare {
+  handId: string;
+  onShare: () => void;
+  note: string | null;
+}
+
+export function ArenaThoughtFeed({ entries, share = null }: { entries: readonly FeedEntry[]; share?: FeedShare | null }) {
   const { t } = useI18n();
   return (
     <section aria-labelledby="A-02-feed" className="flex min-h-0 flex-1 flex-col" data-testid="A-02.thoughtFeed">
@@ -70,8 +79,18 @@ export function ArenaThoughtFeed({ entries }: { entries: readonly FeedEntry[] })
       <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
         {entries.map((e) =>
           e.kind === 'divider' ? (
-            <li key={e.key} className="num border-t border-border pt-2 text-small font-semibold text-muted-foreground">
-              {e.text}
+            <li key={e.key} className="flex flex-col gap-2 border-t border-border pt-2">
+              <p className="num text-small font-semibold text-muted-foreground">{e.text}</p>
+              {share !== null && e.key === `end:${share.handId}` ? (
+                <div className="flex flex-col gap-1">
+                  <Button size="sm" onClick={share.onShare} disabled={share.note !== null} aria-describedby={share.note !== null ? 'A-02-share-note' : undefined} data-testid="A-02.share">
+                    {t('reveal.share')}
+                  </Button>
+                  <p id="A-02-share-note" role="status" className="text-small text-muted-foreground">
+                    {share.note}
+                  </p>
+                </div>
+              ) : null}
             </li>
           ) : (
             <li key={e.key} className="flex flex-col gap-1">

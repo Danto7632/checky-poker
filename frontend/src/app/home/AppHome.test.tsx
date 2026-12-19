@@ -218,3 +218,33 @@ describe('AC-20 "Back to the table" (H-01)', () => {
     expect(banner.textContent).toBe('まだテーブルに座っています。テーブルに戻るテーブルを離れる');
   });
 });
+
+// 4-3 AC-1 entry points (M3A-09, ui-spec H-01): RecentHandsStrip — hidden with no hand, the three newest + See all.
+describe('H-01 RecentHandsStrip', () => {
+  const rec = (k: number) => ({
+    v: 1 as const, id: `h${k}`, handId: `h${k}`, no: k, playedAt: new Date(Date.UTC(2026, 11, 1, 10, k)).toISOString(), mode: 'practice' as const, lang: 'en' as const, appVersion: 't',
+    table: { seatCount: 2, sb: 50, bb: 100, buttonSeat: 0, sbSeat: 0, bbSeat: 1 },
+    seats: [{ seat: 0, kind: 'me' as const, name: 'Mina', bot: null, startStack: 10000 }, { seat: 1, kind: 'bot' as const, name: 'Ada', bot: { engine: 'rule' as const, provider: null, model: null, label: 'Ada', style: 'balanced' as const }, startStack: 10000 }],
+    me: { seat: 0, holeCards: ['As', 'Kd'] as ['As', 'Kd'] }, actions: [], board: [], showdown: [], pots: [], returned: [], endStacks: [{ seat: 0, stack: 10000 + k }, { seat: 1, stack: 10000 - k }], botReveals: [], botChat: [], coaching: null, shared: null,
+  });
+
+  it('no hand stored: no strip (the empty state is V-01\'s)', async () => {
+    renderRoutes(routes(), '/app');
+    await screen.findByTestId('H-01.practice');
+    await act(async () => undefined);
+    expect(screen.queryByTestId('H-01.recent')).toBeNull();
+  });
+
+  it('5 hands: the 3 newest, each opening V-02, and See all -> /history', async () => {
+    const h = renderRoutes([...routes(), { path: '/history', element: <p>history</p> }], '/app');
+    for (let k = 1; k <= 5; k += 1) await h.storage.hands.put(rec(k));
+    cleanup();
+    const again = renderRoutes([...routes(), { path: '/history', element: <p>history</p> }], '/app', { services: h.services, storage: h.storage });
+    const rows = await screen.findAllByTestId(/^H-01\.recentRow\d$/);
+    expect(rows.map((r) => r.getAttribute('data-hand-id'))).toEqual(['h5', 'h4', 'h3']);
+    expect(rows[0]!.querySelector('a')!.getAttribute('href')).toBe('/history#h=h5');
+    expect(screen.getByText('Recent hands')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('H-01.seeAll'));
+    await waitFor(() => expect(again.router.state.location.pathname).toBe('/history'));
+  });
+});

@@ -7,24 +7,30 @@
 // in the bottom slot (BottomSlot.tsx), so no button can end up under the board cards (MS-R0-3 D4).
 // The pot shows only while a hand is played (format.handInPlay): between hands its chips are already shared out (the
 // amounts are in HandResult), and a leftover "POT" met the badges of a top seat whose cards were revealed (O2).
+// FeltCentreFrame is the same placement from plain values: the replay (V-02, SH-02) decides "hand in play" from the
+// frame's street instead of a room phase (w5-r3-design-pre §7.3) and passes pot = null on its COMPLETE frame.
 // ponytail: the pot disappears the moment the hand ends; M-WIN (chips fly to the winner, then a 140 ms fade) is not
 // built in R0 — add the exit fade together with M-WIN (motion-spec; reduced motion keeps it immediate).
-import type { PlayerView } from '@checky/engine/protocol';
+import type { Card, PlayerView } from '@checky/engine/protocol';
 import { Board } from './Board';
 import { handInPlay, potTotal } from './format';
 import { BOARD_POINT } from './layout';
 import { PotDisplay } from './PotDisplay';
 
-export function FeltCentre({ view }: { view: PlayerView }) {
-  const hand = view.hand;
+export function FeltCentreFrame({ board, pot }: { board: readonly Card[]; pot: { total: number; pots: readonly { amount: number }[] } | null }) {
   return (
     <div className="absolute z-(--z-cards) -translate-x-1/2 -translate-y-1/2" style={{ left: `${BOARD_POINT.x}%`, top: `${BOARD_POINT.y}%` }}>
-      {handInPlay(view.room.phase) ? (
+      {pot !== null ? (
         <div className="absolute bottom-full left-1/2 mb-2 w-max max-w-full -translate-x-1/2">
-          <PotDisplay total={potTotal(hand, view.seats)} pots={hand?.pots ?? []} />
+          <PotDisplay total={pot.total} pots={pot.pots} />
         </div>
       ) : null}
-      <Board cards={hand?.board ?? []} />
+      <Board cards={board} />
     </div>
   );
+}
+
+export function FeltCentre({ view }: { view: PlayerView }) {
+  const hand = view.hand;
+  return <FeltCentreFrame board={hand?.board ?? []} pot={handInPlay(view.room.phase) ? { total: potTotal(hand, view.seats), pots: hand?.pots ?? [] } : null} />;
 }

@@ -17,7 +17,7 @@
 import { useId, useState } from 'react';
 import type { BotSpec, BotStyle, ProviderId, RoomSettings, TurnSeconds } from '@checky/engine/protocol';
 import { defaults } from '@/config';
-import { botLabel, distinctLabels, keyedProviders } from '../bots/provider';
+import { botLabel, distinctLabels, firstAiChoice, type AiChoice } from '../bots/provider';
 import type { AiApi } from '../game-services';
 import { useI18n } from '../i18n/useT';
 import { Button } from '../ui/Button';
@@ -32,23 +32,9 @@ export interface PracticeChoice {
   liveOdds: boolean;
 }
 
-/** The AI the practice table would use (D-33-4), or null when no provider with a saved key has a default model. */
-export interface PracticeAi {
-  provider: ProviderId;
-  model: string;
-  label: string;
-}
-
-export function practiceAi(ai: AiApi | null): PracticeAi | null {
-  if (ai === null) return null;
-  // keyedProviders = the app's one "usable key" rule (D-5); Local then stays out here in any build (header).
-  for (const provider of keyedProviders(ai)) {
-    if (provider === 'local') continue;
-    const def = ai.models.list(provider).find((m) => m.default);
-    if (def !== undefined) return { provider, model: def.id, label: def.label };
-  }
-  return null;
-}
+/** The AI the practice table would use (D-33-4) — the shared rule in bots/provider.ts (also the review's coaching). */
+export type PracticeAi = AiChoice;
+export const practiceAi = firstAiChoice;
 
 const BOT_COUNTS = ['1', '2', '3', '4', '5'] as const;
 const STYLES: readonly BotStyle[] = ['balanced', 'aggressive', 'tight'];

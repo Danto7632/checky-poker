@@ -3,7 +3,8 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BotSpec } from '@checky/engine/protocol';
-import { keys } from '@/ai';
+import { keys, looksLikeApiKey } from '@/ai';
+import { getDebugLog } from '@/config';
 import { createFakeClient, type FakeClient } from '@/session';
 import { seatChoices } from '../arena/ArenaSetup';
 import { translate, type TFunction } from '../i18n/useT';
@@ -34,7 +35,7 @@ afterEach(() => {
   flag.local = true;
 });
 
-function host(ai: FakeAi | null, client: FakeClient = createFakeClient('waiting'), role: 'host' | 'guest' = 'host') {
+function host(ai: FakeAi | null, client: FakeClient = createFakeClient('waiting'), role: 'host' | 'guest' = 'host', lang: 'en' | 'ja' = 'en') {
   renderI18n(
     <>
       <Toaster />
@@ -49,6 +50,7 @@ function host(ai: FakeAi | null, client: FakeClient = createFakeClient('waiting'
         {...(role === 'host' ? { bots: { decider: fakeDecider(), ai } } : {})}
       />
     </>,
+    lang,
   );
   return client;
 }
@@ -285,5 +287,125 @@ describe('AC-11 / AC-9 what everyone sees, the host\'s chatter switch', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(toggle);
     expect(calls(client, 'setOption').map((c) => c.args)).toEqual([[{ botChatter: false }]]);
+  });
+});
+
+// Lead R3-L5 (SEC-R3-04) + w5-r3-design-pre §12.3: the "Other model…" id reaches every seat, the records, exports and
+// share links. With @/ai's own looksLikeApiKey (the real one — no app regex): a key-shaped value -> the field error,
+// aria-invalid, and a press sends nothing and focuses the field; the value is repeated nowhere (no sentence, toast or
+// log). maxLength 100. A refused add -> a toast (it used to close in silence); SEATS-FULL keeps its own sentence.
+describe('R3-L5 "Other model…"', () => {
+  // Fake keys built at run time (no complete key-shaped literal in the source), all carrying TEST.
+  const OPENAI_LIKE = `sk-proj-TEST${'x'.repeat(40)}`;
+  const GEMINI_LIKE = `AIza${'TEST'}${'y'.repeat(31)}`;
+  const KEY_ERROR = 'This looks like an AI key. Model names are shown to everyone at the table, so enter only the model name.';
+  const checked = (keysOf: Record<string, string>) => Object.assign(fakeAi(keysOf), { looksLikeApiKey });
+
+  async function otherField(client: FakeClient, lang: 'en' | 'ja' = 'en') {
+    host(checked({ openai: 'sk-TEST-aaaaaaaaaaaaaaaa' }), client, 'host', lang);
+    fireEvent.click(screen.getByTestId('T-01.addSeat1'));
+    fireEvent.click(screen.getByTestId('T-04.ai'));
+    fireEvent.change(await screen.findByTestId('T-04.model'), { target: { value: '__other' } });
+    return screen.getByTestId('T-04.otherModel') as HTMLInputElement;
+  }
+
+  it('maxLength 100 (the engine refuses longer ids)', async () => {
+    expect((await otherField(createFakeClient('waiting'))).maxLength).toBe(100);
+  });
+
+  it.each([
+    ['an OpenAI-shaped key', OPENAI_LIKE],
+    ['a Gemini-shaped key', GEMINI_LIKE],
+    ['a pasted "Bearer …" line', `Bearer ${OPENAI_LIKE}\n`],
+    ['a key cut at 100', `${OPENAI_LIKE}${'z'.repeat(100)}`.slice(0, 100)],
+  ])('%s: the error on the field; "Seat bot" sends nothing and focuses the field; the value is nowhere else', async (_, value) => {
+    expect(looksLikeApiKey(value)).toBe(true); // premise: Stephen's rule calls it a key
+    const client = createFakeClient('waiting');
+    const field = await otherField(client);
+    fireEvent.change(field, { target: { value } });
+    expect(screen.getByText(KEY_ERROR)).toBeTruthy();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toBe(KEY_ERROR);
+    const seat = screen.getByTestId('T-04.seatBot');
+    expect(seat.getAttribute('aria-disabled')).toBeNull(); // stays in the Tab order
+    await act(async () => fireEvent.click(seat));
+    expect(calls(client, 'addBot')).toEqual([]);
+    expect(document.activeElement).toBe(field);
+    expect(screen.getByTestId('T-04.sheet')).toBeTruthy();
+    expect(field.value).toBe(value.replace(/\n/g, '')); // left in place (a text input drops line breaks): the user sees what was pasted
+    expect(document.body.textContent).not.toContain(value.trim());
+    expect(toasts()).toEqual([]);
+    expect(JSON.stringify(getDebugLog())).not.toContain(value.trim().slice(0, 20));
+  });
+
+  it('ja: the same error in Japanese', async () => {
+    const field = await otherField(createFakeClient('waiting'), 'ja');
+    fireEvent.change(field, { target: { value: OPENAI_LIKE } });
+    expect(screen.getByText('AIキーのように見えます。モデル名はテーブルの全員に表示されるため、モデル名だけを入力してください。')).toBeTruthy();
+  });
+
+  it.each(['gpt-5-mini', 'claude-sonnet-4-5-20250929', 'qwen3:8b', 'meta-llama/Llama-3.3-70B-Instruct', 'ft:gpt-4o-mini:acme::abc123', 'my-task-model', 'a'.repeat(100)])(
+    'an ordinary id "%s": no error, sent as typed',
+    async (value) => {
+      const client = createFakeClient('waiting');
+      const field = await otherField(client);
+      fireEvent.change(field, { target: { value } });
+      expect(screen.queryByText(KEY_ERROR)).toBeNull();
+      expect(field.getAttribute('aria-invalid')).toBeNull();
+      await act(async () => fireEvent.click(screen.getByTestId('T-04.seatBot')));
+      expect(calls(client, 'addBot')[0]!.args[1]).toMatchObject({ engine: 'llm', model: value });
+    },
+  );
+
+  it('correcting the value clears the error and seats the bot', async () => {
+    const client = createFakeClient('waiting');
+    const field = await otherField(client);
+    fireEvent.change(field, { target: { value: OPENAI_LIKE } });
+    fireEvent.change(field, { target: { value: 'gpt-5-mini-custom' } });
+    expect(screen.queryByText(KEY_ERROR)).toBeNull();
+    await act(async () => fireEvent.click(screen.getByTestId('T-04.seatBot')));
+    expect(calls(client, 'addBot')).toHaveLength(1);
+  });
+
+  it('update mode: typing a key into "Other model…" sends no updateBot', async () => {
+    const client = createFakeClient('my-turn');
+    host(checked({ openai: 'sk-TEST-aaaaaaaaaaaaaaaa' }), client);
+    fireEvent.click(screen.getByTestId('T-01.seatButton5'));
+    fireEvent.click(screen.getByTestId('T-01.botChange5'));
+    fireEvent.change(await screen.findByTestId('T-04.model'), { target: { value: '__other' } });
+    const field = screen.getByTestId('T-04.otherModel') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: GEMINI_LIKE } });
+    await act(async () => fireEvent.click(screen.getByTestId('T-04.seatBot')));
+    expect(calls(client, 'updateBot')).toEqual([]);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('update mode: a seated bot whose id already looks like a key shows the error as the sheet opens', async () => {
+    const base = createFakeClient('my-turn');
+    const snap = base.getSnapshot();
+    const view = snap.view!;
+    const seats = view.seats.map((s) => (s.seat === 5 && s.occupant?.bot ? { ...s, occupant: { ...s.occupant, bot: { ...s.occupant.bot, model: OPENAI_LIKE } } } : s));
+    const client = liveClient({ ...snap, view: { ...view, seats } });
+    host(checked({ openai: 'sk-TEST-aaaaaaaaaaaaaaaa' }), client as unknown as FakeClient);
+    fireEvent.click(screen.getByTestId('T-01.seatButton5'));
+    fireEvent.click(screen.getByTestId('T-01.botChange5'));
+    expect((await screen.findByTestId('T-04.otherModel') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText(KEY_ERROR)).toBeTruthy();
+  });
+
+  it.each([
+    ['en', "Couldn't seat the bot. Check the model and try again."],
+    ['ja', 'ボットを座らせられませんでした。モデルを確認して、もう一度お試しください。'],
+  ] as const)('add refused (E-ENG-INVALID-INIT): the toast "%s", the sheet closes, the log has the code only', async (lang, text) => {
+    const client = createFakeClient('waiting');
+    client.addBot = () => Promise.resolve({ ok: false, code: 'E-ENG-INVALID-INIT' });
+    const field = await otherField(client, lang);
+    fireEvent.change(field, { target: { value: 'some-model-the-engine-refuses' } });
+    await act(async () => fireEvent.click(screen.getByTestId('T-04.seatBot')));
+    await waitFor(() => expect(toasts()).toEqual([text]));
+    expect(screen.queryByTestId('T-04.sheet')).toBeNull();
+    const last = getDebugLog().at(-1)!;
+    expect(last.code).toBe('E-ENG-INVALID-INIT');
+    expect(JSON.stringify(last)).not.toContain('some-model');
   });
 });

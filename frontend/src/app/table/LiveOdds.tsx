@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DecisionMetrics, MetricsView } from '@checky/analysis';
 import type { PlayerView } from '@checky/engine/protocol';
 import { useI18n } from '../i18n/useT';
+import { countKey } from '../i18n/plural';
 import { Badge } from '../ui/Badge';
 import { Tooltip } from '../ui/Tooltip';
 import { equityDisplay, formatInt, formatPercent1, formatPotOdds } from './format';
@@ -98,7 +99,7 @@ export function LiveOdds({ view, compute, enabled }: { view: PlayerView; compute
           </>
         ) : null}
       </dl>
-      {m ? <p className="text-micro text-muted-foreground">{t('odds.vs', { n: formatInt(m.equity.opponents, lang) })}</p> : null}
+      {m ? <p className="text-micro text-muted-foreground">{t(countKey(lang, 'odds.vs', m.equity.opponents), { n: formatInt(m.equity.opponents, lang) })}</p> : null}
     </section>
   );
 }

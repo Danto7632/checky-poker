@@ -56,7 +56,7 @@ function realClient(): PracticeTableClient {
     bots: [BOT],
     profile: { nickname: 'Mina', avatarSeed: 5, lang: 'en', updatedAt: '2026-11-02T00:00:00.000Z' },
     deps: {
-      hands: { put: () => Promise.resolve(), get: () => Promise.resolve(null), list: () => Promise.resolve({ items: [], next: null }), count: () => Promise.resolve(0) },
+      hands: { put: () => Promise.resolve(), get: () => Promise.resolve(null), list: () => Promise.resolve({ items: [], next: null }), setFavorite: () => Promise.resolve(), attachCoaching: () => Promise.resolve(), count: () => Promise.resolve(0) },
       device: { getSecret: vi.fn(), roomPlayerKey: vi.fn(), regenerate: vi.fn() },
       config,
     },

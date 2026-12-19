@@ -3,6 +3,7 @@
 // action log) — not a poker rule. Live tables build the outcomes from view.result + hand.actions; 4-3's history and
 // share screens build the same map from a record (outcomesFromRecord, R3), so RevealPanel never needs a PlayerView.
 import type { ActionLogEntry, ActionType, HandResult, Lang, SeatIndex, Street } from '@checky/engine/protocol';
+import type { HandRecordV1 } from '@checky/engine/record';
 import type { MessageKey, TFunction } from '../i18n/useT';
 import { formatChips } from '../table/format';
 
@@ -39,6 +40,11 @@ export function outcomesFromResult(result: Pick<HandResult, 'pots'>, actions: re
     out[seat] = amount > 0 ? { kind: shared ? 'split' : 'won', amount } : { kind: 'lost' };
   }
   return out;
+}
+
+/** The same map for a hand record (V-02 history, SH-02 shared replay): its pots, its log, its revealed bot seats. */
+export function outcomesFromRecord(record: Pick<HandRecordV1, 'pots' | 'actions' | 'botReveals'>): Record<SeatIndex, RevealOutcome> {
+  return outcomesFromResult(record, record.actions, record.botReveals.map((r) => r.seat));
 }
 
 const STREET_KEY: Partial<Record<Street, MessageKey>> = {

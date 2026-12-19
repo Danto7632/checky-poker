@@ -26,6 +26,8 @@ interface ServicesValue {
   lang: Lang;
   changeLanguage(lang: Lang): void;
   storageIssue: StorageIssue | null;
+  /** Reads the profile and the stored language again (S-02 import replaced them — ImportReport.profileApplied). */
+  reloadProfile(): Promise<void>;
 }
 
 const ServicesContext = createContext<ServicesValue | null>(null);
@@ -105,15 +107,31 @@ export function ServicesProvider({ services, children }: { services: AppServices
     [storage, profile, enqueue],
   );
 
+  const reloadProfile = useCallback(
+    () =>
+      enqueue(async () => {
+        setProfile(await storage.profile.get());
+        const next = initialLang(services);
+        langRef.current = next;
+        setLang(next);
+      }),
+    [storage, services, enqueue],
+  );
+
   const value = useMemo<ServicesValue>(
-    () => ({ services, profile, saveProfile, lang, changeLanguage, storageIssue }),
-    [services, profile, saveProfile, lang, changeLanguage, storageIssue],
+    () => ({ services, profile, saveProfile, lang, changeLanguage, storageIssue, reloadProfile }),
+    [services, profile, saveProfile, lang, changeLanguage, storageIssue, reloadProfile],
   );
   return (
     <ServicesContext.Provider value={value}>
       <I18nProvider lang={lang}>{children}</I18nProvider>
     </ServicesContext.Provider>
   );
+}
+
+/** The services when this tree has them, else null — for table pieces that also render in bare unit trees. */
+export function useOptionalServices(): ServicesValue | null {
+  return useContext(ServicesContext);
 }
 
 export function useServices(): ServicesValue {

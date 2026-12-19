@@ -11,7 +11,8 @@
 // R-01's sheet is its own chunk (room/load.ts), fetched on the first "Play with friends"; if it does not come, an
 // inline "This screen didn't load" + Try again replaces nothing else on H-01 (w5-r1-design-pre 1.3, fragment rule).
 // 3-3: the "still seated" banner on top (AC-20, StillSeatedBanner) and, with VITE_FEATURE_ARENA, "Watch bots play"
-// (A-01 at /arena; the card is absent when the flag is off — no dead entry point).
+// (A-01 at /arena; the card is absent when the flag is off — no dead entry point). 4-3: RecentHandsStrip under the
+// room-code row (the three newest hands + See all, hidden while there are none).
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Bot, Eye, Users } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -28,6 +29,7 @@ import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { JoinCodeField } from './JoinCodeField';
 import { ModeCard } from './ModeCard';
+import { RecentHandsStrip } from './RecentHandsStrip';
 import { StillSeatedBanner } from './StillSeatedBanner';
 import { StorageBanner } from './StorageBanner';
 
@@ -154,6 +156,7 @@ export function AppHome() {
           onJoin={(code) => void navigate('/join', { state: { code } })}
         />
       </div>
+      <RecentHandsStrip />
       <p className="mt-auto pt-6 text-small text-muted-foreground">{t('footer.disclosure')}</p>
       {sheet !== null && sheetFailed ? (
         <Banner tone="warn" testId="H-01.sheetFail" actions={<Button size="sm" onClick={fetchSheet} data-testid="H-01.sheetRetry">{t('fail.retry')}</Button>}>

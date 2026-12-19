@@ -23,6 +23,7 @@ import { routes } from '../routes';
 import { formatChips, formatDelta, formatPercent1, formatPotOdds } from '../table/format';
 import { renderRoutes, servicesWith } from '../testing/render';
 import { CODE_GLYPHS, practiceGlyphs, resetPracticeWarmupForTest } from './warmup';
+import * as DataSectionModule from '../settings/DataSection';
 import * as KeysSectionModule from '../settings/KeysSection';
 
 const calls = vi.hoisted(() => ({ host: 0, metrics: 0, clients: 0, gameServices: 0, practiceChunk: 0 }));
@@ -60,10 +61,12 @@ vi.mock('../game-services', async (importOriginal) => {
 // S-01's key cards are a lazy chunk (3-3). A test below resets the module registry, after which a real import()
 // would evaluate a second i18n module whose context the mounted provider does not feed — so S-01 gets this file's
 // own copy of the cards module (the same instance as the providers).
-const keysModule = vi.hoisted(() => ({ current: null as unknown }));
+const keysModule = vi.hoisted(() => ({ current: null as unknown, data: null as unknown }));
 vi.mock('../settings/load', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../settings/load')>()),
   loadKeysCards: () => Promise.resolve(keysModule.current as typeof import('../settings/KeysSection')),
+  // S-01 #data (4-3) is a lazy chunk too: the same reason, the same fix.
+  loadDataSection: () => Promise.resolve(keysModule.data as typeof import('../settings/DataSection')),
 }));
 vi.mock('./PracticeScreen', async (importOriginal) => {
   calls.practiceChunk += 1;
@@ -71,6 +74,7 @@ vi.mock('./PracticeScreen', async (importOriginal) => {
 });
 
 keysModule.current = KeysSectionModule;
+keysModule.data = DataSectionModule;
 
 const FAMILIES = { '--font-ui': '"Pretendard JP Variable", sans-serif', '--font-display': '"Bricolage Grotesque Variable", "Pretendard JP Variable"', '--font-mono': '"JetBrains Mono Variable", monospace' };
 let load: ReturnType<typeof vi.fn<(font: string, text: string) => Promise<FontFace[]>>>;

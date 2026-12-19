@@ -111,6 +111,9 @@ describe('C11 contract codes -> i18n', () => {
       ['err.E-LLM-LOCAL-BLOCKED', 'local.err'],
       ['err.E-LLM-NO-KEY', 'addSeat.ai.noKey'],
       ['err.E-PROJ-ARENA-DENIED', 'arena.denied'],
+      // History, share, your data (story 4-3) — the other ui-spec aliases (linkErr.*.title, coach.filtered/mostly,
+      // share.long, storage.quota/blocked, data.import.err.*) are drawn from their canonical err.<CODE> key directly.
+      ['err.E-STO-WIPE-FAILED', 'wipe.err'],
     ];
     for (const d of Object.values(dicts)) for (const [canonical, alias] of aliases) expect(d[alias], alias).toBe(d[canonical]);
   });

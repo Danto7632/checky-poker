@@ -9,6 +9,7 @@
 // Expected render: {method:'mc', equity:0.241, halfWidth95:0.0237, opponents:2} -> "Win chance ≈24.1% [Estimate ±2.4%]
 // · vs 2 random hands".
 import type { MetricsLite } from '@checky/engine/protocol';
+import { countKey } from '../i18n/plural';
 import { useI18n } from '../i18n/useT';
 import { equityDisplay, formatInt, formatPercent1, formatPotOdds } from '../table/format';
 import { Badge } from '../ui/Badge';
@@ -55,7 +56,7 @@ export function CalcChips({ metrics, compact = false, testId }: { metrics: Metri
         <span aria-hidden="true" className="text-muted-foreground">{t('calc.win')}</span>
         <WinValue metrics={metrics} {...(testId !== undefined ? { testId: `${testId}Win` } : {})} />
       </li>
-      <li className={`${CHIP} text-muted-foreground`}>{t('calc.vs', { n: formatInt(metrics.opponents, lang) })}</li>
+      <li className={`${CHIP} text-muted-foreground`}>{t(countKey(lang, 'calc.vs', metrics.opponents), { n: formatInt(metrics.opponents, lang) })}</li>
       {compact ? null : (
         <>
           {metrics.potOdds !== null ? (

@@ -23,6 +23,30 @@ export function keyedProviders(ai: AiApi): ProviderId[] {
   return PROVIDER_ORDER.filter((p) => saved.has(p) && (p !== 'local' || flags.FEATURE_LOCAL_LLM));
 }
 
+/** The AI an entry point that picks for the user would use: a provider and its default model (D-33-4, D-43-9). */
+export interface AiChoice {
+  provider: ProviderId;
+  model: string;
+  label: string;
+}
+
+/**
+ * The first keyed provider (keyedProviders order, so the D-5 rule) WITHOUT Local, with its models.list default; null
+ * when there is none. Local is left out in every build: it has no model list, so there is no model to pick (design-pre
+ * §11.3 for PR-01 and A-01, w5-r3-design-pre §4 for coaching). Practice AI bots (PR-01) and the review's coaching
+ * (V-02 CoachPanel, SH-02 "Get an AI verdict") read this one function.
+ * Expected: {local, gemini} -> Gemini · its default model; only {local} -> null (shown as "no key").
+ */
+export function firstAiChoice(ai: AiApi | null): AiChoice | null {
+  if (ai === null) return null;
+  for (const provider of keyedProviders(ai)) {
+    if (provider === 'local') continue;
+    const def = ai.models.list(provider).find((m) => m.default);
+    if (def !== undefined) return { provider, model: def.id, label: def.label };
+  }
+  return null;
+}
+
 const BRAND: Partial<Record<ProviderId, string>> = { openai: 'GPT', anthropic: 'Claude', gemini: 'Gemini' };
 
 /** Short display name for badges and the practice "Uses {provider} · {model}" line. */

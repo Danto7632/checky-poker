@@ -18,9 +18,11 @@
 import { lazy, Suspense, useSyncExternalStore, type ComponentType, type LazyExoticComponent } from 'react';
 import { useNavigate } from 'react-router';
 import { loadArenaScreen } from './arena/load';
+import { loadHistoryRoute } from './history/load';
 import { loadPracticeScreen } from './practice/warmup';
 import { loadHostScreen, loadJoinScreen } from './room/load';
 import { loadHelpConnectPage } from './settings/load';
+import { loadReplayScreen } from './share/load';
 import { LoadFailScreen } from './shell/LoadFailScreen';
 
 const LOADERS = {
@@ -29,6 +31,8 @@ const LOADERS = {
   join: loadJoinScreen,
   helpConnect: loadHelpConnectPage,
   arena: loadArenaScreen,
+  history: loadHistoryRoute,
+  replay: loadReplayScreen,
 } satisfies Record<string, () => Promise<{ default: ComponentType }>>;
 
 export type ScreenName = keyof typeof LOADERS;
@@ -48,6 +52,8 @@ let screens: Record<ScreenName, LazyExoticComponent<ComponentType>> = {
   join: make('join'),
   helpConnect: make('helpConnect'),
   arena: make('arena'),
+  history: make('history'),
+  replay: make('replay'),
 };
 
 // Swaps of `screens` (a successful Try again), for LazyScreen to re-render on.

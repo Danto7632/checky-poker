@@ -10,7 +10,8 @@
 // LLM bots (story 3-3): `bots` (the room's decider + the BYOK API, for the host and the practice player; a guest has
 // none) feeds bots/useBotTable — speech bubbles, Mute all bots, the AI bot sheets, usage and cap banners — and
 // reveal/useTableReveal places the hand-end RevealPanel: the >= 1024 side panel's Bot thoughts tab, or the < 1024
-// sheet that also takes the hand result and the slot's next step.
+// sheet that also takes the hand result and the slot's next step. Its "Share this hand" (story 4-3) is
+// share/ShareFromResult: offered for hands this device recorded, and the SH-01 it opens closes with the next hand.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { defaults, flags } from '@/config';
 import type { DevTap, PracticeTableClient, TableClient } from '@/session';
@@ -19,6 +20,7 @@ import { chatMemory } from '../chat/chat-memory';
 import { useI18n } from '../i18n/useT';
 import { useTableReveal } from '../reveal/useTableReveal';
 import { useFriendTable, type FriendRoom } from '../room/useFriendTable';
+import { useResultShare } from '../share/ShareFromResult';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/Dialog';
 import { ActionBar } from './ActionBar';
@@ -86,7 +88,8 @@ export function TableScreen(props: TableScreenProps) {
   const view = snap.view;
   const botTable = useBotTable(snap, room?.host ?? null, room === null || room.role === 'host', bots, room === null ? null : chatMemory(client));
   const friend = useFriendTable(client, snap, room, onLeave, botTable.muted);
-  const reveal = useTableReveal(view, room === null ? null : friend.side);
+  const share = useResultShare(view, 'table');
+  const reveal = useTableReveal(view, room === null ? null : friend.side, share);
   const [menuOpen, setMenuOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [shortcuts, setShortcuts] = useState(true);
@@ -210,6 +213,7 @@ export function TableScreen(props: TableScreenProps) {
         usage={botTable.usage}
       />
       {reveal.dock}
+      {share.layer}
       {friend.layers}
       {botTable.layers}
       <TableAnnouncer view={view} myTurn={legal !== null ? myTurnClock : null} />

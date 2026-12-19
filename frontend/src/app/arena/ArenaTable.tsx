@@ -35,6 +35,7 @@ import { Button } from '../ui/Button';
 import { ErrorState } from '../ui/ErrorState';
 import { useMinWidth } from '../ui/useMinWidth';
 import { ArenaMiniOdds } from './ArenaMiniOdds';
+import { useResultShare } from '../share/ShareFromResult';
 import { ArenaThoughtFeed, useArenaFeed } from './ArenaThoughtFeed';
 import { PausedAwayCard } from './PausedAwayCard';
 import { SpectatorBar } from './SpectatorBar';
@@ -133,6 +134,7 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
   const speech = useBotSpeech(snap.chat, view, false);
   // Held here, not in the feed: the feed moves between the side panel and the felt column at 1024 (a remount).
   const feedEntries = useArenaFeed(view);
+  const share = useResultShare(view, 'arena');
   const toggle = useCallback(() => {
     const v = client.getSnapshot().view;
     if (v === null) return;
@@ -183,7 +185,8 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
   }
   if (snap.alert !== null) return <AlertScreen code={snap.alert.code} onResume={() => client.resume()} exits={{ kind: 'arena', onLeave }} />;
   if (view === null) return <TableLoading />;
-  const feed = <ArenaThoughtFeed entries={feedEntries} />;
+  const feedShare = share.onShare !== undefined && view.result !== null ? { handId: view.result.handId, onShare: share.onShare, note: share.note } : null;
+  const feed = <ArenaThoughtFeed entries={feedEntries} share={feedShare} />;
   return (
     <TableActionsContext.Provider value={SPECTATOR}>
       <TableLayout
@@ -219,6 +222,7 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
         actionBar={<SpectatorBar view={view} away={away} onPause={() => client.pause()} onResume={() => client.resume()} onLeave={onLeave} />}
       />
       <TableAnnouncer view={view} myTurn={null} />
+      {share.layer}
     </TableActionsContext.Provider>
   );
 }

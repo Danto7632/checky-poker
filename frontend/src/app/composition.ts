@@ -59,6 +59,15 @@ export function loadGameServices(services: AppServices = getAppServices()): Prom
   return gameServices;
 }
 
+/**
+ * The game services if this page has already asked for them (loaded or loading), else null — WITHOUT starting a load.
+ * For work that only matters when they exist: another tab's "Delete everything" clears this tab's friend-room entry
+ * through session, and a page that never loaded session has no live room (shell/WipeListener.tsx).
+ */
+export function startedGameServices(): Promise<GameServices> | null {
+  return gameServices;
+}
+
 /** Test hook: forget the loaded game services. */
 export function resetGameServicesForTest(): void {
   gameServices = null;

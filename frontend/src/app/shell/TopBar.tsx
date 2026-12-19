@@ -1,8 +1,8 @@
-// TopBar for screens outside the table (ui-spec 0.1): logo -> /app on the left; Settings and the language switch on
-// the right (the language moves into Settings below 768). History is added by 4-3 together with its screen — no
-// dead entry points (US45). The gap between logo and menu is a spacing token (W2-R5). The bar belongs to no single
-// screen ID, so E2E selects it by accessible name only (no data-testid).
-import { Settings } from 'lucide-react';
+// TopBar for screens outside the table (ui-spec 0.1): logo -> /app on the left; History (V-01, story 4-3 M3A-09),
+// Settings and the language switch on the right (the language moves into Settings below 768; the two links keep their
+// icon and show their word from 768). The gap between logo and menu is a spacing token (W2-R5). The bar belongs to no
+// single screen ID, so E2E selects it by accessible name only (no data-testid).
+import { History, Settings } from 'lucide-react';
 import { Link } from 'react-router';
 import { Logo } from '../brand/Logo';
 import { useT } from '../i18n/useT';
@@ -17,6 +17,10 @@ export function TopBar() {
           <Logo variant="lockup" height={24} />
         </Link>
         <nav className="flex items-center gap-4">
+          <Link to="/history" className="inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-body text-muted-foreground hover:text-foreground">
+            <History aria-hidden="true" width={20} height={20} />
+            <span className="sr-only md:not-sr-only">{t('history.title')}</span>
+          </Link>
           <Link
             to="/settings#profile"
             className="inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-body text-muted-foreground hover:text-foreground"

@@ -16,11 +16,13 @@ import type {
   Occupant,
   PlayerView,
   RankCode,
+  RankDetail,
   RoomPhase,
   RoomSettings,
   SeatView,
 } from '@checky/engine/protocol';
 import type { MessageKey } from '../i18n/en';
+import { countKey } from '../i18n/plural';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Numbers (patterns section 9, G-6: numbers only, never a currency symbol)
@@ -187,9 +189,10 @@ export interface EquityDisplay {
   valueKey: 'odds.value.exact' | 'odds.value.mc';
   /** null for exact: no badge at all (T2-005). */
   badgeKey: 'odds.estimate' | 'odds.estimate.noHw' | null;
-  srKey: 'odds.sr.exact' | 'odds.sr.mc' | 'odds.sr.mcNoHw';
+  /** `.one` = the en singular twin when the shown half-width is exactly 1 (w5-r3-design-pre section 2). */
+  srKey: 'odds.sr.exact' | 'odds.sr.mc' | 'odds.sr.mc.one' | 'odds.sr.mcNoHw';
   /** Only for estimates that carry a sample count. */
-  tipKey: 'odds.estimate.tip' | null;
+  tipKey: 'odds.estimate.tip' | 'odds.estimate.tip.one' | null;
   vars: { v: string; hw?: string; samples?: string };
 }
 
@@ -209,7 +212,6 @@ export function equityDisplay(m: EquityInput, lang: Lang): EquityDisplay {
     return { exact: true, valueKey: 'odds.value.exact', badgeKey: null, srKey: 'odds.sr.exact', tipKey: null, vars: { v } };
   }
   const samples = m.samples === null ? undefined : formatInt(m.samples, lang);
-  const tipKey = samples === undefined ? null : 'odds.estimate.tip';
   if (m.halfWidth95 === null) {
     return {
       exact: false,
@@ -220,13 +222,14 @@ export function equityDisplay(m: EquityInput, lang: Lang): EquityDisplay {
       vars: samples === undefined ? { v } : { v, samples },
     };
   }
-  const hw = nf(lang, { maximumFractionDigits: 1 }).format(halfWidthPoints(m.halfWidth95));
+  const points = halfWidthPoints(m.halfWidth95);
+  const hw = nf(lang, { maximumFractionDigits: 1 }).format(points);
   return {
     exact: false,
     valueKey: 'odds.value.mc',
     badgeKey: 'odds.estimate',
-    srKey: 'odds.sr.mc',
-    tipKey,
+    srKey: countKey(lang, 'odds.sr.mc', points),
+    tipKey: samples === undefined ? null : countKey(lang, 'odds.estimate.tip', points),
     vars: samples === undefined ? { v, hw } : { v, hw, samples },
   };
 }
@@ -277,6 +280,17 @@ export function rankParts(code: RankCode, best5: readonly Card[]): RankParts {
     case 'high_card':
       return { key: code, r1: top };
   }
+}
+
+/**
+ * The same parts from the engine's rankDetail (contract 1.0.4-p1 MA-R1-02) — what a record or a shared hand has, as
+ * it carries no best5: ranks are already the defining ones in order (wheel '5', no kickers) and a straight flush to
+ * the ace reads as the royal flush. Example: {code: 'full_house', ranks: ['K', '7']} -> {key, r1: 'K', r2: '7'}.
+ */
+export function rankPartsFromDetail(d: RankDetail): RankParts {
+  if (d.code === 'straight_flush' && d.ranks[0] === 'A') return { key: 'royal_flush' };
+  const [r1, r2] = d.ranks;
+  return { key: d.code, ...(r1 !== undefined ? { r1 } : {}), ...(r2 !== undefined ? { r2 } : {}) };
 }
 
 /** The i18n variables of a rank line: r = singular rank name key, rs = plural (ui-spec 0.6). */

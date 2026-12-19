@@ -31,6 +31,7 @@ import { BotAvatar } from '../bots/BotAvatar';
 import { BotBadge, botBadgeText } from '../bots/BotBadge';
 import { PlayingCard } from '../cards/PlayingCard';
 import { useI18n, useT, type MessageKey } from '../i18n/useT';
+import { countKey } from '../i18n/plural';
 import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
 import { Popover, PopoverClose } from '../ui/Popover';
@@ -138,13 +139,14 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
   const sep = t('common.listSep');
   const tail = [
     isToAct ? t('seat.sr.toAct') : '',
-    isToAct && turn !== null ? t('seat.sr.left', { s: String(secondsOf(turn.remainingMs)) }) : '',
+    isToAct && turn !== null ? t(countKey(lang, 'seat.sr.left', secondsOf(turn.remainingMs)), { s: String(secondsOf(turn.remainingMs)) }) : '',
     statusKey ? `${sep}${t(statusKey)}` : '',
     occupant.bot !== null ? `${sep}${botBadgeText(occupant.bot.engine, occupant.bot.provider, t)}` : '',
     backup ? `${sep}${t('seat.backup')}` : '',
     leaving ? `${sep}${t('bot.removeAfterHand')}` : '',
   ].join('');
-  const label = t('seat.sr', { n: String(seat + 1), name: occupant.name, chips: formatChips(occupant.stack, lang), status: tail });
+  // The plural follows the stack as read: "1 chip" (w5-r3-design-pre section 2; n is the seat number, not a count).
+  const label = t(countKey(lang, 'seat.sr', occupant.stack), { n: String(seat + 1), name: occupant.name, chips: formatChips(occupant.stack, lang), status: tail });
   const cards = cardsOverride !== undefined ? cardsOverride : (occupant.inHand?.cards ?? null);
   // Only the picture dims (AC-22 ④); the plate's text steps down a tone instead.
   const quiet = state === 'folded' || state === 'sittingOut';

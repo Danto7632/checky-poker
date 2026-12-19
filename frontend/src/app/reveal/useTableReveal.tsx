@@ -13,7 +13,7 @@
 // Tab away otherwise). The sheet rising by itself moves nothing (input protection, T-01 "no focus move on my turn"),
 // and the next hand removes both with no move (R0-L1).
 // The panel's props are built here from the live view (outcomesFromResult, "Hand #n"); RevealPanel itself never sees
-// the view (4-3 / 5-3 reuse it with records).
+// the view (4-3 / 5-3 reuse it with records). `share` (story 4-3, share/ShareFromResult) adds "Share this hand".
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PlayerView } from '@checky/engine/protocol';
 import { useI18n } from '../i18n/useT';
@@ -37,7 +37,7 @@ export interface TableReveal {
 const EMPTY: TableReveal = { side: null, heroResult: null, dock: null, reopen: null, slotTarget: null };
 
 /** `view` null (loading) gives nothing; the hooks still run so TableScreen can call this before its early returns. */
-export function useTableReveal(view: PlayerView | null, chat: ReactNode): TableReveal {
+export function useTableReveal(view: PlayerView | null, chat: ReactNode, share?: { onShare: (() => void) | undefined; note: string | null }): TableReveal {
   const { t, lang } = useI18n();
   const wide = useMinWidth(1024);
   const state = useReveal(view, wide);
@@ -72,7 +72,15 @@ export function useTableReveal(view: PlayerView | null, chat: ReactNode): TableR
   // Bots in a reveal the input protection kept off screen; the dot's news in words for the tab / button name.
   const fresh = state.badge ? reveals.length : 0;
   const panel =
-    reveals.length > 0 ? <RevealPanel reveals={reveals} outcomes={outcomes} handLabel={view.hand !== null ? t('reveal.hand', { no: new Intl.NumberFormat(lang).format(view.hand.no) }) : null} /> : null;
+    reveals.length > 0 ? (
+      <RevealPanel
+        reveals={reveals}
+        outcomes={outcomes}
+        handLabel={view.hand !== null ? t('reveal.hand', { no: new Intl.NumberFormat(lang).format(view.hand.no) }) : null}
+        onShare={share?.onShare}
+        shareNote={share?.note ?? null}
+      />
+    ) : null;
   const handResult = <HandResult view={view} />;
   return {
     // >= 1024 only: below it the aside is not shown, and a second RevealPanel there would duplicate the sheet's.

@@ -3,12 +3,13 @@
 // thoughts only (people's cards are not even in the input); Share only with onShare; >= 1024 the side panel switches
 // to "Bot thoughts"; < 1024 the half sheet holds the hand result and the slot's next step ONCE (slot "moved"); typing
 // in chat within 3 s gives a badge instead of the switch.
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeClient } from '@/session';
 import { noteTyping } from '../chat/typing';
 import { TableScreen } from '../table/TableScreen';
 import { renderI18n } from '../testing/render';
+import { liveClient } from '../testing/table-fixtures';
 import { RevealPanel } from './RevealPanel';
 import { outcomesFromResult } from './format';
 
@@ -257,5 +258,32 @@ describe('< 1024 entry points (guards)', () => {
     expect(screen.getByTestId('T-01.pauseControl').className).toMatch(/(^| )hidden( |$)/);
     expect(screen.getByTestId('T-01.pauseControl').className).toContain('md:flex');
     expect(screen.queryByTestId('T-02.reopen')).toBeNull();
+  });
+});
+
+// 4-3 AC-17 ③ (Thomas 3-3 re-review 3 m-13, design-pre §11.2): a focus request the reopen button never consumed —
+// the user closed the sheet and the next hand removed the result in the same render — must not pull focus onto a LATER
+// hand's button that appears by itself under input protection. Kills mutant R4 (the hand tag check removed from
+// useTableReveal's focus request).
+describe('< 1024 stale focus request (m-13)', () => {
+  it('close + next hand in one render, then a typed-over reveal of a later hand: focus stays in the field', () => {
+    wide = false;
+    const client = liveClient('bot-reveal');
+    const first = client.getSnapshot().view!;
+    renderI18n(<TableScreen client={client} computeMetrics={undefined} liveOdds={false} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} />);
+    expect(screen.getByTestId('T-02.sheet')).toBeTruthy();
+    act(() => {
+      fireEvent.click(screen.getByTestId('T-02.sheetClose'));
+      client.push((s) => ({ ...s, view: { ...first, result: null, hand: first.hand === null ? null : { ...first.hand, handId: 'next-hand', street: 'PREFLOP' }, room: { ...first.room, phase: 'IN_HAND' } } }));
+    });
+    expect(screen.queryByTestId('T-02.reopen')).toBeNull();
+    const other = document.createElement('input');
+    document.body.appendChild(other);
+    other.focus();
+    noteTyping();
+    act(() => client.push((s) => ({ ...s, view: { ...first, result: { ...first.result!, handId: 'later-hand' }, hand: first.hand === null ? null : { ...first.hand, handId: 'later-hand' } } })));
+    expect(screen.getByTestId('T-02.reopen')).toBeTruthy();
+    expect(document.activeElement).toBe(other);
+    other.remove();
   });
 });

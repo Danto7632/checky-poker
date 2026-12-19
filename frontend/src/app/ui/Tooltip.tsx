@@ -33,6 +33,14 @@ export function setFocusVisibleForTest(judge: ((el: Element) => boolean) | null)
   isFocusVisible = judge ?? matchesFocusVisible;
 }
 
+/**
+ * Whether `el` holds keyboard-style focus (:focus-visible) by the same judgement the tooltip uses, test hook included —
+ * also read by TableLayout's overlay yield (w5-r3-design-pre §1, WCAG 2.4.11).
+ */
+export function isKeyboardFocus(el: Element): boolean {
+  return isFocusVisible(el);
+}
+
 export function TooltipProvider({ children }: { children: ReactNode }) {
   return <RadixTooltip.Provider delayDuration={DELAY_MS}>{children}</RadixTooltip.Provider>;
 }

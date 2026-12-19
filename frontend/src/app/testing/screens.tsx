@@ -36,7 +36,20 @@ import { practiceAi } from '../practice/PracticeSetup';
 import { KeysSheet } from '../settings/KeysSection';
 import { fakeAi, fakeDecider } from './fake-ai';
 import { useTableSession } from '../room/TableSessionProvider';
-import { useEffect } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { HandRecordV1 } from '@checky/engine/record';
+import { HistoryScreen } from '../history/HistoryScreen';
+import { CoachPanel } from '../review/CoachPanel';
+import { DecisionPanel } from '../review/DecisionPanel';
+import { myDecisions } from '../review/record';
+import { ReviewScreen } from '../review/ReviewScreen';
+import { DataSection } from '../settings/DataSection';
+import { ImportResultDialog } from '../settings/ImportResultDialog';
+import { LinkErrorScreen } from '../share/LinkErrorScreen';
+import ReplayScreen from '../share/ReplayScreen';
+import { ShareSheet } from '../share/ShareSheet';
+import { REPLAY_KEY } from '../shell/boot';
+import { useServices } from '../shell/ServicesProvider';
 
 export const MC: DecisionMetrics = {
   equity: { value: 0.241, method: 'mc', samples: 10000, halfWidth95: 0.0237, opponents: 3 },
@@ -79,6 +92,37 @@ function aiHost(scenario: string): ReactElement {
   const client = createFakeClient(scenario);
   return <TableScreen client={client} room={{ role: 'host', host: client, onCloseRoom: vi.fn(), onCancelWait: vi.fn() }} computeMetrics={undefined} liveOdds={false} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} bots={{ decider: fakeDecider({ calls: 255, cap: 300 }), ai: KEYED() }} />;
 }
+
+// Story 4-3 screens use the v1 share goldens as records (data read in place; the decoder's own expected output).
+const GOLDEN_LINKS = import.meta.glob<string>('../../share/__golden__/v1/*.txt', { eager: true, query: '?raw', import: 'default' });
+const GOLDEN_RECORDS = import.meta.glob<HandRecordV1>('../../share/__golden__/v1/*.expected.json', { eager: true, import: 'default' });
+const golden = (name: string): HandRecordV1 => structuredClone(Object.entries(GOLDEN_RECORDS).find(([p]) => p.endsWith(`/${name}.expected.json`))![1]);
+/** A golden hand as if it were my own friend-room record (numbered, shareable). */
+const MINE: HandRecordV1 = { ...golden('02-six-river'), id: 'screens-hand-0001', handId: 'screens-hand-0001', mode: 'friend', no: 12, shared: null, playedAt: '2026-12-18T05:00:00.000Z' };
+const ROWS: HandRecordV1[] = Object.keys(GOLDEN_RECORDS).map((p, k) => ({ ...golden(p.split('/').at(-1)!.replace('.expected.json', '')), playedAt: new Date(Date.UTC(2026, 11, 18, 5, k)).toISOString() }));
+const COACHED: HandRecordV1 = { ...MINE, id: 'screens-hand-0002', coaching: { lang: 'en', provider: 'openai', model: 'gpt-5-mini', createdAt: '2026-12-18T05:01:00.000Z', items: myDecisions(MINE).map((a) => ({ actionIndex: a.i, text: 'Calling was fine at these odds.', filtered: 0 })) } };
+
+/** Puts records into the screen's storage first, then renders `children`. */
+function WithHands({ records, children }: { records: readonly HandRecordV1[]; children: ReactNode }) {
+  const { services } = useServices();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    void Promise.all(records.map((r) => services.storage.hands.put(r))).then(() => setReady(true));
+  }, [services, records]);
+  return ready ? <>{children}</> : null;
+}
+
+/** SH-02 reads the link boot captured: put a golden link there before the screen mounts. */
+function WithLink({ name, children }: { name: string; children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    sessionStorage.setItem(REPLAY_KEY, Object.entries(GOLDEN_LINKS).find(([p]) => p.endsWith(`/${name}.txt`))![1].trim());
+    setReady(true);
+  }, [name]);
+  return ready ? <>{children}</> : null;
+}
+
+const REVIEW_SERVICES = { computeMetricsAt: () => Promise.resolve(MC), coach: vi.fn(() => Promise.resolve({ items: [], hiddenAll: false as const })), ai: fakeAi() };
 
 const noRejects = { retry: vi.fn(), useHere: vi.fn(), openRoom: vi.fn(), practice: vi.fn(), home: vi.fn(), reload: vi.fn(), close: vi.fn() };
 const DIAG = () => Promise.resolve({ relaysOpen: 0, relaysTotal: 8, natHint: 'unknown' as const, turn: 'off' as const, online: true });
@@ -157,6 +201,35 @@ export const SCREENS: ScreenCase[] = [
   { id: 'A-01 arena setup', element: () => <ArenaSetup ai={KEYED()} busy={false} error={null} onStart={vi.fn()} onOpenKeys={vi.fn()} />, ready: () => screen.findByTestId('A-01.card') },
   { id: 'A-02 arena watching', element: () => <ArenaTable client={createFakeClient('arena')} decider={null} onLeave={vi.fn()} onOpenKeys={vi.fn()} />, ready: () => screen.findByTestId('A-02.thoughtFeed') },
   { id: 'A-02 arena paused', element: () => <ArenaTable client={createFakeClient('arena-paused-away')} decider={null} onLeave={vi.fn()} onOpenKeys={vi.fn()} />, ready: () => screen.findByTestId('A-02.resume') },
+  // History, review, share, your data (story 4-3).
+  { id: 'V-01 history', element: () => <AppShell><WithHands records={ROWS}><HistoryScreen /></WithHands></AppShell>, ready: () => screen.findAllByTestId(/^V-01\.row\d+$/) },
+  { id: 'V-01 empty', element: () => <AppShell><HistoryScreen /></AppShell>, ready: () => screen.findByTestId('V-01.emptyCta') },
+  { id: 'V-02 review', element: () => <AppShell><WithHands records={[MINE]}><ReviewScreen id={MINE.id} /></WithHands></AppShell>, ready: () => screen.findByTestId('V-02.stage') },
+  {
+    id: 'V-02 decision panel (estimate, saved coaching)',
+    element: () => (
+      <main>
+        <DecisionPanel record={COACHED} decision={myDecisions(COACHED)[0]!} heading="review.decision" compute={() => Promise.resolve(MC)} screen="V-02">
+          <CoachPanel record={COACHED} services={REVIEW_SERVICES} screen="V-02" />
+        </DecisionPanel>
+      </main>
+    ),
+    ready: () => screen.findByTestId('V-02.calcGrid'),
+  },
+  { id: 'SH-01 share sheet', modal: true, element: () => <ShareSheet open onOpenChange={vi.fn()} record={MINE} />, ready: () => screen.findByTestId('SH-01.contents') },
+  { id: 'SH-02 shared replay', element: () => <WithLink name="02-six-river"><ReplayScreen /></WithLink>, ready: () => screen.findByTestId('SH-02.badge') },
+  { id: 'SH-03 damaged link', element: () => <main><LinkErrorScreen code="E-SHR-CORRUPT" /></main>, ready: () => screen.findByTestId('SH-03.corrupt') },
+  { id: 'S-02 your data', element: () => <main><DataSection reload={vi.fn()} /></main>, ready: () => screen.findByTestId('S-02.export') },
+  {
+    id: 'S-02 delete everything',
+    modal: true,
+    element: () => <main><DataSection reload={vi.fn()} /></main>,
+    ready: async () => {
+      fireEvent.click(await screen.findByTestId('S-02.wipe'));
+      return screen.findByTestId('S-02.wipeDialog');
+    },
+  },
+  { id: 'S-02 import failed', modal: true, element: () => <ImportResultDialog outcome={{ ok: false, code: 'E-STO-IMPORT-CORRUPT' }} onClose={vi.fn()} />, ready: () => screen.findByTestId('S-02.importResult') },
 ];
 
 export async function renderScreen(c: ScreenCase, lang: Lang): Promise<Harness> {

@@ -21,6 +21,7 @@ import { DisclosureScreen } from '../gate/DisclosureScreen';
 import { NicknameScreen } from '../gate/NicknameScreen';
 import { NOTICE_VERSION } from '../gate/notice';
 import { useT } from '../i18n/useT';
+import { markGateStorageWarn } from '../home/StorageBanner';
 import { PracticeWarmup } from '../practice/warmup';
 import { liveGuest } from '../room/join-request';
 import { useTableSession } from '../room/TableSessionProvider';
@@ -79,7 +80,10 @@ export function GateRoute() {
           // for both ("we may ask again", R0-L23).
           const persisted = consentVersion(services.storage) === NOTICE_VERSION;
           if (!persisted) setMemoryConsent(true);
-          if (!persisted || services.storage.issue() === 'E-STO-UNAVAILABLE') setStorageWarn(true);
+          if (!persisted || services.storage.issue() === 'E-STO-UNAVAILABLE') {
+            setStorageWarn(true);
+            markGateStorageWarn(); // H-01 / V-01 then skip the same-cause banner (F-JN-S1 (b))
+          }
           rerender();
         }}
         onUnderage={() => setUnderage(true)}

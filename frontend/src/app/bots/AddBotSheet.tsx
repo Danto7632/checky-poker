@@ -8,9 +8,18 @@
 //   style   a house bot: Style only -> updateBot(seat, {engine:'rule', … , style}).
 // label = the model's picker label (or the typed id), cut to 24 code points (BotSpec.label <= 24; it is also the
 // shared-hand bot name). The command's Ack: ok -> close (the seat shows from the next snapshot); E-ROOM-SEATS-FULL ->
-// toast "All seats are taken." and close; any other refusal -> close, silent, one diagnostic line (the screen follows
-// the next snapshot). The sheet never computes seats: the reducer decides (capacity_rule).
-import { useMemo, useState } from 'react';
+// toast "All seats are taken."; any other add refusal -> toast addBot.err.refused (R3-L5 — the sheet used to close in
+// silence); other update / style refusals -> close, silent (outside R3-L5, design-pre §12.3 → @Paul).
+// Every refusal also leaves one diagnostic line with the code only. The sheet never computes seats: the reducer
+// decides (capacity_rule).
+// "Other model…" (lead R3-L5, SEC-R3-04): the typed id reaches every seat's view, the records, exports and share links,
+// so it is (1) at most 100 UTF-16 units (maxLength; the engine's limit is 100 code points, never fewer units) and
+// (2) never something shaped like an API key — judged by @/ai looksLikeApiKey on every change (a paste included; in
+// update mode a key-shaped id already seated shows the error on opening). Then the field shows addBot.err.keyLike
+// (aria-invalid + aria-describedby through Field) and pressing the button sends nothing and puts focus on the field so
+// a screen reader reads the label and the error. The button stays enabled: a disabled one leaves the Tab order with
+// no way to hear why (w5-r3-design-pre §12.3). The value is never repeated anywhere — no sentence, toast or log has it.
+import { useMemo, useRef, useState } from 'react';
 import type { BotInfo, BotSpec, BotStyle, ProviderId, SeatIndex } from '@checky/engine/protocol';
 import { debugLog, flags } from '@/config';
 import type { Ack } from '@/session';
@@ -28,6 +37,8 @@ export type AddBotMode = { kind: 'add'; seat: SeatIndex | null } | { kind: 'upda
 
 const STYLES: readonly BotStyle[] = ['balanced', 'aggressive', 'tight'];
 const OTHER = '__other';
+/** RECORD_LIMITS.model (100 code points): maxLength counts UTF-16 units, so the field never holds more code points. */
+const MODEL_MAX = 100;
 
 export interface AddBotSheetProps {
   open: boolean;
@@ -51,6 +62,9 @@ function Fields({ mode, ai, onSubmit, onNeedKey, close }: Omit<AddBotSheetProps,
   const [typed, setTyped] = useState(initialModel !== null && !options.some((m) => m.id === initialModel) ? initialModel : '');
   const [style, setStyle] = useState<BotStyle>(current?.style ?? 'balanced');
   const [busy, setBusy] = useState(false);
+  const other = useRef<HTMLInputElement>(null);
+  // null only while the game services load — then no host exists yet to send to (submit answers BAD-TRANSITION).
+  const keyLike = model === OTHER && ai !== null && ai.looksLikeApiKey(typed);
   const missingKey = PROVIDER_ORDER.some((p) => !keyed.includes(p) && (p !== 'local' || flags.FEATURE_LOCAL_LLM));
 
   const pickProvider = (p: ProviderId) => {
@@ -72,13 +86,18 @@ function Fields({ mode, ai, onSubmit, onNeedKey, close }: Omit<AddBotSheetProps,
   const submit = () => {
     const s = spec();
     if (s === null || busy) return;
+    if (keyLike) {
+      other.current?.focus(); // nothing is sent; the field's label and error are read out
+      return;
+    }
     setBusy(true);
     void onSubmit(mode.seat, s).then((ack) => {
       setBusy(false);
       close();
       if (ack.ok) return;
+      debugLog(ack.code, { seat: mode.seat ?? -1 });
       if (ack.code === 'E-ROOM-SEATS-FULL') showToast(t('err.seatsFull'));
-      else debugLog(ack.code, { seat: mode.seat ?? -1 });
+      else if (mode.kind === 'add') showToast(t('addBot.err.refused'));
     });
   };
 
@@ -109,7 +128,20 @@ function Fields({ mode, ai, onSubmit, onNeedKey, close }: Omit<AddBotSheetProps,
                 onChange={setModel}
                 testId="T-04.model"
               />
-              {model === OTHER ? <Field label={t('addBot.otherModel')} value={typed} onChange={(e) => setTyped(e.target.value)} spellCheck={false} autoCapitalize="off" testId="T-04.otherModel" /> : null}
+              {model === OTHER ? (
+                <Field
+                  ref={other}
+                  label={t('addBot.otherModel')}
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  maxLength={MODEL_MAX}
+                  error={keyLike ? t('addBot.err.keyLike') : null}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  testId="T-04.otherModel"
+                />
+              ) : null}
             </>
           ) : null}
         </>

@@ -15,7 +15,7 @@ import type { RoomSettings } from '@checky/engine/protocol';
 import { createFakeClient, type FakeClient } from '@/session';
 import type { GameServices } from '../game-services';
 import { renderRoutes } from '../testing/render';
-import { editedClient } from '../testing/table-fixtures';
+import { editedClient, liveClient } from '../testing/table-fixtures';
 import { fakeAi, fakeDecider, type FakeAi } from '../testing/fake-ai';
 import HostScreen from './HostScreen';
 import { useTableSession } from './TableSessionProvider';
@@ -92,13 +92,18 @@ describe('R2-L3: the "+" AI item follows the saved keys once the BYOK API arrive
   });
 
   it('keys.list() is read when the API arrives, not on every snapshot render (m-8 kept)', async () => {
+    // 4-3 AC-17 ⑤ (Thomas re-review 3 O-16): the "+" menu opening and closing is Popover state and does not re-render
+    // the table, so it proved nothing; snapshot pushes do re-render TableScreen (useBotTable) — the reads must not grow.
     holder.ai = fakeAi({ openai: 'sk-TEST-aaaaaaaaaaaaaaaa' });
-    await waitingHost();
+    const client = liveClient('waiting');
+    hostWith(client);
+    await screen.findByTestId('R-02.card');
+    await act(() => new Promise((r) => setTimeout(r, 0)));
     const reads = vi.mocked(holder.ai.keys.list).mock.calls.length;
     expect(reads).toBeGreaterThanOrEqual(1);
-    // Opening and closing the "+" menu re-renders the table; the key store is not read again for it.
-    await aiItemLine();
-    await aiItemLine();
+    // A new snapshot object each time: TableScreen (and useBotTable in it) renders again for every push.
+    for (let k = 0; k < 4; k += 1) act(() => client.push((s) => ({ ...s })));
+    expect(screen.getByTestId('R-02.card')).toBeTruthy();
     expect(vi.mocked(holder.ai.keys.list).mock.calls.length).toBe(reads);
   });
 });

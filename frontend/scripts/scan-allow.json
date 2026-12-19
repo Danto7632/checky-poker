@@ -51,7 +51,11 @@
       { "chunk": "HelpConnectPage", "why": "/help/connect (connection tips for friend rooms, opened from R-04 and links); not the practice flow" },
       { "chunk": "runtime", "why": "session's net runtime (Trystero + Nostr/MQTT relays, WebRTC): loaded only when a friend room is opened or joined (net module_shape, RL-07)" },
       { "chunk": "ArenaScreen", "why": "/arena (A-01/A-02, story 3-3, behind VITE_FEATURE_ARENA): watching AI bots needs the network; house-bot arenas are not part of the offline practice promise" },
-      { "chunk": "LeaveConfirm", "why": "H-01 'Leave table' confirmation for a seated friend-room guest (story 3-3 AC-20): only reachable with a live friend-room client, which needs the network" }
+      { "chunk": "LeaveConfirm", "why": "H-01 'Leave table' confirmation for a seated friend-room guest (story 3-3 AC-20): only reachable with a live friend-room client, which needs the network" },
+      { "chunk": "HistoryRoute", "why": "/history (V-01 list, V-02 review — story 4-3): opened from the TopBar or H-01's recent hands, fetched when first opened; not part of the Practice -> Deal me in -> Leave loop" },
+      { "chunk": "ReplayScreen", "why": "/replay (SH-02 / SH-03 — story 4-3): a shared link opens in a fresh tab, which fetches the app anyway; not the practice flow" },
+      { "chunk": "DataSection", "why": "S-01 #data body (export / import / delete everything — story 4-3), fetched when Settings opens (kept out of the pre-gate entry); not the practice flow" },
+      { "chunk": "review-services", "why": "the @/ai half of V-02 / SH-02 (review numbers through the warmed metrics Worker, BYOK coaching), fetched when a hand review opens or 'Get an AI verdict' is pressed; not the practice flow — coaching needs the network anyway" }
     ],
     "computed_imports": [
       { "near": "Error loading route module", "why": "react-router's framework-mode loadRouteModule (import(route.module) of a HydratedRouter manifest). routes.tsx is a createBrowserRouter data router with no route `lazy` and no route modules, so this never runs" }

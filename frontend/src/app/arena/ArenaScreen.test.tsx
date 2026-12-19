@@ -220,3 +220,18 @@ describe('A-02 feed across the hand end and the 1024 breakpoint', () => {
     expect(narrow.some((r) => r.includes(FINAL))).toBe(true);
   });
 });
+
+// 4-3 AC-17 ④ (Thomas 3-3 re-review 3 m-14): one arena view carrying several bots' decisions lists them oldest first by
+// actionIndex ACROSS seats, so the newest-first feed stays in time order. Kills mutant A3 (the sort removed).
+describe('handThoughts order across seats (m-14)', () => {
+  it('seat 0 at actionIndex 5 and seat 1 at 2 come out as 1:2 then 0:5', async () => {
+    const { handThoughts } = await import('./thoughts');
+    const v = createFakeClient('arena').getSnapshot().view!;
+    const bots = v.arena!.bots.map((b, i) => ({
+      ...b,
+      thoughts: i === 0 ? [{ actionIndex: 5, street: 'FLOP' as const, text: 'late', fallback: false, metrics: null }] : i === 1 ? [{ actionIndex: 2, street: 'PREFLOP' as const, text: 'early', fallback: false, metrics: null }] : [],
+    }));
+    const out = handThoughts({ ...v, arena: { ...v.arena!, bots } });
+    expect(out.map((t) => `${t.seat}:${t.actionIndex}`)).toEqual([`${bots[1]!.seat}:2`, `${bots[0]!.seat}:5`]);
+  });
+});
