@@ -66,6 +66,8 @@ export function memoryHands(): MemoryHands {
     },
     get: (id) => Promise.resolve(saved.find((r) => r.id === id) ?? null),
     list: () => Promise.resolve({ items: [], next: null }),
+    setFavorite: () => Promise.resolve(), // session only ever calls put
+    attachCoaching: () => Promise.resolve(),
     count: () => Promise.resolve(saved.length),
   };
 }

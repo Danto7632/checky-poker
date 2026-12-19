@@ -34,7 +34,8 @@ function write(ls: Storage | undefined, key: string, value: string | null): bool
   }
 }
 
-export function createConsentStore(ls: Storage | undefined, onWriteFailed: () => void): ConsentStore {
+/** `forget` drops the in-memory override (wipeAll, after the keys are removed): reads go back to localStorage. */
+export function createConsentStore(ls: Storage | undefined, onWriteFailed: () => void): ConsentStore & { forget(): void } {
   // undefined = not overridden in memory; null = cleared.
   let memory: { version: number; acceptedAt: string } | null | undefined;
   const persist = (value: string | null): boolean => {
@@ -66,6 +67,9 @@ export function createConsentStore(ls: Storage | undefined, onWriteFailed: () =>
     clear() {
       memory = persist(null) ? undefined : null;
     },
+    forget() {
+      memory = undefined;
+    },
   };
 }
 
@@ -73,7 +77,8 @@ export function isLang(v: unknown): v is Lang {
   return typeof v === 'string' && Object.hasOwn(LANG_SET, v);
 }
 
-export function createLangStore(ls: Storage | undefined): LangStore {
+/** `forget` drops the in-memory override (wipeAll, after the keys are removed): reads go back to localStorage. */
+export function createLangStore(ls: Storage | undefined): LangStore & { forget(): void } {
   let memory: Lang | undefined;
   return {
     get() {
@@ -84,6 +89,9 @@ export function createLangStore(ls: Storage | undefined): LangStore {
     set(lang) {
       if (!isLang(lang)) throw new TypeError('unknown language');
       memory = write(ls, LANG_KEY, lang) ? undefined : lang;
+    },
+    forget() {
+      memory = undefined;
     },
   };
 }

@@ -1,7 +1,13 @@
 // Story 2-1 AC-12 (US4 AC4 logic, US12 AC2, SS5 rule 7 — rule bots; LLM bots are 3-1).
+// Story 4-1 review fix M-1: a bot's model id and label are measured in code points against RECORD_LIMITS, the same
+// numbers and unit the protocol validator and storage's import check use.
 import { describe, expect, it } from 'vitest';
+import { projectView } from '../../src/projection/project';
+import { envelope } from '../../src/protocol/envelope';
+import { validateEnvelope } from '../../src/protocol/validate';
+import { RECORD_LIMITS } from '../../src/record/limits';
 import { Friend, sentTo } from '../helpers/friend';
-import { ruleBot } from '../helpers/table';
+import { llmBot, ruleBot } from '../helpers/table';
 
 describe('AC-12 bots in a friend room', () => {
   it('waiting room: addBot takes the first empty seat at once with settings.startStack (not a hard-coded 10000)', () => {
@@ -54,5 +60,35 @@ describe('AC-12 bots in a friend room', () => {
     expect(g.table.seats[1]).toMatchObject({ nick: 'New', bot: { style: 'tight', label: 'New' } });
     g.cmd({ t: 'UPDATE_BOT', seat: 0, bot: ruleBot('Me') }, 7); // the host seat is not a bot
     expect(g.errors()).toEqual(['E-ROOM-BAD-TRANSITION']);
+  });
+
+  it('M-1: a model id of RECORD_LIMITS.model code points is seated (a non-BMP character counts once) and its view passes the protocol; one more is refused on both', () => {
+    const f = new Friend();
+    const atCap = `${'x'.repeat(RECORD_LIMITS.model - 1)}🂡`; // 100 code points, 101 UTF-16 units
+    f.cmd({ t: 'ADD_BOT', seat: null, bot: llmBot('Long', { provider: 'openai', model: atCap }) }, 1);
+    expect(f.table.seats[1]).toMatchObject({ kind: 'bot', bot: { model: atCap } });
+    const view = projectView(f.table, { kind: 'seat', seat: 0 });
+    expect(() => validateEnvelope(envelope('H.VIEW', 1, { view }), 'to_guest')).not.toThrow();
+
+    const over = `${atCap}x`;
+    const r = f.cmd({ t: 'ADD_BOT', seat: null, bot: llmBot('Over', { provider: 'openai', model: over }) }, 2);
+    expect(sentTo(r.effects, 'local')).toEqual([{ v: 1, t: 'H.NACK', s: 0, b: { c: 2, code: 'E-ENG-INVALID-INIT' } }]);
+    // The same value in a view from another build is refused at the trust boundary.
+    const tampered = { ...view, seats: view.seats.map((s) => (s.seat === 1 && s.occupant?.bot ? { ...s, occupant: { ...s.occupant, bot: { ...s.occupant.bot, model: over } } } : s)) };
+    expect(() => validateEnvelope(envelope('H.VIEW', 1, { view: tampered as typeof view }), 'to_guest')).toThrowError(expect.objectContaining({ code: 'E-PROTO-MALFORMED' }));
+  });
+
+  // Re-review 4-1 r2 m-5 N2: the label cap in validBotSpec had no test. A 25-code-point label seated here would make
+  // every view of the room fail the protocol's strMax(24) — this device's too — and stop the room.
+  it('m-5 N2: a label of RECORD_LIMITS.name code points (32 UTF-16 units) is seated and its view passes; one more is refused', () => {
+    const f = new Friend();
+    const atCap = 'コーチ🂡'.repeat(6); // 24 code points, 30 UTF-16 units
+    expect([[...atCap].length, atCap.length]).toEqual([RECORD_LIMITS.name, 30]);
+    f.cmd({ t: 'ADD_BOT', seat: null, bot: llmBot(atCap) }, 1);
+    expect(f.table.seats[1]).toMatchObject({ kind: 'bot', bot: { label: atCap } });
+    expect(() => validateEnvelope(envelope('H.VIEW', 1, { view: projectView(f.table, { kind: 'seat', seat: 0 }) }), 'to_guest')).not.toThrow();
+    const r = f.cmd({ t: 'ADD_BOT', seat: null, bot: llmBot(`${atCap}x`) }, 2);
+    expect(sentTo(r.effects, 'local')).toEqual([{ v: 1, t: 'H.NACK', s: 0, b: { c: 2, code: 'E-ENG-INVALID-INIT' } }]);
+    expect(f.table.seats.filter((s) => s?.kind === 'bot')).toHaveLength(1);
   });
 });

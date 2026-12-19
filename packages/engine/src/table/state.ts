@@ -147,6 +147,13 @@ export interface TableState {
    * still revealed with it after its seat is emptied (US29 AC2), so "was a bot" cannot be read from `seats`.
    */
   handBots: SeatIndex[];
+  /**
+   * Who was dealt each seat of `hand`, by identity (startHand; replaced, never mutated): index = seat, the rpk of the
+   * person dealt in there, null for a bot or a seat not dealt. verifyView judges "my own cards" with it instead of
+   * TableSeat.dealt, so a seat object wrongly flagged as dealt fools projection alone, never both lines of defence
+   * (Michael SEC-R2C-01, lead R2-L25 (a)). A seat's rpk is fixed when the seat is created.
+   */
+  handOwners: (string | null)[];
   /** Bot thoughts of `hand`. Plain only during a reducer call; sealed with the hand otherwise. Never mutated in place. */
   bots: BotMemory;
   nowMs: number;

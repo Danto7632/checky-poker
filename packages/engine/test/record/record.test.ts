@@ -12,7 +12,7 @@ import { advanceRunout } from '../../src/hand/runout';
 import type { HandState } from '../../src/hand/state';
 import { projectView } from '../../src/projection/project';
 import * as recordApi from '../../src/record';
-import { createRecordBuilder, rankCode, rankDetail, replayFrames, verifyReplay } from '../../src/record';
+import { RECORD_LIMITS, createRecordBuilder, rankCode, rankDetail, replayFrames, verifyReplay } from '../../src/record';
 import type { HandRecordV1 } from '../../src/record';
 import type { ChatLine, EngineAction } from '../../src/protocol/view-types';
 import { createTable } from '../../src/table/reduce';
@@ -170,6 +170,25 @@ describe('② 3 humans + 3 bots: 200 hands recorded from every human seat', () =
   });
 });
 
+// Re-review 4-1 r2 m-5 N1: on an honest table the reducer already cuts bot chat to DV11 (120), so only this cut in
+// the builder stands between a modified host's longer line (the protocol lets chatLine.text reach 200) and a record
+// the import refuses — which, with the import all or nothing, would block the guest's whole backup.
+describe('the builder cuts bot chat to RECORD_LIMITS.botChat (re-review m-5 N1)', () => {
+  it('a 200-code-point bot line from the wire is recorded as its first 120 code points, never half a surrogate pair', () => {
+    const h = practice(1, {}, 'chat-cut');
+    h.cmd({ t: 'START' });
+    h.playUntil((t) => t.hand?.street === 'COMPLETE');
+    const view = projectView(h.table, { kind: 'seat', seat: 0 });
+    const b = createRecordBuilder({ mode: 'practice', appVersion: 'test-sha' });
+    const text = 'x🂡'.repeat(100); // 200 code points, 300 UTF-16 units
+    b.onChat({ id: 'c1', seat: 1, name: 'Bot1', kind: 'bot', text, sys: null, handId: view.hand!.handId, atMs: 0 });
+    const rec = b.onView(view)!;
+    expect(rec.botChat).toHaveLength(1);
+    expect([...rec.botChat[0]!.text]).toHaveLength(RECORD_LIMITS.botChat);
+    expect(rec.botChat[0]!.text).toBe('x🂡'.repeat(RECORD_LIMITS.botChat / 2));
+  });
+});
+
 describe('verifyReplay catches tampering', () => {
   it('changed end stacks, pots or a showdown card are reported', () => {
     const h = practice(5, {}, 'tamper');
@@ -221,7 +240,7 @@ describe('rankCode / rankDetail (A-REC-RANK)', () => {
 describe('record API surface takes no TableState or HandState', () => {
   it('exports only view/record-based functions', () => {
     expect(Object.keys(recordApi).filter((k) => typeof (recordApi as Record<string, unknown>)[k] === 'function').sort()).toEqual(
-      ['createRecordBuilder', 'rankCode', 'rankDetail', 'replayFrames', 'summarizeRecord', 'upgradeRecord', 'verifyReplay'].sort(),
+      ['createRecordBuilder', 'hasInvisibleText', 'rankCode', 'rankDetail', 'replayFrames', 'stripInvisibleText', 'summarizeRecord', 'upgradeRecord', 'verifyReplay'].sort(),
     );
     type Takes<F> = F extends (a: infer A, ...rest: never[]) => unknown ? A : never;
     type NotState<A> = [A] extends [HandState | TableState] ? false : true;

@@ -27,7 +27,10 @@ function allowedCards(t: TableState, viewer: Viewer): Set<string> {
     // Who held these cards is a fact of the deal, not of the seat now: a bot removed from this hand stays revealable
     // after its seat is emptied (US29 AC2), and whoever takes a seat between hands never owns the cards dealt there.
     const isBot = t.handBots.includes(p.seat);
-    const own = p.seat === meSeat && t.seats[p.seat]?.dealt === true;
+    // Own cards by identity, not by the seat object's `dealt` flag that projection reads (SEC-R2C-01): a person only
+    // if the rpk dealt this seat is the rpk sitting there now; a bot viewer only for a seat dealt to a bot.
+    const owner = t.handOwners[p.seat] ?? null;
+    const own = p.seat === meSeat && (viewer.kind === 'bot' ? isBot : owner !== null && t.seats[p.seat]?.rpk === owner);
     // R12: from SHOWDOWN on every live seat shows; at COMPLETE exactly the seats listed in the showdown.
     const shownAtShowdown =
       !p.folded &&

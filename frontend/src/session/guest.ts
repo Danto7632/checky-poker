@@ -17,9 +17,10 @@
 // passes the order check = host_lost (30 s ring), then the local void (SS12: start stacks back, no record,
 // closed{reason:'host_lost'}).
 // During host_lost the heartbeat is a G.HELLO instead, so a host that dropped me re-admits me when it is back.
-// A heartbeat tick 5 s or more late (guest_silence_judge: this tab itself was frozen that long — sleep, a background
-// freeze, a debugger) means the host has most likely dropped me, not that it is gone: `ready` -> `reconnecting` and a
-// G.HELLO at once, then the usual 3.5 s wait for its H.WELCOME (design-pre W5 R2 §2.3, AC-22 ②: no R-06 for it).
+// A heartbeat tick that runs 5 s or more after the previous one (guest_silence_judge: this tab itself was frozen that
+// long — sleep, a background freeze, a debugger) means the host has most likely dropped me, not that it is gone:
+// `ready` -> `reconnecting` and a G.HELLO at once, then the usual 3.5 s wait for its H.WELCOME (design-pre W5 R2 §2.3,
+// AC-22 ②: no R-06 for it).
 //
 // Connection state (conn-stages.ts table): `phase` is where the join or the room really is; `offline` is this
 // device's network (window offline / online). While offline the snapshot shows `reconnecting` + E-NET-OFFLINE over
@@ -43,7 +44,7 @@ import {
 } from '@checky/engine/protocol';
 import { CheckyError } from '@checky/engine/util';
 import { RELAYS, formatRoomCode, loadNetRuntime, parseRoomCode, type NetRuntime, type RoomConnection, type SignalingTransport, type SilenceWatch } from '@/net';
-import { clearActiveGuestRoom, setActiveGuestRoom } from './active-room';
+import { forgetActiveGuestRoom, setActiveGuestRoom } from './active-room';
 import { createClientStore, initialSnapshot } from './client-store';
 import { createJoinErrorRule } from './conn-stages';
 import { createDevTap } from './dev-tap';
@@ -104,6 +105,8 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
   const sink = createRecordSink({ mode: 'friend', hands: deps.hands, config: deps.config });
   const joinRule = createJoinErrorRule();
   setActiveGuestRoom(code);
+  /** This client's room is over for this tab: drop its reconnect entry (never a newer client's, active-room.ts). */
+  const forget = (): void => forgetActiveGuestRoom(code);
 
   let net: NetRuntime | null = null;
   let conn: RoomConnection | null = null;
@@ -238,7 +241,7 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     hostGone = null;
     if (ended) return;
     const view = store.getSnapshot().view;
-    clearActiveGuestRoom();
+    forget();
     if (view === null) {
       // Welcomed, but no view ever arrived: there is no table to summarise (R-07 needs the seats), so this is a
       // connection failure screen (R-04, failed + E-NET-*) rather than `closed` with `closed: null`.
@@ -420,7 +423,7 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     }
     if (env.t === 'H.REJECT') {
       // KICKED / VERSION / OTHER-TAB would be refused again after a refresh: forget the room (FULL / LOCKED may open).
-      if (env.b.code === 'E-JOIN-KICKED' || env.b.code === 'E-JOIN-VERSION' || env.b.code === 'E-JOIN-OTHER-TAB') clearActiveGuestRoom();
+      if (env.b.code === 'E-JOIN-KICKED' || env.b.code === 'E-JOIN-VERSION' || env.b.code === 'E-JOIN-OTHER-TAB') forget();
       // F-JN-03: a reject with E-JOIN-OTHER-TAB always means "this is the host's own browser" (admission ②).
       fail(env.b.code, { hostTab: env.b.code === 'E-JOIN-OTHER-TAB' });
       return false;
@@ -467,14 +470,14 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
       sink.onChat(env.b.line); // the builder keeps bot lines only (N14)
     } else if (env.t === 'H.NOTICE') {
       if (env.b.code === 'N-KICKED') {
-        clearActiveGuestRoom();
+        forget();
         fail('E-JOIN-KICKED');
       } else if (env.b.code === 'N-OTHER-TAB') {
-        clearActiveGuestRoom(); // my other tab holds the seat now
+        forget(); // my other tab holds the seat now
         fail('E-JOIN-OTHER-TAB', { hostTab: false });
       }
     } else if (env.t === 'H.CLOSED') {
-      clearActiveGuestRoom();
+      forget();
       stop();
     }
     return true;
@@ -547,7 +550,12 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     },
     sit: (mode) => void (stage() === 'ready' && sendToHost('G.SIT', { mode })),
     refill: () => void (stage() === 'ready' && sendToHost('G.REFILL', {})),
-    cancelWait: () => void (stage() === 'ready' && sendToHost('G.CANCEL_WAIT', {})),
+    cancelWait() {
+      // Leaving the queue (O-11, lead R3 L2): the host is told when it can be (ready); either way this tab forgets the
+      // room, so a /join without a fragment (Back, reload) does not walk back into it. The app disposes next (O-12).
+      if (stage() === 'ready') sendToHost('G.CANCEL_WAIT', {});
+      forget();
+    },
     chat(text) {
       if (stage() === 'host_lost') return Promise.resolve({ ok: false, code: 'E-CHAT-BLOCKED' });
       if (ended || stage() !== 'ready') return Promise.resolve({ ok: false, code: 'E-ACT-STALE' });
@@ -563,7 +571,7 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     leave() {
       if (ended) return Promise.resolve();
       if (host !== null) sendToHost('G.LEAVE', {});
-      clearActiveGuestRoom();
+      forget();
       setPhase('closed');
       stop(LEAVE_GRACE_MS);
       return new Promise<void>((resolve) => setTimeout(resolve, LEAVE_GRACE_MS));

@@ -262,6 +262,27 @@ describe('AC-22 ② this tab frozen for 5 s or more (design-pre W5 R2 §2.3)', (
     expect(t.g.client.getSnapshot().conn.stage).toBe('ready');
   });
 
+  // Thomas 3-1 review 3 n-4: the threshold is exactly guestSilenceMs (5,000 ms, the time the host takes to forget a
+  // conn), from one tick to the next. Aligned on a tick, a jump of 4,000 makes the next tick run exactly 5,000 ms after
+  // it (freeze); 3,999 makes it 4,999 ms (no freeze). Ticks run every heartbeatMs (1,000).
+  it.each([
+    [4_000, 'G.HELLO', ['reconnecting', 'ready']],
+    [3_999, 'G.HB', []],
+  ] as const)('boundary: a jump of %i ms right after a tick (the next tick then runs 1,000 ms later) -> first frame %s, stages %j', async (jump, frame, expected) => {
+    const t = await table();
+    await settle(500);
+    const tick = t.net.sent.length;
+    await until(() => framesFrom(t, tick, 'g', 'host').length > 0, 1_100, 1); // 1 ms steps: now = that tick's time
+    const stages = stagesOf(t.g.client);
+    const mark = t.net.sent.length;
+    vi.setSystemTime(Date.now() + jump);
+    await until(() => framesFrom(t, mark, 'g', 'host').length > 0, 1_100, 1);
+    expect(framesFrom(t, mark, 'g', 'host')[0]!.t).toBe(frame);
+    await settle(2_000);
+    expect(stages.map((s) => s.stage)).toEqual(expected);
+    expect(t.g.client.getSnapshot().conn.stage).toBe('ready');
+  });
+
   it('⑤ the host left (peer-leave) and came back 6 s later: one re-admission and no false freeze after it — the ticks count while no host is pinned', async () => {
     const t = await table();
     await settle(500);

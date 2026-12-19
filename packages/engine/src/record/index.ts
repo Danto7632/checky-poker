@@ -13,6 +13,7 @@ export type {
   RecordMode,
   RoomSettings,
 } from '../protocol/view-types';
+export { RECORD_LIMITS, hasInvisibleText, stripInvisibleText } from './limits';
 export { summarizeRecord } from './summary';
 export { upgradeRecord } from './upgrade';
 export { createRecordBuilder } from './builder';

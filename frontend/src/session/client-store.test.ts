@@ -76,7 +76,7 @@ describe('record-sink (D-P7)', () => {
   it('stamps playedAt with the device ISO time right before hands.put, once per finished hand', async () => {
     const put = vi.fn((_rec: HandRecordV1) => Promise.resolve());
     const cfg = config();
-    const sink = createRecordSink({ mode: 'friend', hands: { put, get: vi.fn(), list: vi.fn(), count: vi.fn() }, config: cfg, nowIso: () => '2026-11-01T12:00:00.000Z' });
+    const sink = createRecordSink({ mode: 'friend', hands: { put, get: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), attachCoaching: vi.fn(), count: vi.fn() }, config: cfg, nowIso: () => '2026-11-01T12:00:00.000Z' });
     const done = createFakeClient('showdown').getSnapshot().view!;
     sink.onView(done);
     sink.onView(done);
@@ -88,9 +88,28 @@ describe('record-sink (D-P7)', () => {
   it('a failed save is logged and never throws into the game', async () => {
     const cfg = config();
     const put = vi.fn((_rec: HandRecordV1) => Promise.reject(Object.assign(new Error('E-STO-QUOTA'), { code: 'E-STO-QUOTA' })));
-    const sink = createRecordSink({ mode: 'practice', hands: { put, get: vi.fn(), list: vi.fn(), count: vi.fn() }, config: cfg });
+    const sink = createRecordSink({ mode: 'practice', hands: { put, get: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), attachCoaching: vi.fn(), count: vi.fn() }, config: cfg });
     sink.onView(createFakeClient('showdown').getSnapshot().view!);
     await expect(sink.flush()).resolves.toBeUndefined();
     expect(cfg.debugLog).toHaveBeenCalledWith('E-STO-QUOTA');
+  });
+
+  // Lead R3-L1: hands.put refuses (TypeError) a record the import would refuse — e.g. a modified host's COMPLETE view
+  // that passes the protocol (storage/store-import.test.ts has the four real cases). The sink drops that record only.
+  it('a record storage refuses is dropped and logged as E-STO-IMPORT-CORRUPT; the next hand is saved as usual', async () => {
+    const cfg = config();
+    const put = vi
+      .fn((_rec: HandRecordV1) => Promise.resolve())
+      .mockImplementationOnce(() => Promise.reject(new TypeError('hands.put: record refused at record.replay')));
+    const sink = createRecordSink({ mode: 'friend', hands: { put, get: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), attachCoaching: vi.fn(), count: vi.fn() }, config: cfg });
+    const done = createFakeClient('showdown').getSnapshot().view!;
+    sink.onView(done);
+    const next = 'handNEXTxxxxxxxxxxxxxx';
+    sink.onView({ ...done, hand: { ...done.hand!, no: 8, handId: next }, result: { ...done.result!, handId: next } } as PlayerView);
+    await expect(sink.flush()).resolves.toBeUndefined();
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(put.mock.calls[1]![0]).toMatchObject({ no: 8 });
+    expect(cfg.debugLog).toHaveBeenCalledTimes(1);
+    expect(cfg.debugLog).toHaveBeenCalledWith('E-STO-IMPORT-CORRUPT', { recordRefused: true }); // not a storage outage
   });
 });

@@ -92,8 +92,9 @@ export function startHand(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
     t.handNo += 1;
     t.hand = state;
     // The hand remembers who it was dealt to. Between hands a seat may be emptied (removeLeavers, REMOVE_BOT, a
-    // leave) and retaken while this hand is still on screen; projection and verifyView read these two facts, never
-    // the seat's current occupant, to decide whose cards are whose.
+    // leave) and retaken while this hand is still on screen; projection and verifyView read these facts, never the
+    // seat's current occupant, to decide whose cards are whose: projection the `dealt` flag on the seat object,
+    // verifyView the identity in `handOwners` (independent sources, SEC-R2C-01).
     const inHand = new Set(state.seats.map((p) => p.seat));
     for (const s of t.seats) {
       if (s === null) continue;
@@ -101,6 +102,7 @@ export function startHand(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
       else delete s.dealt;
     }
     t.handBots = state.seats.flatMap((p) => (t.seats[p.seat]?.kind === 'bot' ? [p.seat] : []));
+    t.handOwners = t.seats.map((s) => (s !== null && inHand.has(s.seat) && s.kind === 'human' ? s.rpk : null));
     t.phase = t.closingAfterHand ? 'CLOSING_AFTER_HAND' : 'IN_HAND';
     t.countdownDeadline = null;
     t.pausedCountdownMs = null;

@@ -12,6 +12,11 @@ import type { TableState } from './state';
 /** First `max` code points (never splits a surrogate pair). */
 export const cutCodePoints = (text: string, max: number): string => [...text].slice(0, max).join('');
 
+// ponytail: the budget only cuts thoughts and drops chat — cards, numbers and metrics stay — so a hand-end view passes
+// the 65,536 B envelope cap only up to about 115-120 bot decisions in one hand (fail-closed above: that view, its
+// reveal and its record are lost; ArenaView.size_rule ceiling ⓐ, lead R2-L24). Upgrade: null the oldest decisions'
+// metrics as a last budget step, or send reveals in a separate message (contract change); trigger = one
+// E-PROTO-TOO-LARGE at hand end in W6 measurement or field logs.
 export const REVEAL_BUDGET_BYTES = 40_000;
 /** A trimmed thought: 39 code points + '…' (40 code points). */
 const TRIMMED_CP = 40;

@@ -280,8 +280,10 @@ describe('hands (R0: put/get/list/count)', () => {
     const p3 = await storage.hands.list({ limit: 3, cursor: p2.next! });
     expect(p3.items.map((x) => x.id)).toEqual(['h1', 'h0']);
     expect(p3.next).toBeNull();
-    await expect(storage.hands.list({ limit: 51 })).rejects.toBeInstanceOf(RangeError);
-    await expect(storage.hands.list({ cursor: 'garbage' })).rejects.toBeInstanceOf(TypeError);
+    // Story 4-1 AC-4: a larger page is cut to 50 (not refused); a cursor that does not decode restarts the list.
+    expect((await storage.hands.list({ limit: 51 })).items).toHaveLength(8);
+    await expect(storage.hands.list({ limit: 0 })).rejects.toBeInstanceOf(RangeError);
+    expect((await storage.hands.list({ cursor: 'garbage', limit: 3 })).items.map((x) => x.id)).toEqual(['h6', 'h5', 'h4']);
   });
 
   it('re-saving the same id keeps the stored fav and coaching (put_rule)', async () => {

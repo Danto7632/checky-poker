@@ -22,8 +22,9 @@ export class ChatRejected extends Error {
 // ponytail: the system-line `text` is an English fallback for every room language; screens render
 // chat.sys.<code> in the viewer's language (M3A-18), so only a client without that key shows it. Add ja/ko
 // fallbacks here if a client that ignores `sys` ever ships.
-// The sentences are the ui-spec-table T-03 chat.sys.* en values character for character (design-pre W5 R2 section 7),
-// so a bot reading chatTail sees what an English screen shows. 'removed' is only the host's KICK, hence "by the host".
+// The sentences are the ui-spec-table T-03 chat.sys.* en values character for character (design-pre W5 R2 section 7).
+// Bots never read them: host/bot-bridge.ts chatTailOf keeps human and bot lines only (bot.io.v1 chatTail). 'removed'
+// is only the host's KICK, hence "by the host".
 const SYSTEM_TEXT: Record<ChatSysCode, (name: string) => string> = {
   joined: (n) => `${n} joined`,
   left: (n) => `${n} left`,

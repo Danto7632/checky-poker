@@ -9,6 +9,9 @@
 //   normalizeNickname('😀'.repeat(16), {min:1,max:16}) -> 16 emoji (valid)
 export function normalizeNickname(raw: string, limits: { readonly min: number; readonly max: number }): string | null {
   const trimmed = raw.trim();
+  // A code point is one or two UTF-16 units, so more than 2 * max units is over the limit — answered without spreading
+  // a huge string into an array (an imported 60-million-character nickname took 1.1 s and about 1 GB, review o-7).
+  if (trimmed.length > 2 * limits.max) return null;
   const codePoints = [...trimmed].length;
   return codePoints >= limits.min && codePoints <= limits.max ? trimmed : null;
 }

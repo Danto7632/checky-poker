@@ -118,7 +118,8 @@ describe('AC-5 admission order (first match wins)', () => {
     expect(f.table.waiting.map((w) => w.rpk)).toEqual(['rpk-w1', 'rpk-w2']);
     const v = projectView(f.table, { kind: 'waiting', conn: 'w1' });
     verifyView(v, f.table, { kind: 'waiting', conn: 'w1' });
-    expect(v.me).toMatchObject({ role: 'waiting', seat: null, holeCards: null });
+    // status = the WAITING_NEXT its H.WELCOME carried: how the app tells a queued guest (O-11 cancelWait paths)
+    expect(v.me).toMatchObject({ role: 'waiting', seat: null, status: 'WAITING_NEXT', holeCards: null });
     expect(v.seats.every((s) => s.occupant?.inHand?.cards == null)).toBe(true);
     f.playUntil((t) => t.handNo === 2);
     expect(f.seatOf('w1')).toBe(2);

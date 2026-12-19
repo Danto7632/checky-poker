@@ -116,3 +116,75 @@ describe('a seat retaken between hands gets nothing of the finished hand', () =>
     expect(rec.seats.find((s) => s.seat === 1)).toMatchObject({ kind: 'bot', name: 'Rex', bot: { engine: 'rule', label: 'Rex', style: 'balanced' } });
   });
 });
+
+// Michael SEC-R2C-01 (lead R2-L25 (a)): verifyView decides "my own cards" from who was dealt in (TableState.handOwners,
+// by rpk), not from the `dealt` flag on the seat object that projection reads. Should a future seat path ever create a
+// newcomer's seat with a stale `dealt: true` (seat reuse, a mislabelled flag), projection alone is fooled and line of
+// defence 2 still blocks the view.
+describe('SEC-R2C-01: a newcomer seat wrongly flagged as dealt fools projection only', () => {
+  const stale = (f: Friend): void => {
+    f.table = { ...f.table, seats: f.table.seats.map((s) => (s?.seat === 1 ? { ...s, dealt: true as const } : s)) };
+  };
+
+  it("the next guest seated there: projection hands it the leaver's cards, verifyView blocks them", () => {
+    const { f, hole } = foldedGuestHand();
+    f.msg('c1', 'G.LEAVE', {});
+    f.hello('c2');
+    expect(f.seatOf('c2')).toBe(1);
+    stale(f);
+    const viewer: Viewer = { kind: 'seat', seat: 1 };
+    const view = projectView(f.table, viewer);
+    expect(view.me.holeCards).toEqual(hole); // the fooled line: this is the leak the flag alone would let out
+    expect(() => verifyView(view, f.table, viewer)).toThrowError(expect.objectContaining({ code: 'E-PROJ-LEAK-BLOCKED' }));
+    // ... and for the host, who would see those cards on the newcomer's seat
+    const hostView = projectView(f.table, { kind: 'seat', seat: 0 });
+    expect(hostView.seats[1]!.occupant!.inHand).not.toBeNull();
+  });
+
+  it('control: the dealt guest itself (same rpk, reconnected) still passes with its own cards', () => {
+    const { f, hole } = foldedGuestHand();
+    f.gone('c1');
+    f.hello('c1b', { rpk: 'rpk-c1' });
+    stale(f); // already dealt: no change
+    const view = projectView(f.table, { kind: 'seat', seat: 1 });
+    verifyView(view, f.table, { kind: 'seat', seat: 1 });
+    expect(view.me.holeCards).toEqual(hole);
+  });
+
+  // Review 4-1 m-3 T12: the bot-viewer branch. A bot's view becomes an LLM prompt sent to an outside provider, so this
+  // line is the last one before a person's cards would leave the device.
+  it("a bot added where the leaver sat: projection hands the bot viewer the leaver's cards, verifyView blocks them", () => {
+    const { f, hole } = foldedGuestHand();
+    f.msg('c1', 'G.LEAVE', {});
+    f.cmd({ t: 'ADD_BOT', seat: 1, bot: llmBot('Newbie') });
+    expect(f.table.seats[1]).toMatchObject({ kind: 'bot', nick: 'Newbie' });
+    expect(f.table.handBots).not.toContain(1); // seat 1 was dealt to a person
+    stale(f);
+    const viewer: Viewer = { kind: 'bot', seat: 1 };
+    const view = projectView(f.table, viewer);
+    expect(view.me.holeCards).toEqual(hole); // the fooled line
+    expect(() => verifyView(view, f.table, viewer)).toThrowError(expect.objectContaining({ code: 'E-PROJ-LEAK-BLOCKED' }));
+  });
+
+  it('control: a bot dealt into the running hand sees its own cards through verifyView', () => {
+    const f = new Friend({ seatCount: 4 }, 'bot-own-cards');
+    f.hello('c1');
+    f.cmd({ t: 'ADD_BOT', seat: null, bot: llmBot('Claude') }); // seat 2
+    f.cmd({ t: 'START' });
+    f.playUntil((t) => t.hand?.toAct === 2);
+    expect(f.table.hand!.street).not.toBe('COMPLETE'); // before every bot's cards turn public
+    const own = f.table.hand!.seats.find((p) => p.seat === 2)!.hole.map(cardString);
+    const viewer: Viewer = { kind: 'bot', seat: 2 };
+    const view = projectView(f.table, viewer);
+    expect(view.me.holeCards).toEqual(own);
+    expect(() => verifyView(view, f.table, viewer)).not.toThrow();
+  });
+
+  it('handOwners: the rpk of each person dealt in, null for bots and undealt seats; replaced at the next deal', () => {
+    const { f } = foldedGuestHand();
+    expect(f.table.handOwners).toEqual([f.table.seats[0]!.rpk, 'rpk-c1', null, null]);
+    f.msg('c1', 'G.LEAVE', {});
+    f.playUntil((t) => t.phase === 'IN_HAND');
+    expect(f.table.handOwners).toEqual([f.table.seats[0]!.rpk, null, null, null]);
+  });
+});

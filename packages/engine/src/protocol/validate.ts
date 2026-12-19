@@ -13,7 +13,9 @@
 //   E-PROTO-UNKNOWN-TYPE `t` is not a message of this direction (e.g. a host command like 'G.PAUSE')
 //   E-PROTO-MALFORMED    anything else
 // Semantic checks (nickname rules, chat length, whose turn) belong to the reducer, not here.
+// The fields a hand record copies from a view use RECORD_LIMITS, which storage's import check shares (review M-1).
 import { acceptReceivedView } from '../projection/receive';
+import { RECORD_LIMITS } from '../record/limits';
 import { CheckyError } from '../util/checky-error';
 import { utf8Encode } from '../util/utf8';
 import { ERROR_CODES, NOTICE_CODES } from './codes';
@@ -136,8 +138,8 @@ const roomSettings = obj({
 const botInfo = obj({
   engine: oneOf(BOT_ENGINES),
   provider: nullable(oneOf(PROVIDER_IDS)),
-  model: nullable(strMax(100)),
-  label: strMax(24),
+  model: nullable(strMax(RECORD_LIMITS.model)),
+  label: strMax(RECORD_LIMITS.name),
   style: oneOf(BOT_STYLES),
 });
 const chatLine = obj(
@@ -167,10 +169,10 @@ const metricsLite = obj({
 });
 const botReveal = obj({
   seat: seatIdx,
-  name: strMax(24),
+  name: strMax(RECORD_LIMITS.name),
   engine: oneOf(BOT_ENGINES),
   provider: nullable(oneOf(PROVIDER_IDS)),
-  model: nullable(strMax(100)),
+  model: nullable(strMax(RECORD_LIMITS.model)),
   style: oneOf(BOT_STYLES),
   holeCards: cards2,
   decisions: arrayOf(
@@ -179,14 +181,14 @@ const botReveal = obj({
       street: oneOf(STREETS),
       action: oneOf(ACTION_TYPES),
       amount: nat,
-      thought: strMax(200),
+      thought: strMax(RECORD_LIMITS.thought),
       metrics: nullable(metricsLite),
       fallback: bool,
       fallbackCode: nullable(oneOf(ERROR_CODES)),
     }),
     200,
   ),
-  chat: arrayOf(obj({ actionIndex: nat, text: strMax(120) }), 200),
+  chat: arrayOf(obj({ actionIndex: nat, text: strMax(RECORD_LIMITS.botChat) }), 200),
 });
 const roomSummary = obj({
   reason: oneOf(CLOSE_REASONS),
@@ -226,7 +228,7 @@ const playerView: Check = obj({
       occupant: nullable(
         obj({
           kind: oneOf(['human', 'bot']),
-          name: strMax(24),
+          name: strMax(RECORD_LIMITS.name),
           avatarSeed: int,
           isHost: bool,
           isMe: bool,
@@ -252,7 +254,7 @@ const playerView: Check = obj({
   ),
   hand: nullable(
     obj({
-      handId: strMax(64),
+      handId: strMax(RECORD_LIMITS.handId),
       no: nat,
       street: oneOf(STREETS),
       board: arrayOf(card, 5),
@@ -264,13 +266,17 @@ const playerView: Check = obj({
       toAct: nullable(seatIdx),
       turnSeq: nat,
       turnMs: nullable(nat),
-      actions: arrayOf(actionLog, 500),
+      // ponytail: 500 actions is exactly the 100 BB six-player minimum-raise war; the engine does not cap raises, so a
+      // table refilled past 100 BB effective can exceed it and every view of that hand is refused (ArenaView.size_rule
+      // ceiling ⓑ, lead R2-L24). Upgrade: send only the last N actions, or a per-street raise cap (contract change);
+      // trigger = one E-PROTO-MALFORMED for such a view in W6 measurement or field logs.
+      actions: arrayOf(actionLog, RECORD_LIMITS.actions),
       startStacks: arrayOf(obj({ seat: seatIdx, stack: nat }), 6),
     }),
   ),
   result: nullable(
     obj({
-      handId: strMax(64),
+      handId: strMax(RECORD_LIMITS.handId),
       pots: arrayOf(obj({ kind: oneOf(['main', 'side']), amount: nat, eligible: seats, winners: seats, shares: arrayOf(nat, 6) }), 6),
       returned: arrayOf(obj({ seat: seatIdx, amount: nat }), 6),
       showdown: arrayOf(obj({ seat: seatIdx, cards: cards2, rank: oneOf(RANK_CODES), best5: tuple(card, card, card, card, card) }), 6),

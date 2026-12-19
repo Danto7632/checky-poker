@@ -2,8 +2,11 @@
 // Web Storage under ai/keys (ADR-0009), so a settings value carrying a key-like field is a programming error:
 // assertNoForbiddenFields rejects apiKey/key/secret/token anywhere under `values` (nested included) — the row's
 // own `key: 'app'` is the keyPath and is not part of values. 4-1 importAll reuses the same function.
+// normalizeSettings is the one reader of a stored row (settings.get and exportAll): unknown keys are dropped and a
+// missing or malformed value reads as its default, so an export always carries a valid AppSettings.
 import { defaults } from '@/config';
 import type { Backend } from './db';
+import { SETTING_KEYS, SchemaError, checkSettingValue } from './import-schema';
 import type { AppSettings, SettingsStore } from './types';
 
 export const FORBIDDEN_FIELDS: readonly string[] = ['apiKey', 'key', 'secret', 'token'];
@@ -32,25 +35,35 @@ export function defaultSettings(): AppSettings {
   };
 }
 
-const KNOWN: readonly (keyof AppSettings)[] = Object.keys(defaultSettings()) as (keyof AppSettings)[];
+const KNOWN: readonly string[] = SETTING_KEYS;
+
+/** AppSettings from a stored `values` (or anything): known keys only, each valid or its default. */
+export function normalizeSettings(stored: unknown): AppSettings {
+  const out: Record<string, unknown> = { ...defaultSettings() };
+  if (typeof stored !== 'object' || stored === null) return out as unknown as AppSettings;
+  for (const k of SETTING_KEYS) {
+    if (!Object.hasOwn(stored, k)) continue; // forward-compatible: a key this version does not have yet
+    const v = (stored as Record<string, unknown>)[k];
+    try {
+      checkSettingValue(k, v);
+      assertNoForbiddenFields(v);
+      out[k] = v;
+    } catch (e) {
+      if (!(e instanceof SchemaError || e instanceof TypeError)) throw e;
+      // keep the default: a value written around patch() must not reach the screen or an export file
+    }
+  }
+  return out as unknown as AppSettings;
+}
 
 export function createSettingsStore(backend: () => Promise<Backend>): SettingsStore {
-  const read = async (): Promise<AppSettings> => {
-    const row = await (await backend()).get('settings', 'app');
-    const stored = row?.values;
-    const base = defaultSettings();
-    if (typeof stored !== 'object' || stored === null) return base;
-    // Unknown stored keys are dropped; missing keys fall back to defaults (forward-compatible reads).
-    const out: Record<string, unknown> = { ...base };
-    for (const k of KNOWN) if (Object.hasOwn(stored, k)) out[k] = (stored as Record<string, unknown>)[k];
-    return out as unknown as AppSettings;
-  };
+  const read = async (): Promise<AppSettings> => normalizeSettings((await (await backend()).get('settings', 'app'))?.values);
   return {
     get: read,
     async patch(partial) {
       assertNoForbiddenFields(partial);
       for (const k of Object.keys(partial)) {
-        if (!(KNOWN as readonly string[]).includes(k)) throw new TypeError(`unknown settings field ${k}`);
+        if (!KNOWN.includes(k)) throw new TypeError(`unknown settings field ${k}`);
       }
       const next: AppSettings = { ...(await read()), ...partial };
       assertNoForbiddenFields(next);

@@ -30,6 +30,8 @@ function memoryHands(): HandStore & { records: HandRecordV1[] } {
     },
     get: () => Promise.resolve(null),
     list: () => Promise.resolve({ items: [], next: null }),
+    setFavorite: () => Promise.resolve(),
+    attachCoaching: () => Promise.resolve(),
     count: () => Promise.resolve(records.length),
   };
 }

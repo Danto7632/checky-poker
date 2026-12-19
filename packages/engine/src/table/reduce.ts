@@ -41,6 +41,7 @@ import type { ErrorCode } from '../protocol/codes';
 import { envelope } from '../protocol/envelope';
 import type { Envelope, HostCommand, HostIdentity, TableConfig } from '../protocol/messages';
 import { BOT_ENGINES, BOT_STYLES, PROVIDER_IDS, type BotSpec, type EngineAction, type RoomKind } from '../protocol/view-types';
+import { RECORD_LIMITS } from '../record/limits';
 import { CheckyError } from '../util/checky-error';
 import {
   afterHand,
@@ -68,15 +69,18 @@ const TURN_SECONDS: Record<Exclude<RoomKind, 'arena'>, readonly (number | null)[
 const posInt = (n: unknown): boolean => typeof n === 'number' && Number.isInteger(n) && n > 0;
 const nonNegInt = (n: unknown): boolean => typeof n === 'number' && Number.isInteger(n) && n >= 0;
 
+/** Code points, the unit of the protocol validator and the import check (one unit on every side, review M-1). */
+const codePoints = (s: string): number => [...s].length;
+
 function validBotSpec(b: BotSpec): boolean {
   return (
     BOT_ENGINES.includes(b.engine) &&
     BOT_STYLES.includes(b.style) &&
     (b.provider === null || PROVIDER_IDS.includes(b.provider)) &&
-    (b.model === null || (typeof b.model === 'string' && b.model.length <= 100)) &&
+    (b.model === null || (typeof b.model === 'string' && codePoints(b.model) <= RECORD_LIMITS.model)) &&
     typeof b.label === 'string' &&
-    [...b.label].length >= 1 &&
-    [...b.label].length <= 24
+    codePoints(b.label) >= 1 &&
+    codePoints(b.label) <= RECORD_LIMITS.name
   );
 }
 
@@ -170,6 +174,7 @@ export function createTable(config: TableConfig, host: HostIdentity | null): Tab
     handsPlayed: 0,
     hand: null,
     handBots: [],
+    handOwners: [],
     bots: emptyBotMemory(),
     nowMs: 0,
     turnDeadline: null,

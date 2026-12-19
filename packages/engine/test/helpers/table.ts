@@ -57,8 +57,8 @@ export const REVEAL_COUNTDOWN_MS = 8000;
 
 /**
  * For a table built around a hand directly (not dealt by startHand): record who was dealt in, as startHand does —
- * TableSeat.dealt on every seat in the hand, TableState.handBots for the bot ones. Without it projection shows no
- * seat its own cards (the fail-closed default).
+ * TableSeat.dealt on every seat in the hand, TableState.handBots for the bot ones, TableState.handOwners (the rpk of
+ * each person dealt in). Without it projection shows no seat its own cards and verifyView refuses them (fail-closed).
  */
 export function asDealt(t: TableState): TableState {
   const inHand = new Set(t.hand?.seats.map((p) => p.seat) ?? []);
@@ -67,7 +67,12 @@ export function asDealt(t: TableState): TableState {
     const { dealt: _old, ...rest } = s;
     return inHand.has(s.seat) ? { ...rest, dealt: true } : rest;
   });
-  return { ...t, seats, handBots: seats.flatMap((s) => (s?.dealt === true && s.kind === 'bot' ? [s.seat] : [])) };
+  return {
+    ...t,
+    seats,
+    handBots: seats.flatMap((s) => (s?.dealt === true && s.kind === 'bot' ? [s.seat] : [])),
+    handOwners: seats.map((s) => (s?.dealt === true && s.kind === 'human' ? s.rpk : null)),
+  };
 }
 
 /** An arena TableConfig: `bots` sit in seats 0.. (createTable with host null), transport none (SS30). */

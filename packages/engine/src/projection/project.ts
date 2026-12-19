@@ -186,7 +186,9 @@ export function projectView(t: TableState, viewer: Viewer): PlayerView {
     me: {
       role: viewer.kind === 'arena' ? 'spectator' : viewer.kind === 'waiting' ? 'waiting' : meSeat === t.hostSeat ? 'host' : 'player',
       seat: meTable === null ? null : meSeat,
-      status: meTable?.status ?? null,
+      // A waiting-list guest has no seat yet; its status is the one its H.WELCOME gave it (WAITING_NEXT), which is how
+      // the app recognises a queued guest (cancelWait paths, O-11).
+      status: viewer.kind === 'waiting' ? 'WAITING_NEXT' : (meTable?.status ?? null),
       holeCards: mine === undefined ? null : pair(mine.hole),
       legal: liveHand !== null && meSeat !== null && liveHand.toAct === meSeat ? legalActions(liveHand, meSeat) : null,
       canRefill: meTable !== null && meTable.stack === 0 && betweenHands,

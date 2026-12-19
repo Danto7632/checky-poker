@@ -7,6 +7,7 @@
 // chat is never stored, SS23 rule 4). playedAt is '' — session record-sink stamps the device time (S11-F09).
 import type { PlayerView } from '../projection/brand';
 import type { ChatLine, RecordMode } from '../protocol/view-types';
+import { RECORD_LIMITS } from './limits';
 import type { HandRecordV1 } from './types';
 
 export interface RecordBuilder {
@@ -89,7 +90,7 @@ export function createRecordBuilder(ctx: { mode: RecordMode; appVersion: string 
       startHand(line.handId);
       // Tie the line to the bot's latest action this device saw (null before its first action).
       const actionIndex = lastView?.hand?.handId === line.handId ? (lastView.seats[line.seat]?.occupant?.inHand?.lastActionIndex ?? null) : null;
-      botChat.push({ seat: line.seat, actionIndex, text: [...line.text].slice(0, 120).join('') });
+      botChat.push({ seat: line.seat, actionIndex, text: [...line.text].slice(0, RECORD_LIMITS.botChat).join('') });
     },
   };
 }

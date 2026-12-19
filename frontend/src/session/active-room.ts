@@ -26,6 +26,15 @@ export function clearActiveGuestRoom(): void {
   }
 }
 
+/**
+ * Clears cp.session.v1 only while it still names `code`. A guest client ends with this, not clearActiveGuestRoom():
+ * the app may already have made the client of the next room in this tab (T-01: join, then retire the old one), and
+ * the old client must not erase the new room's reconnect entry. Same effect as clearActiveGuestRoom() otherwise.
+ */
+export function forgetActiveGuestRoom(code: string): void {
+  if (getActiveGuestRoom()?.code === code) clearActiveGuestRoom();
+}
+
 export function setActiveGuestRoom(code: string): void {
   try {
     sessionStorage.setItem(KEY, JSON.stringify({ role: 'guest', code }));

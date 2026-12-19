@@ -13,19 +13,26 @@ function newSecret(): Uint8Array {
 }
 
 export function createDeviceStore(backend: () => Promise<Backend>): DeviceStore {
-  // One in-flight read per store so concurrent first calls share the same secret.
-  let pending: Promise<Uint8Array> | null = null;
-  const getSecret = (): Promise<Uint8Array> => {
-    pending ??= (async () => {
-      const row = await (await backend()).getOrCreate('device', 'secret', () => ({ key: 'secret', secret: newSecret() }));
-      const secret = row.secret;
-      if (!(secret instanceof Uint8Array) || secret.length !== 32) throw new TypeError('stored device secret is invalid');
-      return secret;
-    })();
-    pending.catch(() => {
-      pending = null;
-    });
-    return pending;
+  // One read per backend so concurrent first calls share the same secret. The cache is tied to the backend object:
+  // after a wipe (here or in another tab) storage opens a new, empty database and the secret must be read — and so
+  // created — afresh, never served from the deleted one.
+  let cache: { from: Backend; secret: Promise<Uint8Array> } | null = null;
+  const getSecret = async (): Promise<Uint8Array> => {
+    const b = await backend();
+    if (cache === null || cache.from !== b) {
+      const secret = (async () => {
+        const row = await b.getOrCreate('device', 'secret', () => ({ key: 'secret', secret: newSecret() }));
+        const value = row.secret;
+        if (!(value instanceof Uint8Array) || value.length !== 32) throw new TypeError('stored device secret is invalid');
+        return value;
+      })();
+      const entry = { from: b, secret };
+      cache = entry;
+      secret.catch(() => {
+        if (cache === entry) cache = null;
+      });
+    }
+    return cache.secret;
   };
   return {
     getSecret: async () => new Uint8Array(await getSecret()),
@@ -41,8 +48,9 @@ export function createDeviceStore(backend: () => Promise<Backend>): DeviceStore 
     },
     async regenerate() {
       const secret = newSecret();
-      await (await backend()).put('device', { key: 'secret', secret });
-      pending = Promise.resolve(secret);
+      const b = await backend();
+      await b.put('device', { key: 'secret', secret });
+      cache = { from: b, secret: Promise.resolve(secret) };
     },
   };
 }
