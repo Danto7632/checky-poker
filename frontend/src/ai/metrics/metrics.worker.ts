@@ -1,24 +1,35 @@
-// metrics Worker (A-AI-METRICS-ASYNC, I-08): runs computeMetrics off the main thread so LiveOdds never blocks UI.
+// metrics Worker (A-AI-METRICS-ASYNC, I-08; A-AI-METRICS-AT-ASYNC, story 4-2): runs computeMetrics off the main
+// thread so LiveOdds and the review CalcGrid never block the UI.
 //
 // `handle` is a pure request -> reply function so tests call it directly (no Worker shim dependency). The message
-// is a discriminated union on `kind` because 4-2 adds record-time requests (computeMetricsAtAsync) to this Worker.
-// Messages arrive as structured clones (`unknown`), so the view is rebuilt field by field into the MetricsView
-// that computeMetrics reads; it is never asserted to PlayerView (D-L10). The Worker only ever receives the
-// viewer's own view (ADR-0003: no other seat's hidden cards on the main thread, so none here either).
+// is a discriminated union on `kind`: 'view' = a live view (computeMetricsAsync), 'record' = one of my decisions in
+// a hand record (computeMetricsAtAsync -> metricsAt, display precision, sampled with createDecisionRng so the
+// coaching text quotes the same estimate — rng.ts). Messages arrive as structured clones
+// (`unknown`), so the view or record is rebuilt field by field into the MetricsView / MetricsRecord the analysis
+// functions read; nothing is asserted to PlayerView (D-L10). The Worker only ever receives the viewer's own view or
+// record (ADR-0003, D12: no other seat's hidden cards on the main thread, so none here either).
 //
 // Vite rules (T-020): this file is loaded with `new Worker(new URL('./metrics.worker.ts', import.meta.url),
 // { type: 'module' })` in client.ts and must not use dynamic import() (worker.format is 'iife' in Vite 6).
-import { computeMetrics, DISPLAY_EXACT_LIMIT, type DecisionMetrics, type MetricsPrecision, type MetricsView } from '@checky/analysis';
+import {
+  computeMetrics,
+  DISPLAY_EXACT_LIMIT,
+  metricsAt,
+  type DecisionMetrics,
+  type MetricsPrecision,
+  type MetricsRecord,
+  type MetricsView,
+} from '@checky/analysis';
 import type { Card, Street } from '@checky/engine/protocol';
 import type { Rng } from '@checky/engine/util';
-import { createCryptoRng } from './rng';
+import { createCryptoRng, createDecisionRng } from './rng';
 
-export interface MetricsRequest {
-  reqId: number;
-  kind: 'view';
-  view: MetricsView;
-  precision: MetricsPrecision;
-}
+/** A hand record as the review screen sends it: the fields metricsAt reads, plus the id that seeds each decision. */
+export type ReviewRecord = MetricsRecord & { readonly id: string };
+
+export type MetricsRequest =
+  | { reqId: number; kind: 'view'; view: MetricsView; precision: MetricsPrecision }
+  | { reqId: number; kind: 'record'; record: ReviewRecord; actionIndex: number };
 
 export type MetricsReply = { reqId: number; ok: true; metrics: DecisionMetrics } | { reqId: number; ok: false };
 
@@ -111,6 +122,45 @@ export function readMetricsView(raw: unknown): MetricsView | null {
   return { me: { seat: me.seat, holeCards, legal }, seats, hand };
 }
 
+type Action = MetricsRecord['actions'][number];
+
+/** Card list or null; a hole-card pair is checked for length 2 by the caller. */
+function readCards(raw: unknown): Card[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: Card[] = [];
+  for (const c of raw as unknown[]) {
+    if (!isCard(c)) return null;
+    out.push(c);
+  }
+  return out;
+}
+
+/** Structural copy of exactly the record fields metricsAt reads; null when anything has the wrong shape. */
+export function readMetricsRecord(raw: unknown): MetricsRecord | null {
+  if (!isRec(raw) || !isRec(raw.table) || !isRec(raw.me) || !Array.isArray(raw.seats) || !Array.isArray(raw.actions)) return null;
+  const { table, me } = raw;
+  if (!isInt(table.seatCount) || !isInt(table.buttonSeat) || !(me.seat === null || isInt(me.seat))) return null;
+  let holeCards: [Card, Card] | null = null;
+  if (me.holeCards !== null) {
+    const cards = readCards(me.holeCards);
+    if (cards === null || cards.length !== 2) return null;
+    holeCards = [cards[0]!, cards[1]!];
+  }
+  const board = readCards(raw.board);
+  if (board === null) return null;
+  const seats: { seat: number; startStack: number }[] = [];
+  for (const s of raw.seats as unknown[]) {
+    if (!isRec(s) || !isInt(s.seat) || !isInt(s.startStack)) return null;
+    seats.push({ seat: s.seat, startStack: s.startStack });
+  }
+  const actions: Action[] = [];
+  for (const a of raw.actions as unknown[]) {
+    if (!isRec(a) || !isStreet(a.street) || !isInt(a.seat) || !isInt(a.added) || typeof a.type !== 'string' || !ACTION_TYPES.includes(a.type)) return null;
+    actions.push({ street: a.street, seat: a.seat, type: a.type as Action['type'], added: a.added });
+  }
+  return { table: { seatCount: table.seatCount, buttonSeat: table.buttonSeat }, seats, me: { seat: me.seat, holeCards }, actions, board };
+}
+
 /**
  * Exact-enumeration budget of this Worker. After a display reply that was exact but took longer than the display
  * budget, the budget is divided by 4 so the same kind of spot goes Monte Carlo next time (exceptions.md E-ANL-SLOW,
@@ -123,7 +173,10 @@ export interface WorkerBudget {
 /** Display budget (api.analysis.v1 A-ANL-METRICS: p95 <= 500 ms). client.ts logs E-ANL-SLOW past the same value. */
 const SLOW_MS = 500;
 
-/** One request -> one reply. null only when not even a reqId can be read (nothing to answer to). */
+/**
+ * One request -> one reply. null only when not even a reqId can be read (nothing to answer to). `rng` samples view
+ * requests only; a record request draws from createDecisionRng(record.id, actionIndex).
+ */
 export function handle(
   msg: unknown,
   rng: Rng,
@@ -132,17 +185,28 @@ export function handle(
 ): MetricsReply | null {
   if (!isRec(msg) || !isInt(msg.reqId)) return null;
   const reqId = msg.reqId;
-  if (msg.kind !== 'view' || (msg.precision !== 'display' && msg.precision !== 'bot')) return { reqId, ok: false };
-  const view = readMetricsView(msg.view);
-  if (view === null) return { reqId, ok: false };
-  const display = msg.precision === 'display';
+  let run: () => DecisionMetrics;
+  let display = true;
+  if (msg.kind === 'view' && (msg.precision === 'display' || msg.precision === 'bot')) {
+    const view = readMetricsView(msg.view);
+    if (view === null) return { reqId, ok: false };
+    display = msg.precision === 'display';
+    run = () => computeMetrics(view, display ? { precision: 'display', rng, exactLimit: budget.exactLimit } : { precision: 'bot', rng });
+  } else if (msg.kind === 'record' && isInt(msg.actionIndex) && isRec(msg.record) && typeof msg.record.id === 'string') {
+    const record = readMetricsRecord(msg.record);
+    if (record === null) return { reqId, ok: false };
+    const at = msg.actionIndex;
+    const seeded = createDecisionRng(msg.record.id, at);
+    run = () => metricsAt(record, at, seeded, { exactLimit: budget.exactLimit });
+  } else return { reqId, ok: false };
   try {
     const t0 = now();
-    const metrics = computeMetrics(view, display ? { precision: 'display', rng, exactLimit: budget.exactLimit } : { precision: 'bot', rng });
+    const metrics = run();
     if (display && metrics.equity.method === 'exact' && now() - t0 > SLOW_MS) budget.exactLimit = Math.floor(budget.exactLimit / 4);
     return { reqId, ok: true, metrics };
   } catch {
-    // Precondition failures (no hole cards, no opponent left) are caller bugs; the client rejects the promise.
+    // Precondition failures (no hole cards, no opponent left, not one of my decisions) are caller bugs; the client
+    // rejects the promise.
     return { reqId, ok: false };
   }
 }

@@ -197,3 +197,47 @@ function wipeAll(): void {
 
 /** A-AI-KEYS module object (no factory, AF-17). `get` is deliberately not part of it. */
 export const keys = { list, set, remove, wipeAll };
+
+// R3-L8 (SEC-R3-08): "Delete everything" in another tab. When storage's wipeAll resolves it posts
+// {type: 'storage.wiped'} on the BroadcastChannel 'checky' (backend.md section 0, R3 closing notice; ai may not import
+// storage, so the two literals are restated here). The wiping tab ran keys.wipeAll() first, which also cleared the
+// shared localStorage; this tab's sessionStorage keys and memory copies are reachable from this tab only, so it runs
+// the same wipe. Idempotent, so the wiping tab hearing its own message (another channel object there) is harmless.
+const WIPE_CHANNEL = 'checky';
+
+/** ai internal (tests): the reaction to one message on the wipe channel. Anything but the wipe message is ignored. */
+export function onWipeMessage(data: unknown): void {
+  if (typeof data === 'object' && data !== null && Reflect.get(data, 'type') === 'storage.wiped') wipeAll();
+}
+
+// Listening starts when this module loads, not on first use: a tab reloaded with a session key holds it before any
+// call here. A browser without BroadcastChannel, or one that refuses to make it, just gets no cross-tab wipe.
+try {
+  if (typeof BroadcastChannel === 'function') {
+    const channel = new BroadcastChannel(WIPE_CHANNEL);
+    channel.onmessage = (e: MessageEvent<unknown>) => onWipeMessage(e.data);
+    // Node (the test runner) would keep its process alive for an open channel; browsers have no unref.
+    const unref: unknown = Reflect.get(channel, 'unref');
+    if (typeof unref === 'function') unref.call(channel);
+  }
+} catch {
+  // No channel: this tab keeps its keys until it is closed, as before R3-L8.
+}
+
+// The published prefixes of the cloud keys this app takes (K-01). OpenAI (sk-proj-, sk-svcacct-, sk-admin- and the
+// legacy sk- + 48) and Anthropic (sk-ant-) share 'sk-'; the 20-character floor is far below every real key and far
+// above any model id. Google AI Studio (Gemini) keys are 'AIza' + 35. Not preceded by a letter or digit, so a word
+// that merely ends in those letters ("task-…", "risk-…") is not a key.
+const KEY_SHAPE = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{35})/;
+
+/**
+ * R3-L5 (SEC-R3-04): whether `text` holds something shaped like a cloud API key, so the "Other model…" field can
+ * refuse a key pasted where a model id goes (a model id reaches every seat's view, the records, exports and share
+ * links). The whole text is searched, not only its start: a paste often brings a quote, "Bearer " or a line break.
+ * A key cut by the field's 100-character limit still matches. Pure: it reads no stored key.
+ */
+// ponytail: prefix shapes only, so a key without one of these prefixes (an OpenAI-compatible proxy's) passes; also
+// compare with the saved keys here (they never leave this module) if a field report shows such a paste.
+export function looksLikeApiKey(text: string): boolean {
+  return KEY_SHAPE.test(text);
+}

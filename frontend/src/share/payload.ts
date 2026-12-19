@@ -5,7 +5,12 @@
 // seat number. Never included: other people's names (label ''; the decoder shows Hero / Player A, B...), the
 // sharer's own nickname, unshown human cards (a record holds none), human chat (a record holds none), keys, rpk,
 // coaching, playedAt, the room code, and no / appVersion / id / bot model (the decoder fills or leaves them null).
-import type { ActionLogEntry, HandRecordV1, Lang, ProviderId } from '@checky/engine/record';
+//
+// Texts (bot labels, thoughts, chat) go through the record text rule (stripInvisibleText, lead R3-L4) before they
+// are packed, so every link this makes passes the decoder's check (Thomas R3 N1). Bot text was cleaned with that rule
+// when it was made, but a bot label is a picker label or a typed model id, and a guest's record holds the host's
+// text as received; neither went through it. Clean text is packed unchanged (the v1 goldens did not move).
+import { RECORD_LIMITS, stripInvisibleText, type ActionLogEntry, type HandRecordV1, type Lang, type ProviderId } from '@checky/engine/record';
 
 type SeatKind = 'h' | 'p' | 'b';
 type Engine = 'r' | 'l';
@@ -41,8 +46,6 @@ const STYLE = { balanced: 'b', aggressive: 'a', tight: 't' } as const;
 const TOKEN = { post_sb: 's', post_bb: 'B', fold: 'f', check: 'k', call: 'c', bet: 'b', raise: 'r', allin: 'a' } as const;
 const NEEDS_TO = new Set(['s', 'B', 'c', 'b', 'r', 'a']);
 const STREETS = ['PREFLOP', 'FLOP', 'TURN', 'RIVER'] as const;
-/** BotSpec.label limit; a bot label in the link is its display name. */
-const LABEL_MAX = 24;
 
 /**
  * One action: <seat index><type>[<to in base36>]. A timed-out or forced fold/check (auto set) is F / K. `to` is
@@ -106,15 +109,16 @@ export function toPayload(record: HandRecordV1): SharePayloadV1 {
     [record.table.sb, record.table.bb],
     idx(record.table.buttonSeat),
     record.me.seat === null ? -1 : idx(record.me.seat),
-    seats.map((s) => [KIND[s.kind], s.kind === 'bot' ? [...s.name].slice(0, LABEL_MAX).join('') : '', s.startStack]),
+    // A bot label in the link is its display name, cut to the BotSpec.label limit after the clean-up.
+    seats.map((s) => [KIND[s.kind], s.kind === 'bot' ? [...stripInvisibleText(s.name)].slice(0, RECORD_LIMITS.name).join('') : '', s.startStack]),
     record.me.holeCards?.join('') ?? '',
     record.board.join(''),
     actionString(record.actions, idx),
     reveals,
     record.pots.map((p) => [p.amount, p.winners.map(idx), [...p.shares]]),
     record.returned.map((r) => [idx(r.seat), r.amount]),
-    record.botReveals.flatMap((b) => b.decisions.map((d): [number, number, string, number] => [idx(b.seat), d.actionIndex, d.thought, d.fallback ? 1 : 0])),
-    record.botChat.map((c) => [idx(c.seat), c.actionIndex, c.text]),
+    record.botReveals.flatMap((b) => b.decisions.map((d): [number, number, string, number] => [idx(b.seat), d.actionIndex, stripInvisibleText(d.thought), d.fallback ? 1 : 0])),
+    record.botChat.map((c) => [idx(c.seat), c.actionIndex, stripInvisibleText(c.text)]),
     botMeta,
   ];
 }

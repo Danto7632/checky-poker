@@ -1,0 +1,244 @@
+{
+ "v": 1,
+ "id": "shared:nPJOBh37RFN4b7yIkUPu3v",
+ "handId": "shared:nPJOBh37RFN4b7yIkUPu3v",
+ "no": null,
+ "mode": "shared",
+ "lang": "en",
+ "table": {
+  "seatCount": 3,
+  "sb": 50,
+  "bb": 100,
+  "buttonSeat": 2,
+  "sbSeat": 0,
+  "bbSeat": 1
+ },
+ "seats": [
+  {
+   "seat": 0,
+   "kind": "me",
+   "name": "Hero",
+   "bot": null,
+   "startStack": 10000
+  },
+  {
+   "seat": 1,
+   "kind": "human",
+   "name": "Player A",
+   "bot": null,
+   "startStack": 10000
+  },
+  {
+   "seat": 2,
+   "kind": "bot",
+   "name": "Claude",
+   "bot": {
+    "engine": "llm",
+    "provider": "anthropic",
+    "model": null,
+    "label": "Claude",
+    "style": "balanced"
+   },
+   "startStack": 10000
+  }
+ ],
+ "me": {
+  "seat": 0,
+  "holeCards": [
+   "As",
+   "Kd"
+  ]
+ },
+ "actions": [
+  {
+   "i": 0,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "post_sb",
+   "to": 50,
+   "added": 50
+  },
+  {
+   "i": 1,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "post_bb",
+   "to": 100,
+   "added": 100
+  },
+  {
+   "i": 2,
+   "street": "PREFLOP",
+   "seat": 2,
+   "type": "raise",
+   "to": 300,
+   "added": 300
+  },
+  {
+   "i": 3,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "call",
+   "to": 300,
+   "added": 250
+  },
+  {
+   "i": 4,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "fold",
+   "to": 100,
+   "added": 0
+  },
+  {
+   "i": 5,
+   "street": "FLOP",
+   "seat": 0,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 6,
+   "street": "FLOP",
+   "seat": 2,
+   "type": "bet",
+   "to": 200,
+   "added": 200
+  },
+  {
+   "i": 7,
+   "street": "FLOP",
+   "seat": 0,
+   "type": "call",
+   "to": 200,
+   "added": 200
+  },
+  {
+   "i": 8,
+   "street": "TURN",
+   "seat": 0,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 9,
+   "street": "TURN",
+   "seat": 2,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 10,
+   "street": "RIVER",
+   "seat": 0,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 11,
+   "street": "RIVER",
+   "seat": 2,
+   "type": "bet",
+   "to": 484,
+   "added": 484
+  },
+  {
+   "i": 12,
+   "street": "RIVER",
+   "seat": 0,
+   "type": "fold",
+   "to": 0,
+   "added": 0
+  }
+ ],
+ "board": [
+  "Qs",
+  "Js",
+  "Ts",
+  "2h",
+  "5c"
+ ],
+ "showdown": [],
+ "pots": [
+  {
+   "kind": "main",
+   "amount": 1100,
+   "eligible": [
+    2
+   ],
+   "winners": [
+    2
+   ],
+   "shares": [
+    1100
+   ]
+  }
+ ],
+ "returned": [
+  {
+   "seat": 2,
+   "amount": 484
+  }
+ ],
+ "endStacks": [
+  {
+   "seat": 0,
+   "stack": 9500
+  },
+  {
+   "seat": 1,
+   "stack": 9900
+  },
+  {
+   "seat": 2,
+   "stack": 10600
+  }
+ ],
+ "botReveals": [
+  {
+   "seat": 2,
+   "name": "Claude",
+   "engine": "llm",
+   "provider": "anthropic",
+   "model": null,
+   "style": "balanced",
+   "holeCards": [
+    "7c",
+    "2d"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 6,
+     "street": "FLOP",
+     "action": "bet",
+     "amount": 200,
+     "thought": "Hero always folds to river bets.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": [
+    {
+     "actionIndex": 11,
+     "text": "You sure about that?"
+    }
+   ]
+  }
+ ],
+ "botChat": [
+  {
+   "seat": 2,
+   "actionIndex": 11,
+   "text": "You sure about that?"
+  }
+ ],
+ "coaching": null,
+ "shared": {
+  "anonymized": true
+ }
+}

@@ -1,0 +1,262 @@
+{
+ "v": 1,
+ "id": "shared:7Qbz2Fz7CP3Ja3vNi8oT50",
+ "handId": "shared:7Qbz2Fz7CP3Ja3vNi8oT50",
+ "no": null,
+ "mode": "shared",
+ "lang": "ja",
+ "table": {
+  "seatCount": 4,
+  "sb": 50,
+  "bb": 100,
+  "buttonSeat": 3,
+  "sbSeat": 0,
+  "bbSeat": 1
+ },
+ "seats": [
+  {
+   "seat": 0,
+   "kind": "me",
+   "name": "Hero",
+   "bot": null,
+   "startStack": 10000
+  },
+  {
+   "seat": 1,
+   "kind": "bot",
+   "name": "Bot Aki",
+   "bot": {
+    "engine": "rule",
+    "provider": null,
+    "model": null,
+    "label": "Bot Aki",
+    "style": "balanced"
+   },
+   "startStack": 10000
+  },
+  {
+   "seat": 2,
+   "kind": "bot",
+   "name": "Bot Ren",
+   "bot": {
+    "engine": "rule",
+    "provider": null,
+    "model": null,
+    "label": "Bot Ren",
+    "style": "aggressive"
+   },
+   "startStack": 10000
+  },
+  {
+   "seat": 3,
+   "kind": "bot",
+   "name": "Bot Yui",
+   "bot": {
+    "engine": "rule",
+    "provider": null,
+    "model": null,
+    "label": "Bot Yui",
+    "style": "tight"
+   },
+   "startStack": 10000
+  }
+ ],
+ "me": {
+  "seat": 0,
+  "holeCards": [
+   "Qh",
+   "Qd"
+  ]
+ },
+ "actions": [
+  {
+   "i": 0,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "post_sb",
+   "to": 50,
+   "added": 50
+  },
+  {
+   "i": 1,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "post_bb",
+   "to": 100,
+   "added": 100
+  },
+  {
+   "i": 2,
+   "street": "PREFLOP",
+   "seat": 2,
+   "type": "raise",
+   "to": 250,
+   "added": 250
+  },
+  {
+   "i": 3,
+   "street": "PREFLOP",
+   "seat": 3,
+   "type": "fold",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 4,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 800,
+   "added": 750
+  },
+  {
+   "i": 5,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "fold",
+   "to": 100,
+   "added": 0
+  },
+  {
+   "i": 6,
+   "street": "PREFLOP",
+   "seat": 2,
+   "type": "fold",
+   "to": 250,
+   "added": 0
+  }
+ ],
+ "board": [],
+ "showdown": [],
+ "pots": [
+  {
+   "kind": "main",
+   "amount": 600,
+   "eligible": [
+    0
+   ],
+   "winners": [
+    0
+   ],
+   "shares": [
+    600
+   ]
+  }
+ ],
+ "returned": [
+  {
+   "seat": 0,
+   "amount": 550
+  }
+ ],
+ "endStacks": [
+  {
+   "seat": 0,
+   "stack": 10350
+  },
+  {
+   "seat": 1,
+   "stack": 9900
+  },
+  {
+   "seat": 2,
+   "stack": 9750
+  },
+  {
+   "seat": 3,
+   "stack": 10000
+  }
+ ],
+ "botReveals": [
+  {
+   "seat": 1,
+   "name": "Bot Aki",
+   "engine": "rule",
+   "provider": null,
+   "model": null,
+   "style": "balanced",
+   "holeCards": [
+    "8s",
+    "3d"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 5,
+     "street": "PREFLOP",
+     "action": "fold",
+     "amount": 100,
+     "thought": "弱いハンドなので降ります。",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": []
+  },
+  {
+   "seat": 2,
+   "name": "Bot Ren",
+   "engine": "rule",
+   "provider": null,
+   "model": null,
+   "style": "aggressive",
+   "holeCards": [
+    "Kc",
+    "Jc"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 2,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 250,
+     "thought": "オープン範囲の上位 — レイズします。",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 6,
+     "street": "PREFLOP",
+     "action": "fold",
+     "amount": 250,
+     "thought": "3ベットに対して降ります。",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": []
+  },
+  {
+   "seat": 3,
+   "name": "Bot Yui",
+   "engine": "rule",
+   "provider": null,
+   "model": null,
+   "style": "tight",
+   "holeCards": [
+    "6h",
+    "4h"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 3,
+     "street": "PREFLOP",
+     "action": "fold",
+     "amount": 0,
+     "thought": "範囲外なので降ります。",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": []
+  }
+ ],
+ "botChat": [],
+ "coaching": null,
+ "shared": {
+  "anonymized": true
+ }
+}

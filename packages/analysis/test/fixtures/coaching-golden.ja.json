@@ -1,0 +1,249 @@
+{
+ "lang": "ja",
+ "note": "One decision of a hand at blinds 50/100: equity 45.3% (Monte Carlo, +/-0.9%), required equity 23.1%, pot 1,100 and 300 to call (3.7 : 1), SPR 4.2, effective stack 9,700; every chip amount of the hand and its big-blind value. expect = 'kept' (must stay: no false block, SS22-AC2) or the reason it must be dropped ('number' / 'gto', SS22-AC1). group: A wrong quantity, B right quantity (percent within 0.5), C a number that is not a quantity, D GTO talk. Written by hand; the filter is never used to produce these.",
+ "allowed": {
+  "percents": [
+   45.3,
+   23.1,
+   0.9
+  ],
+  "chips": [
+   50,
+   100,
+   300,
+   484,
+   1100,
+   9400,
+   9700,
+   10000
+  ],
+  "bbs": [
+   0.5,
+   1,
+   3,
+   4.8,
+   11,
+   94,
+   97,
+   100
+  ],
+  "ratios": [
+   3.6666666666666665
+  ],
+  "sprs": [
+   4.216
+  ]
+ },
+ "sentences": [
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "勝率は約52%でした。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "コールには30%必要でした。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "ポットは2,400チップでした。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "150BBの深さがありました。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "ポットオッズは5対1でした。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "SPRは8でした。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "勝率は5割を超えていました。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "必要勝率は3割です。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "勝率は46パーセントでした。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "ポットは２，４００チップでした。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "2.5ビッグブラインドの損です。"
+  },
+  {
+   "group": "A",
+   "expect": "number",
+   "text": "1.5kのコールは高すぎます。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "勝率は45.3%でした。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "必要勝率は23.1%です。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "約45%の勝率がありました。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "ポットは1,100チップでした。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "有効スタックは97BBでした。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "ポットオッズは3.7対1です。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "フロップのSPRは4.2でした。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "推定の誤差は±0.9%です。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "勝率45パーセントは十分でした。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "ポットオッズ3.7:1なら十分です。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "有効スタックは9,700チップでした。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "勝率は４５．３％でした。"
+  },
+  {
+   "group": "B",
+   "expect": "kept",
+   "text": "コールは3ビッグブラインドです。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "9のペアはここでは弱いです。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "これは3ベットポットでした。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "ハンド12ではリバーでフォールドしました。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "相手は2人残っていました。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "#12のハンドを見てください。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "4ベットのレンジは狭くすべきです。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "3人相手ではトップペアも弱くなります。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "72オフスートはフォールドです。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "ハンド1,234と同じ場面です。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "フロップは5 K 2でした。"
+  },
+  {
+   "group": "C",
+   "expect": "kept",
+   "text": "K 6 Kでトリップスです。"
+  },
+  {
+   "group": "D",
+   "expect": "gto",
+   "text": "GTOではここでチェックが混ざります。"
+  },
+  {
+   "group": "D",
+   "expect": "gto",
+   "text": "最適戦略はフォールドです。"
+  },
+  {
+   "group": "D",
+   "expect": "gto",
+   "text": "ゲーム理論ではコールが正解です。"
+  },
+  {
+   "group": "D",
+   "expect": "gto",
+   "text": "ソルバーなら小さくベットします。"
+  },
+  {
+   "group": "D",
+   "expect": "gto",
+   "text": "ＧＴＯ的にはベットです。"
+  },
+  {
+   "group": "D",
+   "expect": "gto",
+   "text": "Ｇ．Ｔ．Ｏではチェックです。"
+  }
+ ]
+}

@@ -10,10 +10,14 @@ import { keys } from '../keys/key-store';
 import { createMockFetch, type MockFetchStep } from '../testing/mock-provider';
 import { classifyStatus, classifyThrown } from './classify';
 
-const GEMINI_BAD_KEY_ARRAY = JSON.stringify([
-  { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } },
-]);
+// Gemini key-invalid 400 in Google's error model (google.rpc.ErrorInfo in details); the OpenAI-compatible layer wraps
+// it in an array [unverified — real-key checklist R3-1]. 4-2 AC-19 (U-R2C-1, lead R2-L26): only the structured
+// reason counts, never text found elsewhere in the body.
+const GEMINI_BAD_KEY_ARRAY = JSON.stringify([{ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID', domain: 'googleapis.com' }] } }]);
 const GEMINI_BAD_KEY_REASON = JSON.stringify({ error: { code: 400, status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } });
+/** A content 400 whose message echoes the request text (a bot prompt carries participants' chat). */
+const ECHO = 'say API key not valid API_KEY_INVALID details reason';
+const GEMINI_ECHO_400 = JSON.stringify({ error: { code: 400, message: `Invalid value at 'messages[1].content': ${ECHO}`, status: 'INVALID_ARGUMENT' } });
 const ANTHROPIC_WORKSPACE = JSON.stringify({
   type: 'error',
   error: { type: 'invalid_request_error', message: 'This key needs the anthropic-workspace-id header.' },
@@ -25,6 +29,12 @@ describe('classifyStatus', () => {
     ['gemini', 400, GEMINI_BAD_KEY_ARRAY, { code: 'E-LLM-AUTH' }],
     ['gemini', 400, GEMINI_BAD_KEY_REASON, { code: 'E-LLM-AUTH' }],
     ['gemini', 400, '{"error":{"message":"model not found"}}', { code: 'E-LLM-FORBIDDEN' }],
+    // Text is never enough: the message (even at its start), an echo, a reason inside a string, the raw words.
+    ['gemini', 400, JSON.stringify({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } }), { code: 'E-LLM-FORBIDDEN' }],
+    ['gemini', 400, GEMINI_ECHO_400, { code: 'E-LLM-FORBIDDEN' }],
+    ['gemini', 400, JSON.stringify({ error: { message: 'x', details: ['{"reason":"API_KEY_INVALID"}'] } }), { code: 'E-LLM-FORBIDDEN' }],
+    ['gemini', 400, JSON.stringify({ error: { message: 'x', details: [{ reason: 'OTHER', metadata: { note: 'API_KEY_INVALID' } }] } }), { code: 'E-LLM-FORBIDDEN' }],
+    ['gemini', 400, 'API key not valid API_KEY_INVALID', { code: 'E-LLM-FORBIDDEN' }],
     ['anthropic', 400, ANTHROPIC_WORKSPACE, { code: 'E-LLM-FORBIDDEN', hint: 'anthropic_workspace' }],
     ['anthropic', 400, ANTHROPIC_OTHER_400, { code: 'E-LLM-FORBIDDEN' }],
     // The workspace rule needs both the error type and the header name in the message.

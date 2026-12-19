@@ -60,7 +60,7 @@ describe('testConnection: success', () => {
 });
 
 describe('testConnection: error table (one request each, never retried)', () => {
-  const gem400 = JSON.stringify([{ error: { code: 400, message: `API key not valid. ${MARK}`, status: 'INVALID_ARGUMENT' } }]);
+  const gem400 = JSON.stringify([{ error: { code: 400, message: `API key not valid. ${MARK}`, status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } }]);
   const ws400 = JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `anthropic-workspace-id is required ${MARK}` } });
   const rows: [string, ProviderId, MockFetchStep, unknown][] = [
     ['gemini 400 bad key', 'gemini', { status: 400, body: gem400 }, { ok: false, code: 'E-LLM-AUTH' }],

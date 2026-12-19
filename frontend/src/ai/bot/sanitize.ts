@@ -2,11 +2,15 @@
 // Rendering stays plain text in the app (ADR-0014), so nothing here escapes HTML or Markdown. The words and the
 // numbers in them are the bot's own and are not edited (ui-spec 0.5 rule 7); only these go:
 //   1. control characters (C0, DEL, C1) -> a space, so "a\nb" stays two words;
-//   2. invisible characters (SEC-R2-02, lead R2-L10): every Unicode format character (Cf: zero-width space, word
-//      joiner, BOM, bidi controls, soft hyphen, LRM/RLM/ALM, ZWJ/ZWNJ, the tag block used to smuggle hidden ASCII),
-//      variation selectors 17-256 (they can carry a byte each after any character), and every variation selector
-//      after the first in a run. This text is shown to people and fed to the next bots' recentChat, so anything a
-//      person cannot see must not reach a model either;
+//   2. invisible characters (SEC-R2-02 lead R2-L10, SEC-R2C-02 lead R2-L26): the record text rule, kept in one
+//      place for every reader and writer of record text (stripInvisibleText, @checky/engine record/limits.ts, lead
+//      R3-L4 — the share decoder refuses what this removes): every Unicode format character (Cf: zero-width space,
+//      word joiner, BOM, bidi controls, soft hyphen, LRM/RLM/ALM, ZWJ/ZWNJ, the tag block used to smuggle hidden
+//      ASCII) and every default-ignorable code point (CGJ, Hangul fillers, Mongolian and Khmer invisible marks, all
+//      256 variation selectors — each can carry hidden bits after any character —, unassigned tag-block code points).
+//      The one exception is VS15/VS16 right after an emoji, which picks its text or emoji look; a second one in a row
+//      is not after an emoji and goes. This text is shown to people and fed to the next bots' recentChat, so what a
+//      person cannot see must not reach a model either. (The ZWJ ponytail lives with the rule, in limits.ts.);
 //   3. URLs: anything with a scheme ("https://..."), "www." names, and bare domains ("evil.com/abc", an optional
 //      "user@" in front, port and path after) -> nothing (no space added: Japanese has no word spaces, and a URL
 //      match always runs to the next white space, so English words cannot fuse). Full-width and ideographic dots
@@ -19,11 +23,9 @@
 // "GG.WP", "hand.Let's" and Japanese text around a domain stay. Two lower-case words joined by a dot without a space
 // ("nice.try") read as a domain and are removed: in bot chat a missed link is the worse error. The goldens in
 // sanitize.test.ts pin both sides.
+import { stripInvisibleText } from '@checky/engine/util';
+
 const CONTROL = /\p{Cc}/gu;
-// ponytail: ZWJ goes with the rest of Cf, so an emoji ZWJ sequence shows as its parts (U+1F937 U+200D U+2642 as two
-// glyphs); keep a lone ZWJ between two emoji if players report broken emoji (one next to ASCII must still go).
-const INVISIBLE = /[\p{Cf}\u{E0100}-\u{E01EF}]/gu;
-const VS_RUN = /(?<=[\uFE00-\uFE0F])[\uFE00-\uFE0F]+/gu;
 const WIDE_DOT = /[\uFF0E\u3002\uFF61]/gu;
 
 // ponytail: upper- and mixed-case top-level labels are caught only from this list, so "EVIL.ZZ" stays; add a name
@@ -57,7 +59,8 @@ function removeLinks(text: string): string {
 
 /** Cleans one bot text and cuts it to `maxLen` code points. May return ''. */
 export function sanitizeBotText(text: string, maxLen: number): string {
-  const visible = text.replace(CONTROL, ' ').replace(INVISIBLE, '').replace(VS_RUN, '');
+  // Controls become spaces first (the shared rule would delete them and fuse "a\nb" into one word).
+  const visible = stripInvisibleText(text.replace(CONTROL, ' '));
   const cleaned = removeLinks(visible).replace(SPACES, ' ').trim();
   return Array.from(cleaned).slice(0, maxLen).join('').trim();
 }

@@ -1,6 +1,7 @@
 // AC-5 (SC12 groundwork, ADR-0009): the ways a BYOK key could leave its two allowed places (its request header and
 // cp.byok.v1.<provider>) are closed.
-// - The @/ai export list is pinned (3-2 added createLlmBotDecider); `keys` has no `get`.
+// - The @/ai export list is pinned (3-2 added createLlmBotDecider, 4-2 coach and computeMetricsAtAsync, R3-L5
+//   looksLikeApiKey — a pure shape check that reads no stored key); `keys` has no `get`.
 // - Source scan of product files (tests, __tests__ and testing/ excluded — they plant fake cp.byok.v1.* items on
 //   purpose, T-009): the cp.byok prefix appears only under ai/keys, the internal getKey only in key-store and the
 //   request path, no module outside ai reaches ai/keys, and ai/share hold no console call (lint no-console is the
@@ -31,10 +32,13 @@ describe('@/ai surface', () => {
   it('exports exactly these values; keys is list/set/remove/wipeAll (no get)', () => {
     expect(Object.keys(ai).sort()).toEqual([
       'PROVIDER_HOSTS',
+      'coach',
       'computeMetricsAsync',
+      'computeMetricsAtAsync',
       'createLlmBotDecider',
       'createMockDecider',
       'keys',
+      'looksLikeApiKey',
       'models',
       'prewarmMetrics',
       'testConnection',
@@ -52,8 +56,11 @@ describe('source scan (product files)', () => {
     expect(files.some((f) => f.path.endsWith('.test.ts'))).toBe(false);
   });
 
-  it('the cp.byok prefix appears only under ai/keys', () => {
-    expect(files.filter((f) => f.text.includes('cp.byok') && !f.path.startsWith('ai/keys/')).map((f) => f.path)).toEqual([]);
+  // Code only: a comment that names the storage key (app/settings/DeleteAllDialog.tsx explains the wipe order) reads
+  // nothing; the lint rule byokLiteral already stops the string literal anywhere else.
+  it('the cp.byok prefix appears only under ai/keys (outside comments)', () => {
+    const code = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(files.filter((f) => code(f.text).includes('cp.byok') && !f.path.startsWith('ai/keys/')).map((f) => f.path)).toEqual([]);
   });
 
   // Inside ai only: outside it, no file can reach ai/keys at all (next test + lint boundaries), and an unrelated

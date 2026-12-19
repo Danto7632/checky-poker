@@ -15,23 +15,31 @@ export type LlmHint = 'anthropic_workspace';
 
 export type LlmFailure = { code: LlmErrorCode; hint?: LlmHint };
 
+function parse(body: string): unknown {
+  try {
+    return JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * Gemini answers 400 (not 401) for a bad key (A4 measurement: "API key not valid"). The exact field that carries
- * it is [unverified] (real-key checklist), so the raw body text is searched for the message or the reason code;
- * the wrapping (object or array) does not matter then.
+ * Gemini answers 400 (not 401) for a bad key (A4 measurement: "API key not valid"). Judged on structure only (lead
+ * R2-L26, U-R2C-1): the error object — {error} or the OpenAI-compatible layer's [{error}] — must hold a details entry
+ * whose reason is 'API_KEY_INVALID' (google.rpc.ErrorInfo). The message and the rest of the body are not searched,
+ * so a content 400 that echoes the request text (a bot prompt carries participants' chat) cannot read as a key
+ * refusal: echoed text is a string value, never a details entry. error.status says INVALID_ARGUMENT for every bad
+ * request, so it cannot tell the two apart. The real key-invalid body is [unverified] (real-key checklist R3-1).
  */
 function geminiKeyInvalid(body: string): boolean {
-  return body.includes('API key not valid') || body.includes('API_KEY_INVALID');
+  const json = parse(body);
+  const err = isRec(json) ? json.error : Array.isArray(json) && isRec(json[0]) ? json[0].error : undefined;
+  return isRec(err) && Array.isArray(err.details) && err.details.some((d) => isRec(d) && d.reason === 'API_KEY_INVALID');
 }
 
 /** Anthropic: {type: 'error', error: {type: 'invalid_request_error', message: '... anthropic-workspace-id ...'}}. */
 function anthropicWorkspace(body: string): boolean {
-  let json: unknown;
-  try {
-    json = JSON.parse(body);
-  } catch {
-    return false;
-  }
+  const json = parse(body);
   const err = isRec(json) ? json.error : undefined;
   return isRec(err) && err.type === 'invalid_request_error' && typeof err.message === 'string' && err.message.includes('anthropic-workspace-id');
 }

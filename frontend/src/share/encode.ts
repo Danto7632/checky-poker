@@ -1,6 +1,9 @@
-// A-SHR-ENCODE (draft for 4-2): HandRecordV1 -> https://<origin>/replay#1.<base64url(deflate-raw(UTF-8(JSON)))>
-// with no padding (share.link.v1). The link is the hand: nothing is uploaded. Same record + same browser = same
-// URL (deflate output is deterministic for one implementation; across browsers only the decoded payload is equal).
+// A-SHR-ENCODE (I-16 draft in 2-2, final in 4-2): HandRecordV1 -> https://<origin>/replay#1.<base64url(deflate-raw(
+// UTF-8(JSON)))> with no padding (share.link.v1). The link is the hand: nothing is uploaded. Same record + same
+// browser = same URL (deflate output is deterministic for one implementation; across browsers only the decoded
+// payload is equal). Over DV15 the link is fitted by trim.ts (thoughts, then bot chat); if it still does not fit it
+// is made anyway with overLimit (the sheet warns E-SHR-TOO-LONG). Bot text goes in as recorded: the encoder renames
+// nobody inside it (lead R1-L4 — names are replaced at the source, and SH-01 previews what is shared).
 //
 // Refused with CheckyError('E-SHR-UNSUPPORTED'): a record that was itself shared to us (mode 'shared', no
 // re-sharing — the sheet is hidden, this is the second line, D-S10), and a browser without deflate-raw (D-S11).
@@ -9,7 +12,7 @@ import type { HandRecordV1 } from '@checky/engine/record';
 import { base64urlEncode, CheckyError } from '@checky/engine/util';
 import { deflateRaw, isDeflateRawSupported } from './compress';
 import { F, toPayload, type SharePayloadV1 } from './payload';
-import { trimThoughts } from './trim';
+import { fitToLink } from './trim';
 
 export const LINK_VERSION = 1;
 
@@ -30,7 +33,7 @@ export async function encodeShare(record: HandRecordV1, opts: { origin: string }
   // The origin only: a trailing slash or a path in opts.origin must not change the link.
   const prefix = `${new URL(opts.origin).origin}/replay#${LINK_VERSION}.`;
   const max = defaults.DV15;
-  const fitted = await trimThoughts(toPayload(record), async (p) => prefix.length + (await pack(p)).length, max);
+  const fitted = await fitToLink(toPayload(record), async (p) => prefix.length + (await pack(p)).length, max);
   const p = fitted.payload;
   const url = prefix + (await pack(p));
   return {

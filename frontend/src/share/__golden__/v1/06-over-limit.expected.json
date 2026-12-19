@@ -1,0 +1,2737 @@
+{
+ "v": 1,
+ "id": "shared:Ywi0LVqC51WElVhR3PlBFM",
+ "handId": "shared:Ywi0LVqC51WElVhR3PlBFM",
+ "no": null,
+ "mode": "shared",
+ "lang": "en",
+ "table": {
+  "seatCount": 2,
+  "sb": 50,
+  "bb": 100,
+  "buttonSeat": 0,
+  "sbSeat": 0,
+  "bbSeat": 1
+ },
+ "seats": [
+  {
+   "seat": 0,
+   "kind": "me",
+   "name": "Hero",
+   "bot": null,
+   "startStack": 20000
+  },
+  {
+   "seat": 1,
+   "kind": "bot",
+   "name": "Rule A",
+   "bot": {
+    "engine": "rule",
+    "provider": null,
+    "model": null,
+    "label": "Rule A",
+    "style": "aggressive"
+   },
+   "startStack": 20000
+  }
+ ],
+ "me": {
+  "seat": 0,
+  "holeCards": [
+   "Qc",
+   "Qh"
+  ]
+ },
+ "actions": [
+  {
+   "i": 0,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "post_sb",
+   "to": 50,
+   "added": 50
+  },
+  {
+   "i": 1,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "post_bb",
+   "to": 100,
+   "added": 100
+  },
+  {
+   "i": 2,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 200,
+   "added": 150
+  },
+  {
+   "i": 3,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 300,
+   "added": 200
+  },
+  {
+   "i": 4,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 400,
+   "added": 200
+  },
+  {
+   "i": 5,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 500,
+   "added": 200
+  },
+  {
+   "i": 6,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 600,
+   "added": 200
+  },
+  {
+   "i": 7,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 700,
+   "added": 200
+  },
+  {
+   "i": 8,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 800,
+   "added": 200
+  },
+  {
+   "i": 9,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 900,
+   "added": 200
+  },
+  {
+   "i": 10,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 1000,
+   "added": 200
+  },
+  {
+   "i": 11,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 1100,
+   "added": 200
+  },
+  {
+   "i": 12,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 1200,
+   "added": 200
+  },
+  {
+   "i": 13,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 1300,
+   "added": 200
+  },
+  {
+   "i": 14,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 1400,
+   "added": 200
+  },
+  {
+   "i": 15,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 1500,
+   "added": 200
+  },
+  {
+   "i": 16,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 1600,
+   "added": 200
+  },
+  {
+   "i": 17,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 1700,
+   "added": 200
+  },
+  {
+   "i": 18,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 1800,
+   "added": 200
+  },
+  {
+   "i": 19,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 1900,
+   "added": 200
+  },
+  {
+   "i": 20,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 2000,
+   "added": 200
+  },
+  {
+   "i": 21,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 2100,
+   "added": 200
+  },
+  {
+   "i": 22,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 2200,
+   "added": 200
+  },
+  {
+   "i": 23,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 2300,
+   "added": 200
+  },
+  {
+   "i": 24,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 2400,
+   "added": 200
+  },
+  {
+   "i": 25,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 2500,
+   "added": 200
+  },
+  {
+   "i": 26,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 2600,
+   "added": 200
+  },
+  {
+   "i": 27,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 2700,
+   "added": 200
+  },
+  {
+   "i": 28,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 2800,
+   "added": 200
+  },
+  {
+   "i": 29,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 2900,
+   "added": 200
+  },
+  {
+   "i": 30,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 3000,
+   "added": 200
+  },
+  {
+   "i": 31,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 3100,
+   "added": 200
+  },
+  {
+   "i": 32,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 3200,
+   "added": 200
+  },
+  {
+   "i": 33,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 3300,
+   "added": 200
+  },
+  {
+   "i": 34,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 3400,
+   "added": 200
+  },
+  {
+   "i": 35,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 3500,
+   "added": 200
+  },
+  {
+   "i": 36,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 3600,
+   "added": 200
+  },
+  {
+   "i": 37,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 3700,
+   "added": 200
+  },
+  {
+   "i": 38,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 3800,
+   "added": 200
+  },
+  {
+   "i": 39,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 3900,
+   "added": 200
+  },
+  {
+   "i": 40,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 4000,
+   "added": 200
+  },
+  {
+   "i": 41,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 4100,
+   "added": 200
+  },
+  {
+   "i": 42,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 4200,
+   "added": 200
+  },
+  {
+   "i": 43,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 4300,
+   "added": 200
+  },
+  {
+   "i": 44,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 4400,
+   "added": 200
+  },
+  {
+   "i": 45,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 4500,
+   "added": 200
+  },
+  {
+   "i": 46,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 4600,
+   "added": 200
+  },
+  {
+   "i": 47,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 4700,
+   "added": 200
+  },
+  {
+   "i": 48,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 4800,
+   "added": 200
+  },
+  {
+   "i": 49,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 4900,
+   "added": 200
+  },
+  {
+   "i": 50,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 5000,
+   "added": 200
+  },
+  {
+   "i": 51,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 5100,
+   "added": 200
+  },
+  {
+   "i": 52,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 5200,
+   "added": 200
+  },
+  {
+   "i": 53,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 5300,
+   "added": 200
+  },
+  {
+   "i": 54,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 5400,
+   "added": 200
+  },
+  {
+   "i": 55,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 5500,
+   "added": 200
+  },
+  {
+   "i": 56,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 5600,
+   "added": 200
+  },
+  {
+   "i": 57,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 5700,
+   "added": 200
+  },
+  {
+   "i": 58,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 5800,
+   "added": 200
+  },
+  {
+   "i": 59,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 5900,
+   "added": 200
+  },
+  {
+   "i": 60,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 6000,
+   "added": 200
+  },
+  {
+   "i": 61,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 6100,
+   "added": 200
+  },
+  {
+   "i": 62,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 6200,
+   "added": 200
+  },
+  {
+   "i": 63,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 6300,
+   "added": 200
+  },
+  {
+   "i": 64,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 6400,
+   "added": 200
+  },
+  {
+   "i": 65,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 6500,
+   "added": 200
+  },
+  {
+   "i": 66,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 6600,
+   "added": 200
+  },
+  {
+   "i": 67,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 6700,
+   "added": 200
+  },
+  {
+   "i": 68,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 6800,
+   "added": 200
+  },
+  {
+   "i": 69,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 6900,
+   "added": 200
+  },
+  {
+   "i": 70,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 7000,
+   "added": 200
+  },
+  {
+   "i": 71,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 7100,
+   "added": 200
+  },
+  {
+   "i": 72,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 7200,
+   "added": 200
+  },
+  {
+   "i": 73,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 7300,
+   "added": 200
+  },
+  {
+   "i": 74,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 7400,
+   "added": 200
+  },
+  {
+   "i": 75,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 7500,
+   "added": 200
+  },
+  {
+   "i": 76,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 7600,
+   "added": 200
+  },
+  {
+   "i": 77,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 7700,
+   "added": 200
+  },
+  {
+   "i": 78,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 7800,
+   "added": 200
+  },
+  {
+   "i": 79,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 7900,
+   "added": 200
+  },
+  {
+   "i": 80,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 8000,
+   "added": 200
+  },
+  {
+   "i": 81,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 8100,
+   "added": 200
+  },
+  {
+   "i": 82,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 8200,
+   "added": 200
+  },
+  {
+   "i": 83,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 8300,
+   "added": 200
+  },
+  {
+   "i": 84,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 8400,
+   "added": 200
+  },
+  {
+   "i": 85,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 8500,
+   "added": 200
+  },
+  {
+   "i": 86,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 8600,
+   "added": 200
+  },
+  {
+   "i": 87,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 8700,
+   "added": 200
+  },
+  {
+   "i": 88,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 8800,
+   "added": 200
+  },
+  {
+   "i": 89,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 8900,
+   "added": 200
+  },
+  {
+   "i": 90,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 9000,
+   "added": 200
+  },
+  {
+   "i": 91,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 9100,
+   "added": 200
+  },
+  {
+   "i": 92,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 9200,
+   "added": 200
+  },
+  {
+   "i": 93,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 9300,
+   "added": 200
+  },
+  {
+   "i": 94,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 9400,
+   "added": 200
+  },
+  {
+   "i": 95,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 9500,
+   "added": 200
+  },
+  {
+   "i": 96,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 9600,
+   "added": 200
+  },
+  {
+   "i": 97,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 9700,
+   "added": 200
+  },
+  {
+   "i": 98,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 9800,
+   "added": 200
+  },
+  {
+   "i": 99,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 9900,
+   "added": 200
+  },
+  {
+   "i": 100,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 10000,
+   "added": 200
+  },
+  {
+   "i": 101,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 10100,
+   "added": 200
+  },
+  {
+   "i": 102,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 10200,
+   "added": 200
+  },
+  {
+   "i": 103,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 10300,
+   "added": 200
+  },
+  {
+   "i": 104,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 10400,
+   "added": 200
+  },
+  {
+   "i": 105,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 10500,
+   "added": 200
+  },
+  {
+   "i": 106,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 10600,
+   "added": 200
+  },
+  {
+   "i": 107,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 10700,
+   "added": 200
+  },
+  {
+   "i": 108,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 10800,
+   "added": 200
+  },
+  {
+   "i": 109,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 10900,
+   "added": 200
+  },
+  {
+   "i": 110,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 11000,
+   "added": 200
+  },
+  {
+   "i": 111,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 11100,
+   "added": 200
+  },
+  {
+   "i": 112,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 11200,
+   "added": 200
+  },
+  {
+   "i": 113,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 11300,
+   "added": 200
+  },
+  {
+   "i": 114,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 11400,
+   "added": 200
+  },
+  {
+   "i": 115,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 11500,
+   "added": 200
+  },
+  {
+   "i": 116,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 11600,
+   "added": 200
+  },
+  {
+   "i": 117,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 11700,
+   "added": 200
+  },
+  {
+   "i": 118,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 11800,
+   "added": 200
+  },
+  {
+   "i": 119,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 11900,
+   "added": 200
+  },
+  {
+   "i": 120,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 12000,
+   "added": 200
+  },
+  {
+   "i": 121,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 12100,
+   "added": 200
+  },
+  {
+   "i": 122,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 12200,
+   "added": 200
+  },
+  {
+   "i": 123,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 12300,
+   "added": 200
+  },
+  {
+   "i": 124,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 12400,
+   "added": 200
+  },
+  {
+   "i": 125,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 12500,
+   "added": 200
+  },
+  {
+   "i": 126,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 12600,
+   "added": 200
+  },
+  {
+   "i": 127,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 12700,
+   "added": 200
+  },
+  {
+   "i": 128,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 12800,
+   "added": 200
+  },
+  {
+   "i": 129,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 12900,
+   "added": 200
+  },
+  {
+   "i": 130,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 13000,
+   "added": 200
+  },
+  {
+   "i": 131,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 13100,
+   "added": 200
+  },
+  {
+   "i": 132,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 13200,
+   "added": 200
+  },
+  {
+   "i": 133,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 13300,
+   "added": 200
+  },
+  {
+   "i": 134,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 13400,
+   "added": 200
+  },
+  {
+   "i": 135,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 13500,
+   "added": 200
+  },
+  {
+   "i": 136,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 13600,
+   "added": 200
+  },
+  {
+   "i": 137,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 13700,
+   "added": 200
+  },
+  {
+   "i": 138,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 13800,
+   "added": 200
+  },
+  {
+   "i": 139,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 13900,
+   "added": 200
+  },
+  {
+   "i": 140,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 14000,
+   "added": 200
+  },
+  {
+   "i": 141,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 14100,
+   "added": 200
+  },
+  {
+   "i": 142,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 14200,
+   "added": 200
+  },
+  {
+   "i": 143,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 14300,
+   "added": 200
+  },
+  {
+   "i": 144,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 14400,
+   "added": 200
+  },
+  {
+   "i": 145,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 14500,
+   "added": 200
+  },
+  {
+   "i": 146,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 14600,
+   "added": 200
+  },
+  {
+   "i": 147,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 14700,
+   "added": 200
+  },
+  {
+   "i": 148,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 14800,
+   "added": 200
+  },
+  {
+   "i": 149,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 14900,
+   "added": 200
+  },
+  {
+   "i": 150,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 15000,
+   "added": 200
+  },
+  {
+   "i": 151,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 15100,
+   "added": 200
+  },
+  {
+   "i": 152,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 15200,
+   "added": 200
+  },
+  {
+   "i": 153,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 15300,
+   "added": 200
+  },
+  {
+   "i": 154,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 15400,
+   "added": 200
+  },
+  {
+   "i": 155,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 15500,
+   "added": 200
+  },
+  {
+   "i": 156,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 15600,
+   "added": 200
+  },
+  {
+   "i": 157,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 15700,
+   "added": 200
+  },
+  {
+   "i": 158,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 15800,
+   "added": 200
+  },
+  {
+   "i": 159,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 15900,
+   "added": 200
+  },
+  {
+   "i": 160,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 16000,
+   "added": 200
+  },
+  {
+   "i": 161,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 16100,
+   "added": 200
+  },
+  {
+   "i": 162,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 16200,
+   "added": 200
+  },
+  {
+   "i": 163,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 16300,
+   "added": 200
+  },
+  {
+   "i": 164,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 16400,
+   "added": 200
+  },
+  {
+   "i": 165,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 16500,
+   "added": 200
+  },
+  {
+   "i": 166,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 16600,
+   "added": 200
+  },
+  {
+   "i": 167,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 16700,
+   "added": 200
+  },
+  {
+   "i": 168,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 16800,
+   "added": 200
+  },
+  {
+   "i": 169,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 16900,
+   "added": 200
+  },
+  {
+   "i": 170,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 17000,
+   "added": 200
+  },
+  {
+   "i": 171,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 17100,
+   "added": 200
+  },
+  {
+   "i": 172,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 17200,
+   "added": 200
+  },
+  {
+   "i": 173,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 17300,
+   "added": 200
+  },
+  {
+   "i": 174,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 17400,
+   "added": 200
+  },
+  {
+   "i": 175,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 17500,
+   "added": 200
+  },
+  {
+   "i": 176,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 17600,
+   "added": 200
+  },
+  {
+   "i": 177,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 17700,
+   "added": 200
+  },
+  {
+   "i": 178,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 17800,
+   "added": 200
+  },
+  {
+   "i": 179,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 17900,
+   "added": 200
+  },
+  {
+   "i": 180,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 18000,
+   "added": 200
+  },
+  {
+   "i": 181,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 18100,
+   "added": 200
+  },
+  {
+   "i": 182,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 18200,
+   "added": 200
+  },
+  {
+   "i": 183,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 18300,
+   "added": 200
+  },
+  {
+   "i": 184,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 18400,
+   "added": 200
+  },
+  {
+   "i": 185,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 18500,
+   "added": 200
+  },
+  {
+   "i": 186,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 18600,
+   "added": 200
+  },
+  {
+   "i": 187,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 18700,
+   "added": 200
+  },
+  {
+   "i": 188,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 18800,
+   "added": 200
+  },
+  {
+   "i": 189,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 18900,
+   "added": 200
+  },
+  {
+   "i": 190,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 19000,
+   "added": 200
+  },
+  {
+   "i": 191,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 19100,
+   "added": 200
+  },
+  {
+   "i": 192,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 19200,
+   "added": 200
+  },
+  {
+   "i": 193,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 19300,
+   "added": 200
+  },
+  {
+   "i": 194,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 19400,
+   "added": 200
+  },
+  {
+   "i": 195,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 19500,
+   "added": 200
+  },
+  {
+   "i": 196,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 19600,
+   "added": 200
+  },
+  {
+   "i": 197,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 19700,
+   "added": 200
+  },
+  {
+   "i": 198,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 19800,
+   "added": 200
+  },
+  {
+   "i": 199,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 19900,
+   "added": 200
+  },
+  {
+   "i": 200,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "allin",
+   "to": 20000,
+   "added": 200
+  },
+  {
+   "i": 201,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "allin",
+   "to": 20000,
+   "added": 100
+  }
+ ],
+ "board": [
+  "3h",
+  "8c",
+  "Ts",
+  "4d",
+  "6s"
+ ],
+ "showdown": [
+  {
+   "seat": 0,
+   "cards": [
+    "Qc",
+    "Qh"
+   ],
+   "rank": "pair"
+  },
+  {
+   "seat": 1,
+   "cards": [
+    "Ad",
+    "Kd"
+   ],
+   "rank": "high_card"
+  }
+ ],
+ "pots": [
+  {
+   "kind": "main",
+   "amount": 40000,
+   "eligible": [
+    0,
+    1
+   ],
+   "winners": [
+    0
+   ],
+   "shares": [
+    40000
+   ]
+  }
+ ],
+ "returned": [],
+ "endStacks": [
+  {
+   "seat": 0,
+   "stack": 40000
+  },
+  {
+   "seat": 1,
+   "stack": 0
+  }
+ ],
+ "botReveals": [
+  {
+   "seat": 1,
+   "name": "Rule A",
+   "engine": "rule",
+   "provider": null,
+   "model": null,
+   "style": "aggressive",
+   "holeCards": [
+    "Ad",
+    "Kd"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 3,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 300,
+     "thought": "vjhbx cwjzt ccdys ocqcg cmwqc vvbzu ums…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 5,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 500,
+     "thought": "jawcp sgicw soquc wmsio miiuz tnjpb vjy…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 7,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 700,
+     "thought": "ewedv pjbtv bhbvf qsqwx bdhbh nlhcc gwu…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 9,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 900,
+     "thought": "ymysx lsaum kufjd jrrpt fvnve sruur sga…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 11,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 1100,
+     "thought": "njbdc wyibd nmugi wkegr brhrd tmord gww…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 13,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 1300,
+     "thought": "hzaic lhwqf zvhtv cwkur zxouk yggye iqk…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 15,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 1500,
+     "thought": "vwemi gcmgh rwsao esysk mdjxq cqwiy sof…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 17,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 1700,
+     "thought": "qmska ctfxj tfbzj tlflw qiqqo iqhky nrv…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 19,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 1900,
+     "thought": "ejhvw amgwj pbxwm yaeth lbbzd mckkc qws…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 21,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 2100,
+     "thought": "zzeis clock wageg kendc wehyg gpoaa sfx…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 23,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 2300,
+     "thought": "nweye ukcmy kvvre osdhx dcqcc qqkqs sip…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 25,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 2500,
+     "thought": "impzx xlaai egksc wmqce puggi uiyyy aao…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 27,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 2700,
+     "thought": "wiuak wmcou sauac bjpfd dnuok axdvf ntx…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 29,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 2900,
+     "thought": "qzpfp vpagw veyau aazhb ncicy hmueu mqs…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 31,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 3100,
+     "thought": "fvxjv wgqqo omxdm sicat jjdpt xpdtv jxf…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 33,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 3300,
+     "thought": "zloed lxhyo bfvfz mneqi egqwj ytjtn bpb…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 35,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 3500,
+     "thought": "oiamj nquai ymgek btmya edrzw yqeao acw…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 37,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 3700,
+     "thought": "iemus qqbjx hnbdm gbllf fyqum squcq kcm…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 39,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 3900,
+     "thought": "xvxvr nowqx tptcg kgcka hxdus lbxra gya…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 41,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 4100,
+     "thought": "rrldn yeogm utdtg suvjx niwcu lvxio alr…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 43,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 4300,
+     "thought": "fiaew nfkwo ydpzx cgmwc iekec kcmia ekc…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 45,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 4500,
+     "thought": "aeifz esuiw mocnv cgvbb ztuyq gqrjn lbv…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 47,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 4700,
+     "thought": "ouqac gkofh iugge qwcmn egnyo quaae gqu…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 49,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 4900,
+     "thought": "jrliq ysxjf lwwmu iyswi syhtw eeeko ekh…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 51,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 5100,
+     "thought": "xhtjq moxnf ckoup lnxvf xzkii gyiss usi…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 53,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 5300,
+     "thought": "sdbkc edpxr vxmay qejtx rbjtf fzpkk elv…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 55,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 5500,
+     "thought": "guqmy asklb ymite rbtgy gvwow jjuqe ocg…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 57,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 5700,
+     "thought": "aqeuu icizm umnky gmorv xyogc iekci was…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 59,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 5900,
+     "thought": "phtvj xjfll dtgso qkejb xblxf vzdfo uwq…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 61,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 6100,
+     "thought": "jdhzb fcmgu cuegg oejss guccw lzlhd fnx…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 63,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 6300,
+     "thought": "yuwex xxvfj thbhv kkhrh vzmuo xtsoh dqs…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 65,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 6500,
+     "thought": "sqecx vhcmk ocese agauu syubr fsguz hoi…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 67,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 6700,
+     "thought": "hhthf ruekk kesii sinzi ymigq zxrvb zlv…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 69,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 6900,
+     "thought": "bdbfg cmjxl htjxt siurd hlvou ggmii udx…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 71,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 7100,
+     "thought": "ptjjf qqumr zpwme oygmq dpmke ckddx xrv…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 73,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 7300,
+     "thought": "kqeoq mwwiq irhgs vddnx tznlw wwsav bdr…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 75,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 7500,
+     "thought": "ygmmq kkwwo zfvtx ccann ztrlf djdzp tfz…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 77,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 7700,
+     "thought": "tdhxe gjtrr hnzjd jflls ceqkk oiogg mgu…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 79,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 7900,
+     "thought": "ntdxr iakss mrkxt xrsoe qaeyi khvnr njf…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 81,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 8100,
+     "thought": "cpxte iiquu oyrrn vblrh tvllr gadfx fnd…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 83,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 8300,
+     "thought": "wmfwa ikuyq mxskq yyutn pnvam qmwyl xxb…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 85,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 8500,
+     "thought": "kcucm cgskg goigl vmgkq asysy abxbn blm…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 87,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 8700,
+     "thought": "fyxow vxnsy osmjp daqmg rzjrm ygkcw kpd…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 89,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 8900,
+     "thought": "tpxlx cagpd pzpkc chljf xxhoo aglww apu…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 91,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 9100,
+     "thought": "olpts cqiwu wekai dbaor ymuuy qacot tpn…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 93,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 9300,
+     "thought": "ccaol zhkgo bpzqm gqaod jahic acyae mag…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 95,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 9500,
+     "thought": "xyiwe eygku walow weqjh zbtec irfqk arb…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 97,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 9700,
+     "thought": "lpxxt tfjzn lcgun xpzjn vbnaa mnxuc ddb…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 99,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 9900,
+     "thought": "fliym ceede cpdjv gowmg ognpl lbzie yek…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 101,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 10100,
+     "thought": "ucage tzxvh nbzjf zfbru uiesk qsccz jno…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 103,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 10300,
+     "thought": "oylhd fhnrl wwzyo qcgkl gwmfz mylby qtr…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 105,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 10500,
+     "thought": "doqck syhbp cwgwi egaqy iseam myuhx tdl…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 107,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 10700,
+     "thought": "xllhs oabus mewuy owscg gikam wgubn rrj…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 109,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 10900,
+     "thought": "lbtly simoa uwbam vjmwb bftjv beuey yig…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 111,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 11100,
+     "thought": "gxfth miymg qdjll ieiwy eimck sozgu vhr…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 113,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 11300,
+     "thought": "uoqoa gmahn jxxxd jffqi kdvto isgpn bjt…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 115,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 11500,
+     "thought": "pkess ovnec wuyeh ljjbz sqsih thxdb myb…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 117,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 11700,
+     "thought": "dbtxl ddvku egywh lrzim ichbj ljdua orh…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 119,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 11900,
+     "thought": "yxbvr hryyu qsffc ayusi eoipz eayjf hkm…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 121,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 12100,
+     "thought": "mowgz euiau xnffy iwgsc ssgyc gibbj zxj…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 123,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 12300,
+     "thought": "gkeef bprbb zyemk imyas iyavr acanf fnh…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 125,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 12500,
+     "thought": "vamcf zppce nuico aieua ocgef pllld ugy…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 127,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 12700,
+     "thought": "pxbhh umewu gskcp fayss kaiaw kdzbx jhu…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 129,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 12900,
+     "thought": "enksu eijnq wakka kemmw qcksd hzdjk tlj…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 131,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 13100,
+     "thought": "yjyqg aqzbd bvvau myuqs sckhf zdbza gco…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 133,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 13300,
+     "thought": "ngmiu mclpt quyqy quent ugoqk qeigh qec…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 135,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 13500,
+     "thought": "hwamk smfjj lnfdn pjvpx rimes ssmie upv…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 137,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 13700,
+     "thought": "vtpam mgyuy uxhow saogs sumga ueaoz bbh…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 139,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 13900,
+     "thought": "qjyic rblju waqck ndlzl bbxfb txjxx xbj…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 141,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 14100,
+     "thought": "egmjr giise ussyo mqqug ssauu mkmzt thn…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 143,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 14300,
+     "thought": "zwueu oafjl tplse vjrig dsiyg iwnhx hxp…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 145,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 14500,
+     "thought": "ntpmc acqwe ueakk oywwp xjnvz gcqiw ypv…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 147,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 14700,
+     "thought": "ijxnf zttnb plyic nzrfx bzxju vjzjz jfp…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 149,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 14900,
+     "thought": "wgsvn emfzp cqznl zhzzm cekqc mfzbv bnq…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 151,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 15100,
+     "thought": "qwaqt feayj dioui dllfc immkq apfhr ffs…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 153,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 15300,
+     "thought": "lsgkm ogwyi mwsir dzfjm mowvv hnvtf xau…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 155,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 15500,
+     "thought": "zjxzb ztvlx hxttu ydhki yiild xdxvn nsg…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 157,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 15700,
+     "thought": "ufiuu waugt jxjtw sqcud jltqa rllzm opb…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 159,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 15900,
+     "thought": "ivnvb bbtrw asagp zsisf zfako uggom ygn…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 161,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 16100,
+     "thought": "dsigm xhnfr vdogo ikwss kdrba cttdp wwq…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 163,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 16300,
+     "thought": "riqem ysuai iwgme amipb jdrvs ygqqs kmo…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 165,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 16500,
+     "thought": "letye okfci nvwew dxjtj rfyem smgfz jdt…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 167,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 16700,
+     "thought": "avtna ycaik ccqnp txbyk euquq yqoss xpv…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 169,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 16900,
+     "thought": "urfvp siiak bbnjt htnsc srxlv dqkcm snt…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 171,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 17100,
+     "thought": "jiqqi saoqc lrvlt rayoq ggswi ebwge abb…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 173,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 17300,
+     "thought": "deeuu umanp xhmsa wsqyy xuwki wmmsu eqk…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 175,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 17500,
+     "thought": "svtzt jxlgg sugik lfhph semqk zppxp ndl…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 177,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 17700,
+     "thought": "mream pvtvg cooqu gecdx vskua aieof rzw…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 179,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 17900,
+     "thought": "aiwih pkscn xfrzl pxbvl xndzt bjmay auq…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 181,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 18100,
+     "thought": "vehdf rhayq uucik xrawe xxpvv nflrh ffj…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 183,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 18300,
+     "thought": "jamhn hbhrs qcopv zdxtv txycs xyyma iyy…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 185,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 18500,
+     "thought": "erbjp htegu xjhll dnmwg auinn dtdpu mmq…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 187,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 18700,
+     "thought": "snjqs bdhfp rgkok ycrom bnrff nrimq eyi…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 189,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 18900,
+     "thought": "ndyso gkmaz tjhtz pvmuq oubbn nddho axb…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 191,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 19100,
+     "thought": "bamtd vuscu cgyyy kemik gieyu mezww djy…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 193,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 19300,
+     "thought": "vqaos yjwiu qcqgi qkipl fiyuy osiia oay…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 195,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 19500,
+     "thought": "knpco suokm lpfiw aucsm kkieo qfrdj jrn…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 197,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 19700,
+     "thought": "edxxo uwwvp jzuec ukwqw uuqys jlvmy ugi…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 199,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 19900,
+     "thought": "tamlt mcyoq igaeu maesu iemao yngcc opx…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 201,
+     "street": "PREFLOP",
+     "action": "allin",
+     "amount": 20000,
+     "thought": "nqugw uusie iqyvl ldwse sayxx josya wpt…",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": []
+  }
+ ],
+ "botChat": [],
+ "coaching": null,
+ "shared": {
+  "anonymized": true
+ }
+}

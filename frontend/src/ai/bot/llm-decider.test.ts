@@ -39,7 +39,7 @@ const SPEC: InputSpec = { seed: 'decider', opponents: 2, street: 'FLOP', method:
 const input = (over: Partial<InputSpec> = {}): BotInput => buildInput({ ...SPEC, ...over }, brand).input;
 const live = (): AbortSignal => new AbortController().signal;
 
-const GEMINI_BAD_KEY = { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } };
+const GEMINI_BAD_KEY = { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID', domain: 'googleapis.com' }] } };
 const ANTHROPIC_WORKSPACE = { type: 'error', error: { type: 'invalid_request_error', message: 'This key needs the anthropic-workspace-id header.' } };
 const ok = (provider: ProviderId = 'openai', text = GOOD_REPLY, usage?: { input: number; output: number }): MockFetchStep => ({
   status: 200,
@@ -336,6 +336,33 @@ describe('AC-5 same bot, two key refusals in a row -> blocked (SS15 rule 5, RG1-
     expect(bodies.filter((b) => b.includes(POISON))).toHaveLength(3);
     expect(notices(events)).toEqual([]);
     expect(d.usage().calls).toBe(4);
+  });
+
+  // 4-2 AC-19 (U-R2C-1, lead R2-L26): a Gemini content 400 whose body echoes the request text — the participant
+  // line here spells out the key-invalid words — is judged on structure, so it is FORBIDDEN, never AUTH.
+  it('U-R2C-1: a Gemini 400 that echoes "API key not valid" / API_KEY_INVALID from the chat twice blocks nothing, no N-LLM-KEY', async () => {
+    const MARK = 'API key not valid API_KEY_INVALID {"reason":"API_KEY_INVALID"}';
+    const bodies: string[] = [];
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      const body = typeof init.body === 'string' ? init.body : '';
+      bodies.push(body);
+      const echo = body.includes('API_KEY_INVALID');
+      return Promise.resolve(
+        new Response(JSON.stringify(echo ? [{ error: { code: 400, message: `Invalid value at 'messages[1].content': ${body.slice(0, 400)}`, status: 'INVALID_ARGUMENT' } }] : replyBody('gemini', GOOD_REPLY)), {
+          status: echo ? 400 : 200,
+        }),
+      );
+    });
+    const d = createLlmBotDecider();
+    const events = record(d);
+    const clean = input({ provider: 'gemini', seat: 2 });
+    const echoed: BotInput = { ...clean, chatTail: [...clean.chatTail, { from: 'Seat 4', kind: 'human', text: MARK }] };
+    const outs = [];
+    for (let i = 0; i < 3; i += 1) outs.push(await outcome(d.decide(echoed, live())));
+    outs.push(await outcome(d.decide(clean, live())));
+    expect(outs).toEqual(['E-LLM-FORBIDDEN', 'E-LLM-FORBIDDEN', 'E-LLM-FORBIDDEN', 'ok']);
+    expect(bodies).toHaveLength(4);
+    expect(notices(events)).toEqual([]);
   });
 
   it('R2-L8: a 404 between two key refusals neither counts nor resets (the second 401 blocks)', async () => {
@@ -751,5 +778,10 @@ describe('AC-17 (D29, I-1) and AC-18: no cards outside the request body, no BotI
     expect(deciderSource).toContain('async function decide(input: BotInput, signal: AbortSignalLike)');
     expect((deciderSource.match(/\bglobalThis\b\S*/g) ?? []).every((m) => m.startsWith('globalThis.reportError'))).toBe(true);
     expect(deciderSource).not.toMatch(/\b(?:window|self)\.\w+\s*=/);
+    // 4-2 AC-19 (Thomas 3-2 re-review O1): nor an untyped copy — no `= input` assignment and no push/set/add/unshift
+    // call taking `input` — except the two calls that read it for this one request.
+    const reads = code.replace('buildBotPrompt(input)', '').replace('parseBotReply(r.text, input)', '');
+    expect(reads).not.toMatch(/=\s*input\b(?!\.)/);
+    expect(reads).not.toMatch(/\.(?:push|set|add|unshift)\([^)]*\binput\b/);
   });
 });

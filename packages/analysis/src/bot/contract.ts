@@ -4,9 +4,11 @@
 // (A-AI-BOT types_home, AF-34): the host index re-exports them and session imports them from there, so there is
 // no second declaration to drift. Field names and nullability follow the contract one to one; engine types
 // (PlayerView, LegalActions, ...) come from @checky/engine/protocol (Phillip, I-02).
+import type { HandRecordV1 } from '@checky/engine/record';
 import type {
   ActionLogEntry,
   BotStyle,
+  Card,
   EngineActionType,
   EquityMethod,
   ErrorCode,
@@ -68,6 +70,19 @@ export interface MetricsView {
   readonly hand: null | (Pick<HandView, 'street' | 'board' | 'buttonSeat' | 'startStacks'> & {
     readonly actions: readonly Pick<ActionLogEntry, 'street' | 'seat' | 'type' | 'added'>[];
   });
+}
+
+/**
+ * The part of a HandRecordV1 that metricsAt reads (A-ANL-METRICS-RECORD). A HandRecordV1 is assignable to it, so the
+ * review screen passes its record unchanged, and the metrics Worker can rebuild one from a structured clone without
+ * checking the fields it never reads (the same pattern as MetricsView, R0-L5).
+ */
+export interface MetricsRecord {
+  readonly table: Pick<HandRecordV1['table'], 'seatCount' | 'buttonSeat'>;
+  readonly seats: readonly Pick<HandRecordV1['seats'][number], 'seat' | 'startStack'>[];
+  readonly me: { readonly seat: SeatIndex | null; readonly holeCards: readonly [Card, Card] | null };
+  readonly actions: readonly Pick<ActionLogEntry, 'street' | 'seat' | 'type' | 'added'>[];
+  readonly board: readonly Card[];
 }
 
 /** bot.io.v1 BotInput — built by the host Worker from projectView(table, {kind: 'bot', seat}) only (D7, SC9). */

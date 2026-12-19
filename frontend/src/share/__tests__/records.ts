@@ -7,7 +7,15 @@
 // - LONG: the A7 long hand — 6 seats, friend room, river showdown, 24 actions, two bots (rule and LLM).
 // - SHORT: practice, preflop only, 7 actions, three rule bots, Japanese thoughts.
 // - ARENA: four bots (rule / LLM, styles mixed), no hero seat.
-import type { BotReveal, HandRecordV1 } from '@checky/engine/record';
+// Story 4-2 adds hands played through the engine itself (a scratch run of createHand/applyAction gave the exact
+// actions, showdown order, pots and end stacks, then copied here as literals and checked again by verifyReplay):
+// - HEADSUP: practice, BTN/SB hero vs an LLM bot to a river showdown; one bot chat line has no action (null index).
+// - SIDEPOTS: friend room, five seats with five stack sizes: three all-ins preflop, four pots, four winners.
+// - SIX: friend room, 6 seats (hero + 2 people + 3 bots: rule, OpenAI, Gemini), river showdown between two bots.
+// - WAR: practice heads-up min-raise war to 20,000 (202 actions, 100 bot decisions): no trimming makes it fit.
+// sixWith / warWith fill thoughts and chat so one hand serves the untrimmed, trimmed, chat-dropped and over-limit
+// cases. Their text comes from a seeded LCG (glibc constants), so it does not compress away and never changes.
+import type { ActionLogEntry, BotReveal, HandRecordV1 } from '@checky/engine/record';
 
 type Decision = BotReveal['decisions'][number];
 const d = (actionIndex: number, street: Decision['street'], action: Decision['action'], amount: number, thought: string, fallback = false): Decision => ({
@@ -265,4 +273,293 @@ export const ARENA: HandRecordV1 = {
   ],
 };
 
-export const RECORDS = { EXAMPLE, LONG, SHORT, ARENA };
+/** Seeded LCG word stream: `n` random lower-case 5-letter words joined by spaces (reproducible, poorly compressible). */
+export function words(seed: number, n: number): string {
+  let x = seed;
+  const next = (): number => (x = (x * 1103515245 + 12345) % 2147483648) >>> 8;
+  return Array.from({ length: n }, () => Array.from({ length: 5 }, () => String.fromCharCode(97 + (next() % 26))).join('')).join(' ');
+}
+
+const act = (i: number, street: ActionLogEntry['street'], seat: number, type: ActionLogEntry['type'], to: number, added: number): ActionLogEntry => ({ i, street, seat, type, to, added });
+
+export const HEADSUP: HandRecordV1 = {
+  ...base,
+  id: 'hand-headsup-0005',
+  handId: 'hand-headsup-0005',
+  no: 4,
+  mode: 'practice',
+  lang: 'en',
+  table: { seatCount: 2, sb: 50, bb: 100, buttonSeat: 0, sbSeat: 0, bbSeat: 1 },
+  seats: [
+    { seat: 0, kind: 'me', name: 'Mina', bot: null, startStack: 10000 },
+    { seat: 1, kind: 'bot', name: 'Gemini T', bot: { engine: 'llm', provider: 'gemini', model: 'gemini-3.8-flash', label: 'Gemini T', style: 'tight' }, startStack: 10000 },
+  ],
+  me: { seat: 0, holeCards: ['Ah', 'Jd'] },
+  actions: [
+    act(0, 'PREFLOP', 0, 'post_sb', 50, 50),
+    act(1, 'PREFLOP', 1, 'post_bb', 100, 100),
+    act(2, 'PREFLOP', 0, 'raise', 300, 250),
+    act(3, 'PREFLOP', 1, 'raise', 900, 800),
+    act(4, 'PREFLOP', 0, 'call', 900, 600),
+    act(5, 'FLOP', 1, 'bet', 600, 600),
+    act(6, 'FLOP', 0, 'call', 600, 600),
+    act(7, 'TURN', 1, 'check', 0, 0),
+    act(8, 'TURN', 0, 'check', 0, 0),
+    act(9, 'RIVER', 1, 'bet', 1500, 1500),
+    act(10, 'RIVER', 0, 'call', 1500, 1500),
+  ],
+  board: ['Js', '7c', '2d', '9h', '3s'],
+  showdown: [
+    { seat: 1, cards: ['Kc', 'Kh'], rank: 'pair' },
+    { seat: 0, cards: ['Ah', 'Jd'], rank: 'pair' },
+  ],
+  pots: [{ kind: 'main', amount: 6000, eligible: [0, 1], winners: [1], shares: [6000] }],
+  returned: [],
+  endStacks: [
+    { seat: 0, stack: 7000 },
+    { seat: 1, stack: 13000 },
+  ],
+  botReveals: [
+    {
+      seat: 1,
+      name: 'Gemini T',
+      engine: 'llm',
+      provider: 'gemini',
+      model: 'gemini-3.8-flash',
+      style: 'tight',
+      holeCards: ['Kc', 'Kh'],
+      decisions: [
+        d(3, 'PREFLOP', 'raise', 900, 'Kings. Three-bet for value.'),
+        d(5, 'FLOP', 'bet', 600, 'Overpair on a dry board, keep betting.'),
+        d(7, 'TURN', 'check', 0, 'Pot control on the turn.', true),
+        d(9, 'RIVER', 'bet', 1500, 'Thin value against a jack.'),
+      ],
+      chat: [{ actionIndex: 9, text: 'Pay me.' }],
+    },
+  ],
+  botChat: [
+    { seat: 1, actionIndex: null, text: 'Good luck, have fun.' },
+    { seat: 1, actionIndex: 9, text: 'Pay me.' },
+  ],
+};
+
+export const SIDEPOTS: HandRecordV1 = {
+  ...base,
+  id: 'hand-sidepots-0006',
+  handId: 'hand-sidepots-0006',
+  no: 9,
+  mode: 'friend',
+  lang: 'ja',
+  table: { seatCount: 5, sb: 50, bb: 100, buttonSeat: 4, sbSeat: 0, bbSeat: 1 },
+  seats: [
+    { seat: 0, kind: 'me', name: 'ミナ', bot: null, startStack: 10000 },
+    { seat: 1, kind: 'human', name: 'ジュン', bot: null, startStack: 2500 },
+    { seat: 2, kind: 'bot', name: 'Bot Aki', bot: { engine: 'rule', provider: null, model: null, label: 'Bot Aki', style: 'balanced' }, startStack: 1000 },
+    { seat: 3, kind: 'human', name: 'ソラ', bot: null, startStack: 6000 },
+    { seat: 4, kind: 'bot', name: 'Claude A', bot: { engine: 'llm', provider: 'anthropic', model: 'claude-haiku-5-5', label: 'Claude A', style: 'aggressive' }, startStack: 10000 },
+  ],
+  me: { seat: 0, holeCards: ['Ts', 'Th'] },
+  actions: [
+    act(0, 'PREFLOP', 0, 'post_sb', 50, 50),
+    act(1, 'PREFLOP', 1, 'post_bb', 100, 100),
+    act(2, 'PREFLOP', 2, 'allin', 1000, 1000),
+    act(3, 'PREFLOP', 3, 'allin', 6000, 6000),
+    act(4, 'PREFLOP', 4, 'call', 6000, 6000),
+    act(5, 'PREFLOP', 0, 'call', 6000, 5950),
+    act(6, 'PREFLOP', 1, 'allin', 2500, 2400),
+    act(7, 'FLOP', 0, 'check', 0, 0),
+    act(8, 'FLOP', 4, 'bet', 2000, 2000),
+    act(9, 'FLOP', 0, 'call', 2000, 2000),
+    act(10, 'TURN', 0, 'check', 0, 0),
+    act(11, 'TURN', 4, 'check', 0, 0),
+    act(12, 'RIVER', 0, 'check', 0, 0),
+    act(13, 'RIVER', 4, 'check', 0, 0),
+  ],
+  board: ['2c', '7d', '9s', 'Jh', '4c'],
+  showdown: [
+    { seat: 0, cards: ['Ts', 'Th'], rank: 'pair' },
+    { seat: 1, cards: ['Ks', 'Kd'], rank: 'pair' },
+    { seat: 2, cards: ['Ac', 'Ad'], rank: 'pair' },
+    { seat: 3, cards: ['Qs', 'Qc'], rank: 'pair' },
+    { seat: 4, cards: ['8s', '8d'], rank: 'pair' },
+  ],
+  pots: [
+    { kind: 'main', amount: 5000, eligible: [0, 1, 2, 3, 4], winners: [2], shares: [5000] },
+    { kind: 'side', amount: 6000, eligible: [0, 1, 3, 4], winners: [1], shares: [6000] },
+    { kind: 'side', amount: 10500, eligible: [0, 3, 4], winners: [3], shares: [10500] },
+    { kind: 'side', amount: 4000, eligible: [0, 4], winners: [0], shares: [4000] },
+  ],
+  returned: [],
+  endStacks: [
+    { seat: 0, stack: 6000 },
+    { seat: 1, stack: 6000 },
+    { seat: 2, stack: 5000 },
+    { seat: 3, stack: 10500 },
+    { seat: 4, stack: 2000 },
+  ],
+  botReveals: [
+    { seat: 2, name: 'Bot Aki', engine: 'rule', provider: null, model: null, style: 'balanced', holeCards: ['Ac', 'Ad'], decisions: [d(2, 'PREFLOP', 'allin', 1000, 'エースのペア — オールイン。')], chat: [] },
+    {
+      seat: 4,
+      name: 'Claude A',
+      engine: 'llm',
+      provider: 'anthropic',
+      model: 'claude-haiku-5-5',
+      style: 'aggressive',
+      holeCards: ['8s', '8d'],
+      decisions: [d(4, 'PREFLOP', 'call', 6000, '小さいペアでもこの値段なら。'), d(8, 'FLOP', 'bet', 2000, 'サイドポットを取りに行く。'), d(11, 'TURN', 'check', 0, '様子見。'), d(13, 'RIVER', 'check', 0, 'ショーダウンへ。')],
+      chat: [{ actionIndex: 8, text: '勝負！' }],
+    },
+  ],
+  botChat: [{ seat: 4, actionIndex: 8, text: '勝負！' }],
+};
+
+const SIX_ACTIONS: ActionLogEntry[] = [
+  act(0, 'PREFLOP', 0, 'post_sb', 50, 50),
+  act(1, 'PREFLOP', 1, 'post_bb', 100, 100),
+  act(2, 'PREFLOP', 2, 'raise', 300, 300),
+  act(3, 'PREFLOP', 3, 'call', 300, 300),
+  act(4, 'PREFLOP', 4, 'call', 300, 300),
+  act(5, 'PREFLOP', 5, 'raise', 900, 900),
+  act(6, 'PREFLOP', 0, 'fold', 50, 0),
+  act(7, 'PREFLOP', 1, 'fold', 100, 0),
+  act(8, 'PREFLOP', 2, 'call', 900, 600),
+  act(9, 'PREFLOP', 3, 'fold', 300, 0),
+  act(10, 'PREFLOP', 4, 'call', 900, 600),
+  act(11, 'FLOP', 2, 'check', 0, 0),
+  act(12, 'FLOP', 4, 'bet', 1200, 1200),
+  act(13, 'FLOP', 5, 'call', 1200, 1200),
+  act(14, 'FLOP', 2, 'call', 1200, 1200),
+  act(15, 'TURN', 2, 'check', 0, 0),
+  act(16, 'TURN', 4, 'check', 0, 0),
+  act(17, 'TURN', 5, 'bet', 2400, 2400),
+  act(18, 'TURN', 2, 'fold', 0, 0),
+  act(19, 'TURN', 4, 'call', 2400, 2400),
+  act(20, 'RIVER', 4, 'check', 0, 0),
+  act(21, 'RIVER', 5, 'check', 0, 0),
+];
+const SIX_BOTS: Record<number, { name: string; bot: NonNullable<HandRecordV1['seats'][number]['bot']>; hole: [BotReveal['holeCards'][0], BotReveal['holeCards'][1]] }> = {
+  2: { name: 'Rocky', bot: { engine: 'rule', provider: null, model: null, label: 'Rocky', style: 'tight' }, hole: ['9c', '9d'] },
+  4: { name: 'GPT', bot: { engine: 'llm', provider: 'openai', model: 'gpt-5-mini', label: 'GPT', style: 'balanced' }, hole: ['Qs', 'Qd'] },
+  5: { name: 'Gemini', bot: { engine: 'llm', provider: 'gemini', model: 'gemini-3.8-flash', label: 'Gemini', style: 'aggressive' }, hole: ['Ah', 'Kh'] },
+};
+
+/**
+ * SIX with `thought(k)` for the k-th bot decision (in seat, then action order) and, when given, `chat(k)` as that
+ * decision's chat line. The hand itself never changes.
+ */
+export function sixWith(thought: (k: number) => string, chat?: (k: number) => string): HandRecordV1 {
+  let k = 0;
+  const botChat: HandRecordV1['botChat'] = [];
+  const botReveals: BotReveal[] = [2, 4, 5].map((seat) => {
+    const b = SIX_BOTS[seat]!;
+    const decisions = SIX_ACTIONS.filter((a) => a.seat === seat && a.type !== 'post_sb' && a.type !== 'post_bb').map((a) => d(a.i, a.street, a.type, a.to, thought(k++)));
+    const lines = chat === undefined ? [] : decisions.map((x, j) => ({ actionIndex: x.actionIndex, text: chat(k - decisions.length + j) }));
+    for (const l of lines) botChat.push({ seat, ...l });
+    return { seat, name: b.name, engine: b.bot.engine, provider: b.bot.provider, model: b.bot.model, style: b.bot.style, holeCards: b.hole, decisions, chat: lines };
+  });
+  return {
+    ...base,
+    id: 'hand-six-0007',
+    handId: 'hand-six-0007',
+    no: 30,
+    mode: 'friend',
+    lang: 'en',
+    table: { seatCount: 6, sb: 50, bb: 100, buttonSeat: 5, sbSeat: 0, bbSeat: 1 },
+    seats: [
+      { seat: 0, kind: 'me', name: 'Mina', bot: null, startStack: 10000 },
+      { seat: 1, kind: 'human', name: 'Jun', bot: null, startStack: 10000 },
+      { seat: 2, kind: 'bot', name: 'Rocky', bot: SIX_BOTS[2]!.bot, startStack: 10000 },
+      { seat: 3, kind: 'human', name: 'Sora', bot: null, startStack: 10000 },
+      { seat: 4, kind: 'bot', name: 'GPT', bot: SIX_BOTS[4]!.bot, startStack: 10000 },
+      { seat: 5, kind: 'bot', name: 'Gemini', bot: SIX_BOTS[5]!.bot, startStack: 10000 },
+    ],
+    me: { seat: 0, holeCards: ['7s', '2h'] },
+    actions: SIX_ACTIONS.map((a) => ({ ...a })),
+    board: ['Qh', 'Th', '4s', '6c', '2d'],
+    showdown: [
+      { seat: 4, cards: ['Qs', 'Qd'], rank: 'trips' },
+      { seat: 5, cards: ['Ah', 'Kh'], rank: 'high_card' },
+    ],
+    pots: [{ kind: 'main', amount: 11550, eligible: [4, 5], winners: [4], shares: [11550] }],
+    returned: [],
+    endStacks: [
+      { seat: 0, stack: 9950 },
+      { seat: 1, stack: 9900 },
+      { seat: 2, stack: 7900 },
+      { seat: 3, stack: 9700 },
+      { seat: 4, stack: 17050 },
+      { seat: 5, stack: 5500 },
+    ],
+    botReveals,
+    botChat,
+  };
+}
+
+/** SIX with short, readable thoughts: well under 2,000 characters, nothing trimmed. */
+export const SIX = sixWith((k) => `Decision ${k + 1}: the price is right here.`);
+
+/**
+ * WAR: heads-up min-raise war, hero (BTN/SB, seat 0) against a rule bot (seat 1), `stack` each (20,000 by default),
+ * all-in preflop: stack / 100 + 2 actions (202 by default; 49,800 gives 500, the record limit).
+ * `thought(k)` is the bot's k-th decision text; one bot chat line is added when `chat` is given.
+ */
+export function warWith(thought: (k: number) => string, chat?: string, stack = 20000): HandRecordV1 {
+  const actions: ActionLogEntry[] = [act(0, 'PREFLOP', 0, 'post_sb', 50, 50), act(1, 'PREFLOP', 1, 'post_bb', 100, 100)];
+  let to = 200;
+  let seat = 0;
+  const bet = [50, 100];
+  while (to < stack) {
+    actions.push(act(actions.length, 'PREFLOP', seat, 'raise', to, to - bet[seat]!));
+    bet[seat] = to;
+    to += 100;
+    seat = 1 - seat;
+  }
+  actions.push(act(actions.length, 'PREFLOP', seat, 'allin', stack, stack - bet[seat]!));
+  actions.push(act(actions.length, 'PREFLOP', 1 - seat, 'allin', stack, stack - bet[1 - seat]!));
+  let k = 0;
+  const decisions = actions.filter((a) => a.seat === 1 && a.type !== 'post_bb').map((a) => d(a.i, a.street, a.type, a.to, thought(k++)));
+  const last = decisions[decisions.length - 1]!.actionIndex;
+  const hero: HandRecordV1['showdown'][number] = { seat: 0, cards: ['Qc', 'Qh'], rank: 'pair' };
+  const bot: HandRecordV1['showdown'][number] = { seat: 1, cards: ['Ad', 'Kd'], rank: 'high_card' };
+  return {
+    ...base,
+    id: 'hand-war-0008',
+    handId: 'hand-war-0008',
+    no: 77,
+    mode: 'practice',
+    lang: 'en',
+    table: { seatCount: 2, sb: 50, bb: 100, buttonSeat: 0, sbSeat: 0, bbSeat: 1 },
+    seats: [
+      { seat: 0, kind: 'me', name: 'Mina', bot: null, startStack: stack },
+      { seat: 1, kind: 'bot', name: 'Rule A', bot: { engine: 'rule', provider: null, model: null, label: 'Rule A', style: 'aggressive' }, startStack: stack },
+    ],
+    me: { seat: 0, holeCards: ['Qc', 'Qh'] },
+    actions,
+    board: ['3h', '8c', 'Ts', '4d', '6s'],
+    // The last aggressor (the seat that went all-in first) shows first.
+    showdown: seat === 0 ? [hero, bot] : [bot, hero],
+    pots: [{ kind: 'main', amount: 2 * stack, eligible: [0, 1], winners: [0], shares: [2 * stack] }],
+    returned: [],
+    endStacks: [
+      { seat: 0, stack: 2 * stack },
+      { seat: 1, stack: 0 },
+    ],
+    botReveals: [
+      {
+        seat: 1,
+        name: 'Rule A',
+        engine: 'rule',
+        provider: null,
+        model: null,
+        style: 'aggressive',
+        holeCards: ['Ad', 'Kd'],
+        decisions,
+        chat: chat === undefined ? [] : [{ actionIndex: last, text: chat }],
+      },
+    ],
+    botChat: chat === undefined ? [] : [{ seat: 1, actionIndex: last, text: chat }],
+  };
+}
+
+export const RECORDS = { EXAMPLE, LONG, SHORT, ARENA, HEADSUP, SIDEPOTS, SIX };

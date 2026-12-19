@@ -59,8 +59,8 @@ describe('contract types (bot.io.v1, api.analysis.v1)', () => {
     expectTypeOf<AbortSignalLike['aborted']>().toEqualTypeOf<boolean>();
   });
 
-  it('keeps the R0-L5 public surface', () => {
-    expect(Object.keys(api).sort()).toEqual(['DISPLAY_EXACT_LIMIT', 'computeMetrics', 'decideRuleBot']);
+  it('keeps the R0-L5 public surface (+ 4-2: metricsAt A-ANL-METRICS-RECORD, filterCoaching A-ANL-VERIFY)', () => {
+    expect(Object.keys(api).sort()).toEqual(['DISPLAY_EXACT_LIMIT', 'computeMetrics', 'decideRuleBot', 'filterCoaching', 'metricsAt']);
     expectTypeOf<PlayerView>().toExtend<MetricsView>();
     expectTypeOf<Parameters<typeof computeMetrics>[0]>().toEqualTypeOf<MetricsView>();
     expectTypeOf<BotInput['myPriorThoughts'][number]['action']>().toEqualTypeOf<EngineActionType>();

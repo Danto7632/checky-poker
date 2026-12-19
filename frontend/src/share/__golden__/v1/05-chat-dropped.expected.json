@@ -1,0 +1,673 @@
+{
+ "v": 1,
+ "id": "shared:rXvYkbWVKsw-vc0597T1s_",
+ "handId": "shared:rXvYkbWVKsw-vc0597T1s_",
+ "no": null,
+ "mode": "shared",
+ "lang": "en",
+ "table": {
+  "seatCount": 6,
+  "sb": 50,
+  "bb": 100,
+  "buttonSeat": 5,
+  "sbSeat": 0,
+  "bbSeat": 1
+ },
+ "seats": [
+  {
+   "seat": 0,
+   "kind": "me",
+   "name": "Hero",
+   "bot": null,
+   "startStack": 10000
+  },
+  {
+   "seat": 1,
+   "kind": "human",
+   "name": "Player A",
+   "bot": null,
+   "startStack": 10000
+  },
+  {
+   "seat": 2,
+   "kind": "bot",
+   "name": "Rocky",
+   "bot": {
+    "engine": "rule",
+    "provider": null,
+    "model": null,
+    "label": "Rocky",
+    "style": "tight"
+   },
+   "startStack": 10000
+  },
+  {
+   "seat": 3,
+   "kind": "human",
+   "name": "Player B",
+   "bot": null,
+   "startStack": 10000
+  },
+  {
+   "seat": 4,
+   "kind": "bot",
+   "name": "GPT",
+   "bot": {
+    "engine": "llm",
+    "provider": "openai",
+    "model": null,
+    "label": "GPT",
+    "style": "balanced"
+   },
+   "startStack": 10000
+  },
+  {
+   "seat": 5,
+   "kind": "bot",
+   "name": "Gemini",
+   "bot": {
+    "engine": "llm",
+    "provider": "gemini",
+    "model": null,
+    "label": "Gemini",
+    "style": "aggressive"
+   },
+   "startStack": 10000
+  }
+ ],
+ "me": {
+  "seat": 0,
+  "holeCards": [
+   "7s",
+   "2h"
+  ]
+ },
+ "actions": [
+  {
+   "i": 0,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "post_sb",
+   "to": 50,
+   "added": 50
+  },
+  {
+   "i": 1,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "post_bb",
+   "to": 100,
+   "added": 100
+  },
+  {
+   "i": 2,
+   "street": "PREFLOP",
+   "seat": 2,
+   "type": "raise",
+   "to": 300,
+   "added": 300
+  },
+  {
+   "i": 3,
+   "street": "PREFLOP",
+   "seat": 3,
+   "type": "call",
+   "to": 300,
+   "added": 300
+  },
+  {
+   "i": 4,
+   "street": "PREFLOP",
+   "seat": 4,
+   "type": "call",
+   "to": 300,
+   "added": 300
+  },
+  {
+   "i": 5,
+   "street": "PREFLOP",
+   "seat": 5,
+   "type": "raise",
+   "to": 900,
+   "added": 900
+  },
+  {
+   "i": 6,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "fold",
+   "to": 50,
+   "added": 0
+  },
+  {
+   "i": 7,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "fold",
+   "to": 100,
+   "added": 0
+  },
+  {
+   "i": 8,
+   "street": "PREFLOP",
+   "seat": 2,
+   "type": "call",
+   "to": 900,
+   "added": 600
+  },
+  {
+   "i": 9,
+   "street": "PREFLOP",
+   "seat": 3,
+   "type": "fold",
+   "to": 300,
+   "added": 0
+  },
+  {
+   "i": 10,
+   "street": "PREFLOP",
+   "seat": 4,
+   "type": "call",
+   "to": 900,
+   "added": 600
+  },
+  {
+   "i": 11,
+   "street": "FLOP",
+   "seat": 2,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 12,
+   "street": "FLOP",
+   "seat": 4,
+   "type": "bet",
+   "to": 1200,
+   "added": 1200
+  },
+  {
+   "i": 13,
+   "street": "FLOP",
+   "seat": 5,
+   "type": "call",
+   "to": 1200,
+   "added": 1200
+  },
+  {
+   "i": 14,
+   "street": "FLOP",
+   "seat": 2,
+   "type": "call",
+   "to": 1200,
+   "added": 1200
+  },
+  {
+   "i": 15,
+   "street": "TURN",
+   "seat": 2,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 16,
+   "street": "TURN",
+   "seat": 4,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 17,
+   "street": "TURN",
+   "seat": 5,
+   "type": "bet",
+   "to": 2400,
+   "added": 2400
+  },
+  {
+   "i": 18,
+   "street": "TURN",
+   "seat": 2,
+   "type": "fold",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 19,
+   "street": "TURN",
+   "seat": 4,
+   "type": "call",
+   "to": 2400,
+   "added": 2400
+  },
+  {
+   "i": 20,
+   "street": "RIVER",
+   "seat": 4,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 21,
+   "street": "RIVER",
+   "seat": 5,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  }
+ ],
+ "board": [
+  "Qh",
+  "Th",
+  "4s",
+  "6c",
+  "2d"
+ ],
+ "showdown": [
+  {
+   "seat": 4,
+   "cards": [
+    "Qs",
+    "Qd"
+   ],
+   "rank": "trips"
+  },
+  {
+   "seat": 5,
+   "cards": [
+    "Ah",
+    "Kh"
+   ],
+   "rank": "high_card"
+  }
+ ],
+ "pots": [
+  {
+   "kind": "main",
+   "amount": 11550,
+   "eligible": [
+    4,
+    5
+   ],
+   "winners": [
+    4
+   ],
+   "shares": [
+    11550
+   ]
+  }
+ ],
+ "returned": [],
+ "endStacks": [
+  {
+   "seat": 0,
+   "stack": 9950
+  },
+  {
+   "seat": 1,
+   "stack": 9900
+  },
+  {
+   "seat": 2,
+   "stack": 7900
+  },
+  {
+   "seat": 3,
+   "stack": 9700
+  },
+  {
+   "seat": 4,
+   "stack": 17050
+  },
+  {
+   "seat": 5,
+   "stack": 5500
+  }
+ ],
+ "botReveals": [
+  {
+   "seat": 2,
+   "name": "Rocky",
+   "engine": "rule",
+   "provider": null,
+   "model": null,
+   "style": "tight",
+   "holeCards": [
+    "9c",
+    "9d"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 2,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 300,
+     "thought": "ok 0",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 8,
+     "street": "PREFLOP",
+     "action": "call",
+     "amount": 900,
+     "thought": "ok 1",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 11,
+     "street": "FLOP",
+     "action": "check",
+     "amount": 0,
+     "thought": "ok 2",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 14,
+     "street": "FLOP",
+     "action": "call",
+     "amount": 1200,
+     "thought": "ok 3",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 15,
+     "street": "TURN",
+     "action": "check",
+     "amount": 0,
+     "thought": "ok 4",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 18,
+     "street": "TURN",
+     "action": "fold",
+     "amount": 0,
+     "thought": "ok 5",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": [
+    {
+     "actionIndex": 11,
+     "text": "sekgf emvie yuauv fsoeo iwwyy akcld rlekg kmuue icgig ouloi mliwq qaykq hxpcq ewpqc oyuzn vpvjf eimyo ttmcy kphgs sxmeq "
+    },
+    {
+     "actionIndex": 14,
+     "text": "mavbe eiesm sibmm sslrb vlqud nhxlv ndhec ikxei yuiwy doeue osafr oplvh lfiey eusio wsywq egjiq esyqi xyugw ystpj fvbbo "
+    },
+    {
+     "actionIndex": 15,
+     "text": "bqacl jjmgk bzxmo qqwyh xayea oaqyq ecsew ysmoy bvjfv xrxrj dvgsa qyyei ueoyw bfwio kfdkw iaacw amuss wmbfn ekyuw wtgqy "
+    },
+    {
+     "actionIndex": 18,
+     "text": "vnpht fzooc yctjb xpzyq aaeqk htbjh keyui qjtes qdnvn rdnhj emyeh uqwms muees ligks woiks ypnbb zjzzu fxtdh okcgy uouzp "
+    }
+   ]
+  },
+  {
+   "seat": 4,
+   "name": "GPT",
+   "engine": "llm",
+   "provider": "openai",
+   "model": null,
+   "style": "balanced",
+   "holeCards": [
+    "Qs",
+    "Qd"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 4,
+     "street": "PREFLOP",
+     "action": "call",
+     "amount": 300,
+     "thought": "ok 6",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 10,
+     "street": "PREFLOP",
+     "action": "call",
+     "amount": 900,
+     "thought": "ok 7",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 12,
+     "street": "FLOP",
+     "action": "bet",
+     "amount": 1200,
+     "thought": "ok 8",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 16,
+     "street": "TURN",
+     "action": "check",
+     "amount": 0,
+     "thought": "ok 9",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 19,
+     "street": "TURN",
+     "action": "call",
+     "amount": 2400,
+     "thought": "ok 10",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 20,
+     "street": "RIVER",
+     "action": "check",
+     "amount": 0,
+     "thought": "ok 11",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": [
+    {
+     "actionIndex": 4,
+     "text": "kdxlt gkest pvvtb hlvsk ufrha imuec sufpr vkuuc oiyky cacku pbosg estmp ptlpv vtdvr boumw koouj pasoq echjr vfflr wcokc "
+    },
+    {
+     "actionIndex": 10,
+     "text": "ezlks syqvx likav lbwgq ewsah trjpx ttxjj jbnzj pltxq uaoye yokkw suwfb zngei gcfhq onrto coqia cjzln nrddw sawmc asyvh "
+    },
+    {
+     "actionIndex": 12,
+     "text": "sqaoe aegzn lhrtg mzbmu qbjos ggzvv bwxss bppjv ekieq goigo ivllh faocd xbnrq vrjtm squsi semgq csgvv rfpkw mogma wuymk "
+    },
+    {
+     "actionIndex": 16,
+     "text": "nmosw iwruo uggwm gcfpq aguca kcsqc saqmg wivzh vlpnv draoa lhrum iphzb ygkak ttzpt jjryk ducca ginnb hjyse thrrb jdhth "
+    },
+    {
+     "actionIndex": 19,
+     "text": "bddxs uoapv jmcyi fgunu ygscu xrfln rdxhj eiwwk mbbjd vdfdv trrnp dnfli kjnxy cwztb vjhnj znfhw icoeo qqzht hqwgm louar "
+    },
+    {
+     "actionIndex": 20,
+     "text": "wzlco mjpuq ueqwe ibtvh zrlxs qacyk agvht jxtll zambx lzwwy syyau vjrjw cqojd jnrvd dagku tbzjc kiems owquq qikce oiujp "
+    }
+   ]
+  },
+  {
+   "seat": 5,
+   "name": "Gemini",
+   "engine": "llm",
+   "provider": "gemini",
+   "model": null,
+   "style": "aggressive",
+   "holeCards": [
+    "Ah",
+    "Kh"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 5,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 900,
+     "thought": "ok 12",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 13,
+     "street": "FLOP",
+     "action": "call",
+     "amount": 1200,
+     "thought": "ok 13",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 17,
+     "street": "TURN",
+     "action": "bet",
+     "amount": 2400,
+     "thought": "ok 14",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 21,
+     "street": "RIVER",
+     "action": "check",
+     "amount": 0,
+     "thought": "ok 15",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": [
+    {
+     "actionIndex": 5,
+     "text": "kqaga xjyen gqmqe ipvlv xrdrn nlhry ufaoy uolpx dxjmi uguai ieplh hnrdl fjcee ppces plpjj jkccu aqakw gjnfp pzljl nfpgi "
+    },
+    {
+     "actionIndex": 13,
+     "text": "fmiea sactm cmuda wwuus eqfgs btzjx phwua uugce eiyso eokqd txtpg wkgie mqmmi osyso uakim ndvpw kekrj kajqs xjxag wkqge "
+    },
+    {
+     "actionIndex": 17,
+     "text": "tddjl lgayt taguw uqmwv xfpvj jbnwc gxzzp jzouy ghbxl ukbzq aqcoz dxpcw hdumc dzzzn ldnui uwxbi quspd nxvjb zrbfr aeeeo "
+    },
+    {
+     "actionIndex": 21,
+     "text": "nzlhl prxtp xdfjz pxmws jpbtk quidj kkcwu wwoyo wkpdj hfxxm cedtp qeyaw ctzfz ygtjf zbwgu wpnzv jrdrk ygmga deekj lqguw "
+    }
+   ]
+  }
+ ],
+ "botChat": [
+  {
+   "seat": 2,
+   "actionIndex": 11,
+   "text": "sekgf emvie yuauv fsoeo iwwyy akcld rlekg kmuue icgig ouloi mliwq qaykq hxpcq ewpqc oyuzn vpvjf eimyo ttmcy kphgs sxmeq "
+  },
+  {
+   "seat": 2,
+   "actionIndex": 14,
+   "text": "mavbe eiesm sibmm sslrb vlqud nhxlv ndhec ikxei yuiwy doeue osafr oplvh lfiey eusio wsywq egjiq esyqi xyugw ystpj fvbbo "
+  },
+  {
+   "seat": 2,
+   "actionIndex": 15,
+   "text": "bqacl jjmgk bzxmo qqwyh xayea oaqyq ecsew ysmoy bvjfv xrxrj dvgsa qyyei ueoyw bfwio kfdkw iaacw amuss wmbfn ekyuw wtgqy "
+  },
+  {
+   "seat": 2,
+   "actionIndex": 18,
+   "text": "vnpht fzooc yctjb xpzyq aaeqk htbjh keyui qjtes qdnvn rdnhj emyeh uqwms muees ligks woiks ypnbb zjzzu fxtdh okcgy uouzp "
+  },
+  {
+   "seat": 4,
+   "actionIndex": 4,
+   "text": "kdxlt gkest pvvtb hlvsk ufrha imuec sufpr vkuuc oiyky cacku pbosg estmp ptlpv vtdvr boumw koouj pasoq echjr vfflr wcokc "
+  },
+  {
+   "seat": 4,
+   "actionIndex": 10,
+   "text": "ezlks syqvx likav lbwgq ewsah trjpx ttxjj jbnzj pltxq uaoye yokkw suwfb zngei gcfhq onrto coqia cjzln nrddw sawmc asyvh "
+  },
+  {
+   "seat": 4,
+   "actionIndex": 12,
+   "text": "sqaoe aegzn lhrtg mzbmu qbjos ggzvv bwxss bppjv ekieq goigo ivllh faocd xbnrq vrjtm squsi semgq csgvv rfpkw mogma wuymk "
+  },
+  {
+   "seat": 4,
+   "actionIndex": 16,
+   "text": "nmosw iwruo uggwm gcfpq aguca kcsqc saqmg wivzh vlpnv draoa lhrum iphzb ygkak ttzpt jjryk ducca ginnb hjyse thrrb jdhth "
+  },
+  {
+   "seat": 4,
+   "actionIndex": 19,
+   "text": "bddxs uoapv jmcyi fgunu ygscu xrfln rdxhj eiwwk mbbjd vdfdv trrnp dnfli kjnxy cwztb vjhnj znfhw icoeo qqzht hqwgm louar "
+  },
+  {
+   "seat": 4,
+   "actionIndex": 20,
+   "text": "wzlco mjpuq ueqwe ibtvh zrlxs qacyk agvht jxtll zambx lzwwy syyau vjrjw cqojd jnrvd dagku tbzjc kiems owquq qikce oiujp "
+  },
+  {
+   "seat": 5,
+   "actionIndex": 5,
+   "text": "kqaga xjyen gqmqe ipvlv xrdrn nlhry ufaoy uolpx dxjmi uguai ieplh hnrdl fjcee ppces plpjj jkccu aqakw gjnfp pzljl nfpgi "
+  },
+  {
+   "seat": 5,
+   "actionIndex": 13,
+   "text": "fmiea sactm cmuda wwuus eqfgs btzjx phwua uugce eiyso eokqd txtpg wkgie mqmmi osyso uakim ndvpw kekrj kajqs xjxag wkqge "
+  },
+  {
+   "seat": 5,
+   "actionIndex": 17,
+   "text": "tddjl lgayt taguw uqmwv xfpvj jbnwc gxzzp jzouy ghbxl ukbzq aqcoz dxpcw hdumc dzzzn ldnui uwxbi quspd nxvjb zrbfr aeeeo "
+  },
+  {
+   "seat": 5,
+   "actionIndex": 21,
+   "text": "nzlhl prxtp xdfjz pxmws jpbtk quidj kkcwu wwoyo wkpdj hfxxm cedtp qeyaw ctzfz ygtjf zbwgu wpnzv jrdrk ygmga deekj lqguw "
+  }
+ ],
+ "coaching": null,
+ "shared": {
+  "anonymized": true
+ }
+}

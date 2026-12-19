@@ -1,6 +1,8 @@
-// computeMetricsAsync (A-AI-METRICS-ASYNC, I-08): main-thread client of the metrics Worker.
+// computeMetricsAsync (A-AI-METRICS-ASYNC, I-08) and computeMetricsAtAsync (A-AI-METRICS-AT-ASYNC, story 4-2):
+// main-thread client of the metrics Worker. The app never imports analysis as a value and never holds an Rng
+// (M43-01): live views and review records are both computed in the Worker.
 //
-// - One Worker per tab, shared by every table. prewarmMetrics() spawns it ahead of use (PR-01 calls it while the
+// - One Worker per tab, shared by every table and the review screen (one client, one request line). prewarmMetrics() spawns it ahead of use (PR-01 calls it while the
 //   page is online, lead review 2 R0-L12), so LiveOdds works on a table first opened offline; otherwise the first
 //   compute spawns it. A spawn that throws leaves no port behind, and a Worker that fails (error / messageerror,
 //   e.g. its script did not load) is dropped; either way the next call spawns again.
@@ -8,8 +10,9 @@
 //   script runs, lead review 4 R0-L35) and false if the spawn throws or the Worker fails first; the PR-01 offline
 //   line waits for true. The ready message has no reqId, so it never touches the pending compute.
 // - compute() never throws: a spawn failure comes back as a rejected promise, because LiveOdds calls it in an effect.
-// - Only the latest request counts: a new request rejects the previous promise with AbortError and that
-//   request's reply is ignored when it arrives (LiveOdds only ever wants the number for the current view).
+// - Only the latest request counts, whichever kind it is: a new request rejects the previous promise with
+//   AbortError and that request's reply is ignored when it arrives (LiveOdds only ever wants the number for the
+//   current view, CalcGrid the one for the selected decision; the two are never on screen together).
 // - A reply slower than the display budget (500 ms, api.analysis.v1 A-ANL-METRICS budget) is logged silently as
 //   E-ANL-SLOW with its duration; the user just sees "calculating" a little longer (exceptions.md 2.8).
 // - Replies are structured clones (`unknown`) and are shape-checked before they reach the screen. A message
@@ -26,7 +29,7 @@
 // offline line never drawn, or LiveOdds stuck on "calculating", on a working connection.
 import type { DecisionMetrics, MetricsPrecision, MetricsView } from '@checky/analysis';
 import { debugLog } from '@/config';
-import type { MetricsRequest } from './metrics.worker';
+import type { MetricsRequest, ReviewRecord } from './metrics.worker';
 
 /** What the client needs from a Worker; tests pass a fake. */
 export interface MetricsPort {
@@ -137,23 +140,31 @@ export function createMetricsClient(spawn: () => MetricsPort, now: () => number 
       return ready;
     },
     compute(view: MetricsView, precision: MetricsPrecision): Promise<DecisionMetrics> {
-      let live: MetricsPort;
-      try {
-        live = ensurePort();
-      } catch (cause) {
-        // Nothing can be pending here: a pending request always has a live port, and fail() clears both together.
-        return Promise.reject(new Error('metrics worker failed', { cause }));
-      }
-      pending?.reject(new DOMException('Superseded by a newer metrics request.', 'AbortError'));
-      const reqId = nextId;
-      nextId += 1;
-      const promise = new Promise<DecisionMetrics>((resolve, reject) => {
-        pending = { reqId, startedMs: now(), resolve, reject };
-      });
-      live.post({ reqId, kind: 'view', view, precision });
-      return promise;
+      return request((reqId) => ({ reqId, kind: 'view', view, precision }));
+    },
+    /** metricsAt(record, actionIndex) in the Worker (display precision). Same request line as compute(). */
+    computeAt(record: ReviewRecord, actionIndex: number): Promise<DecisionMetrics> {
+      return request((reqId) => ({ reqId, kind: 'record', record, actionIndex }));
     },
   };
+
+  function request(message: (reqId: number) => MetricsRequest): Promise<DecisionMetrics> {
+    let live: MetricsPort;
+    try {
+      live = ensurePort();
+    } catch (cause) {
+      // Nothing can be pending here: a pending request always has a live port, and fail() clears both together.
+      return Promise.reject(new Error('metrics worker failed', { cause }));
+    }
+    pending?.reject(new DOMException('Superseded by a newer metrics request.', 'AbortError'));
+    const reqId = nextId;
+    nextId += 1;
+    const promise = new Promise<DecisionMetrics>((resolve, reject) => {
+      pending = { reqId, startedMs: now(), resolve, reject };
+    });
+    live.post(message(reqId));
+    return promise;
+  }
 }
 
 function spawnWorker(): MetricsPort {
@@ -180,6 +191,16 @@ function sharedClient(): ReturnType<typeof createMetricsClient> {
 /** Screen-side metrics for the viewer's own view. Rejects with AbortError when a newer request supersedes it. */
 export function computeMetricsAsync(view: MetricsView, precision: MetricsPrecision): Promise<DecisionMetrics> {
   return sharedClient().compute(view, precision);
+}
+
+/**
+ * Review metrics (V-02 CalcGrid) for my decision `actionIndex` of a hand record: metricsAt at display precision in
+ * the tab's metrics Worker, sampled per decision from the record id (rng.ts createDecisionRng — the same estimate
+ * coach() quotes). Rejects with AbortError when a newer request of either kind supersedes it, and with an Error when
+ * the Worker cannot start or refuses the request (not one of my decisions, a malformed record).
+ */
+export function computeMetricsAtAsync(record: ReviewRecord, actionIndex: number): Promise<DecisionMetrics> {
+  return sharedClient().computeAt(record, actionIndex);
 }
 
 /**

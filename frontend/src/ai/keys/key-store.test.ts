@@ -4,6 +4,7 @@
 // module per case because the memory fallback is module state. Every key below is a made-up test value (K7).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLlmBotDecider } from '../bot/llm-decider';
+import { models } from '../models.config';
 import { chat } from '../providers/chat';
 import { testConnection } from '../providers/test-connection';
 import { createMockFetch } from '../testing/mock-provider';
@@ -334,5 +335,147 @@ describe('keyFingerprint (3-2 D-S15: unblock a bot when its key changes)', () =>
     keys.set('local', '', { remember: false, endpoint: 'http://127.0.0.1:11434/v1' });
     expect(keyFingerprint('local')).not.toBe(l1);
     expect(String(keyFingerprint('openai'))).not.toContain('TEST');
+  });
+});
+
+// R3-L5 (SEC-R3-04): the "Other model…" field refuses key-shaped text. Fake keys are assembled at run time from a
+// prefix and filler, so no complete key shape is a literal in this file (a secret scanner would rightly flag one);
+// each carries TEST. The real lengths are what matter: legacy OpenAI 51, Gemini 39, Anthropic 108 (over the 100
+// the field allows, so the cut value is checked too).
+describe('looksLikeApiKey (R3-L5)', () => {
+  const { looksLikeApiKey } = staticStore;
+  const fake = (prefix: string, length: number): string => `${prefix}TEST${'x7Q_'.repeat(40)}`.slice(0, length);
+  const SHAPES: Record<string, string> = {
+    'OpenAI legacy (sk- + 48)': fake('sk-', 51),
+    'OpenAI project key': fake('sk-proj-', 164),
+    'OpenAI service account key': fake('sk-svcacct-', 164),
+    'OpenAI admin key': fake('sk-admin-', 140),
+    'Anthropic key': fake('sk-ant-api03-', 108),
+    'Gemini key (AIza + 35)': fake('AIza', 39),
+  };
+
+  it.each(Object.entries(SHAPES))('%s is a key alone, cut to the 100-character field, and inside other text', (_, key) => {
+    for (const text of [key, key.slice(0, 100), `"${key}"`, `Bearer ${key}`, `  ${key}\n`, `model=${key}`, `my key: ${key} thanks`]) {
+      expect(looksLikeApiKey(text), text).toBe(true);
+    }
+  });
+
+  // The ids a user types into "Other model…" (picker ids, dated ids, Ollama tags, Hugging Face paths, a fine-tune
+  // id), long ids up to the 100-character limit, and words that contain "sk-" or "AIza" without being a key.
+  const ORDINARY = [
+    ...(['openai', 'anthropic', 'gemini', 'local'] as const).flatMap((p) => models.list(p).map((m) => m.id)),
+    'gpt-5-mini',
+    'gpt-4o-2024-08-06',
+    'o3-mini',
+    'o4-mini-deep-research-2025-06-26',
+    'chatgpt-4o-latest',
+    'ft:gpt-4o-mini-2024-07-18:my-org:custom-suffix:AbC12xYz',
+    'claude-3-5-sonnet-20241022',
+    'claude-opus-4-1-20250805',
+    'gemini-2.5-pro-preview-06-05',
+    'models/gemini-2.0-flash-001',
+    'llama3.1:8b',
+    'qwen2.5-coder:32b-instruct-q4_K_M',
+    'deepseek-r1:70b',
+    'gpt-oss:120b',
+    'hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M',
+    'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+    'mistral-large-latest',
+    'sky-t1-32b-preview',
+    `llama3@sha256:${'0123456789abcdef'.repeat(4)}`,
+    'task-specific-classifier-v2-0000000000',
+    'risk-averse-finetune-2025-01-01-abcdefgh',
+    `k${fake('AIza', 39)}`,
+    'クロード',
+    'a'.repeat(100),
+    '',
+  ];
+
+  it('no ordinary model id (picker list, dated and tagged ids, paths, near misses) looks like a key', () => {
+    expect(ORDINARY.filter((id) => looksLikeApiKey(id))).toEqual([]);
+    expect(ORDINARY.length).toBeGreaterThan(25); // the picker ids were really included
+  });
+
+  it('the floor of each shape: one character short is not a key', () => {
+    expect(looksLikeApiKey(fake('sk-', 23))).toBe(true); // sk- + 20
+    expect(looksLikeApiKey(fake('sk-', 22))).toBe(false); // sk- + 19
+    expect(looksLikeApiKey(fake('AIza', 39))).toBe(true);
+    expect(looksLikeApiKey(fake('AIza', 38))).toBe(false); // AIza + 34
+    expect(looksLikeApiKey(`x${fake('sk-', 51)}`)).toBe(false); // glued to a word: not a key prefix
+  });
+
+  it('reads no stored key: the answer is the same with a key saved and without', async () => {
+    const { keys: store, looksLikeApiKey: shape } = await fresh();
+    const saved = fake('sk-', 51);
+    expect(shape('gpt-5-mini')).toBe(false);
+    store.set('openai', saved, { remember: false });
+    expect(shape('gpt-5-mini')).toBe(false);
+    expect(shape(saved)).toBe(true);
+    store.wipeAll();
+    expect(shape(saved)).toBe(true);
+  });
+});
+
+// R3-L8 (SEC-R3-08): another tab's "Delete everything" reaches this tab's keys. storage posts {type: 'storage.wiped'}
+// on BroadcastChannel 'checky' when its wipeAll resolves (backend.md section 0); this tab's sessionStorage keys and
+// memory copies are reachable only from here, so the key store wipes them when it hears that message.
+describe('wipe message from another tab (R3-L8)', () => {
+  /** A key in each place this tab can hold one: sessionStorage (remember off), localStorage, page memory. */
+  function holdKeys(keys: typeof staticStore.keys): void {
+    keys.set('openai', FAKE, { remember: false });
+    keys.set('anthropic', 'sk-ant-TEST-111111111111abcd', { remember: true });
+    sessionStorage.refuse = 'QuotaExceededError';
+    expect(keys.set('gemini', 'AIzaTEST2222222222222efgh', { remember: false }).ok).toBe(false); // memory only
+    sessionStorage.refuse = null;
+    sessionStorage.setItem('cp.session.v1', '{"role":"guest","code":"X"}');
+    expect(keys.list().map((k) => k.provider)).toEqual(['openai', 'anthropic', 'gemini']);
+  }
+
+  it('the wipe message clears memory and both areas; nothing else on the channel does anything', async () => {
+    const { keys, onWipeMessage } = await fresh();
+    holdKeys(keys);
+    for (const other of [null, undefined, 'storage.wiped', ['storage.wiped'], {}, { type: 'storage.wipe' }, { type: 'STORAGE.WIPED' }, { kind: 'storage.wiped' }, { type: 1 }]) {
+      onWipeMessage(other);
+      expect(keys.list(), JSON.stringify(other)).toHaveLength(3);
+    }
+    onWipeMessage({ type: 'storage.wiped' });
+    expect(keys.list()).toEqual([]);
+    expect([...sessionStorage.keys(), ...localStorage.keys()].filter((k) => k.startsWith(K))).toEqual([]);
+    expect(sessionStorage.getItem('cp.session.v1')).not.toBeNull(); // not ours: the app's session entry is storage's
+    expect(() => onWipeMessage({ type: 'storage.wiped' })).not.toThrow(); // idempotent
+  });
+
+  it('a browser without BroadcastChannel, or one whose constructor throws, still loads the key store', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const a = await fresh();
+    a.keys.set('openai', FAKE, { remember: false });
+    expect(a.keys.list()).toHaveLength(1);
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        constructor() {
+          throw new DOMException('denied', 'SecurityError');
+        }
+      },
+    );
+    const b = await fresh();
+    expect(b.keys.list()).toHaveLength(1);
+    b.keys.wipeAll();
+    expect(b.keys.list()).toEqual([]);
+  });
+
+  // Last in the file on purpose: every module instance fresh() made above listens too, and one of them may hear
+  // this post after the test ends; nothing runs after it to be disturbed.
+  it('a real post on BroadcastChannel("checky") from another tab wipes this tab (listening from module load)', async () => {
+    const { keys } = await fresh();
+    holdKeys(keys);
+    const otherTab = new BroadcastChannel('checky');
+    try {
+      otherTab.postMessage({ type: 'storage.wiped' });
+      await vi.waitFor(() => expect(keys.list()).toEqual([]));
+      expect([...sessionStorage.keys(), ...localStorage.keys()].filter((k) => k.startsWith(K))).toEqual([]);
+    } finally {
+      otherTab.close();
+    }
   });
 });

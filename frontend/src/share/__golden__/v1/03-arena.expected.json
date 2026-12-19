@@ -1,0 +1,351 @@
+{
+ "v": 1,
+ "id": "shared:Eu_c1OqrzuHSJz-QnpLQXO",
+ "handId": "shared:Eu_c1OqrzuHSJz-QnpLQXO",
+ "no": null,
+ "mode": "shared",
+ "lang": "en",
+ "table": {
+  "seatCount": 4,
+  "sb": 50,
+  "bb": 100,
+  "buttonSeat": 3,
+  "sbSeat": 0,
+  "bbSeat": 1
+ },
+ "seats": [
+  {
+   "seat": 0,
+   "kind": "bot",
+   "name": "Rule B",
+   "bot": {
+    "engine": "rule",
+    "provider": null,
+    "model": null,
+    "label": "Rule B",
+    "style": "balanced"
+   },
+   "startStack": 10000
+  },
+  {
+   "seat": 1,
+   "kind": "bot",
+   "name": "Claude",
+   "bot": {
+    "engine": "llm",
+    "provider": "anthropic",
+    "model": null,
+    "label": "Claude",
+    "style": "aggressive"
+   },
+   "startStack": 10000
+  },
+  {
+   "seat": 2,
+   "kind": "bot",
+   "name": "Rule T",
+   "bot": {
+    "engine": "rule",
+    "provider": null,
+    "model": null,
+    "label": "Rule T",
+    "style": "tight"
+   },
+   "startStack": 10000
+  },
+  {
+   "seat": 3,
+   "kind": "bot",
+   "name": "Gemini",
+   "bot": {
+    "engine": "llm",
+    "provider": "gemini",
+    "model": null,
+    "label": "Gemini",
+    "style": "balanced"
+   },
+   "startStack": 10000
+  }
+ ],
+ "me": {
+  "seat": null,
+  "holeCards": null
+ },
+ "actions": [
+  {
+   "i": 0,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "post_sb",
+   "to": 50,
+   "added": 50
+  },
+  {
+   "i": 1,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "post_bb",
+   "to": 100,
+   "added": 100
+  },
+  {
+   "i": 2,
+   "street": "PREFLOP",
+   "seat": 2,
+   "type": "fold",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 3,
+   "street": "PREFLOP",
+   "seat": 3,
+   "type": "fold",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 4,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "call",
+   "to": 100,
+   "added": 50
+  },
+  {
+   "i": 5,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "check",
+   "to": 100,
+   "added": 0
+  },
+  {
+   "i": 6,
+   "street": "FLOP",
+   "seat": 0,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 7,
+   "street": "FLOP",
+   "seat": 1,
+   "type": "bet",
+   "to": 100,
+   "added": 100
+  },
+  {
+   "i": 8,
+   "street": "FLOP",
+   "seat": 0,
+   "type": "fold",
+   "to": 0,
+   "added": 0
+  }
+ ],
+ "board": [
+  "Td",
+  "8h",
+  "3c"
+ ],
+ "showdown": [],
+ "pots": [
+  {
+   "kind": "main",
+   "amount": 200,
+   "eligible": [
+    1
+   ],
+   "winners": [
+    1
+   ],
+   "shares": [
+    200
+   ]
+  }
+ ],
+ "returned": [
+  {
+   "seat": 1,
+   "amount": 100
+  }
+ ],
+ "endStacks": [
+  {
+   "seat": 0,
+   "stack": 9900
+  },
+  {
+   "seat": 1,
+   "stack": 10100
+  },
+  {
+   "seat": 2,
+   "stack": 10000
+  },
+  {
+   "seat": 3,
+   "stack": 10000
+  }
+ ],
+ "botReveals": [
+  {
+   "seat": 0,
+   "name": "Rule B",
+   "engine": "rule",
+   "provider": null,
+   "model": null,
+   "style": "balanced",
+   "holeCards": [
+    "Jh",
+    "9h"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 4,
+     "street": "PREFLOP",
+     "action": "call",
+     "amount": 100,
+     "thought": "Completing the small blind.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 6,
+     "street": "FLOP",
+     "action": "check",
+     "amount": 0,
+     "thought": "Checking a draw.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 8,
+     "street": "FLOP",
+     "action": "fold",
+     "amount": 0,
+     "thought": "Folding the draw to a bet.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": []
+  },
+  {
+   "seat": 1,
+   "name": "Claude",
+   "engine": "llm",
+   "provider": "anthropic",
+   "model": null,
+   "style": "aggressive",
+   "holeCards": [
+    "Ac",
+    "2c"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 5,
+     "street": "PREFLOP",
+     "action": "check",
+     "amount": 100,
+     "thought": "Free flop.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 7,
+     "street": "FLOP",
+     "action": "bet",
+     "amount": 100,
+     "thought": "Small stab on a dry board.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": [
+    {
+     "actionIndex": 7,
+     "text": "Mine."
+    }
+   ]
+  },
+  {
+   "seat": 2,
+   "name": "Rule T",
+   "engine": "rule",
+   "provider": null,
+   "model": null,
+   "style": "tight",
+   "holeCards": [
+    "7d",
+    "2s"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 2,
+     "street": "PREFLOP",
+     "action": "fold",
+     "amount": 0,
+     "thought": "Out of range — folding.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": []
+  },
+  {
+   "seat": 3,
+   "name": "Gemini",
+   "engine": "llm",
+   "provider": "gemini",
+   "model": null,
+   "style": "balanced",
+   "holeCards": [
+    "Qc",
+    "5s"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 3,
+     "street": "PREFLOP",
+     "action": "fold",
+     "amount": 0,
+     "thought": "Weak offsuit hand.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": [
+    {
+     "actionIndex": 3,
+     "text": "Next one."
+    }
+   ]
+  }
+ ],
+ "botChat": [
+  {
+   "seat": 3,
+   "actionIndex": 3,
+   "text": "Next one."
+  },
+  {
+   "seat": 1,
+   "actionIndex": 7,
+   "text": "Mine."
+  }
+ ],
+ "coaching": null,
+ "shared": {
+  "anonymized": true
+ }
+}

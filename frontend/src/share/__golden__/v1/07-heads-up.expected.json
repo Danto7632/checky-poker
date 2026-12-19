@@ -1,0 +1,265 @@
+{
+ "v": 1,
+ "id": "shared:7xMAN2WO0W6B1MfRDwGf44",
+ "handId": "shared:7xMAN2WO0W6B1MfRDwGf44",
+ "no": null,
+ "mode": "shared",
+ "lang": "en",
+ "table": {
+  "seatCount": 2,
+  "sb": 50,
+  "bb": 100,
+  "buttonSeat": 0,
+  "sbSeat": 0,
+  "bbSeat": 1
+ },
+ "seats": [
+  {
+   "seat": 0,
+   "kind": "me",
+   "name": "Hero",
+   "bot": null,
+   "startStack": 10000
+  },
+  {
+   "seat": 1,
+   "kind": "bot",
+   "name": "Gemini T",
+   "bot": {
+    "engine": "llm",
+    "provider": "gemini",
+    "model": null,
+    "label": "Gemini T",
+    "style": "tight"
+   },
+   "startStack": 10000
+  }
+ ],
+ "me": {
+  "seat": 0,
+  "holeCards": [
+   "Ah",
+   "Jd"
+  ]
+ },
+ "actions": [
+  {
+   "i": 0,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "post_sb",
+   "to": 50,
+   "added": 50
+  },
+  {
+   "i": 1,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "post_bb",
+   "to": 100,
+   "added": 100
+  },
+  {
+   "i": 2,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "raise",
+   "to": 300,
+   "added": 250
+  },
+  {
+   "i": 3,
+   "street": "PREFLOP",
+   "seat": 1,
+   "type": "raise",
+   "to": 900,
+   "added": 800
+  },
+  {
+   "i": 4,
+   "street": "PREFLOP",
+   "seat": 0,
+   "type": "call",
+   "to": 900,
+   "added": 600
+  },
+  {
+   "i": 5,
+   "street": "FLOP",
+   "seat": 1,
+   "type": "bet",
+   "to": 600,
+   "added": 600
+  },
+  {
+   "i": 6,
+   "street": "FLOP",
+   "seat": 0,
+   "type": "call",
+   "to": 600,
+   "added": 600
+  },
+  {
+   "i": 7,
+   "street": "TURN",
+   "seat": 1,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 8,
+   "street": "TURN",
+   "seat": 0,
+   "type": "check",
+   "to": 0,
+   "added": 0
+  },
+  {
+   "i": 9,
+   "street": "RIVER",
+   "seat": 1,
+   "type": "bet",
+   "to": 1500,
+   "added": 1500
+  },
+  {
+   "i": 10,
+   "street": "RIVER",
+   "seat": 0,
+   "type": "call",
+   "to": 1500,
+   "added": 1500
+  }
+ ],
+ "board": [
+  "Js",
+  "7c",
+  "2d",
+  "9h",
+  "3s"
+ ],
+ "showdown": [
+  {
+   "seat": 1,
+   "cards": [
+    "Kc",
+    "Kh"
+   ],
+   "rank": "pair"
+  },
+  {
+   "seat": 0,
+   "cards": [
+    "Ah",
+    "Jd"
+   ],
+   "rank": "pair"
+  }
+ ],
+ "pots": [
+  {
+   "kind": "main",
+   "amount": 6000,
+   "eligible": [
+    0,
+    1
+   ],
+   "winners": [
+    1
+   ],
+   "shares": [
+    6000
+   ]
+  }
+ ],
+ "returned": [],
+ "endStacks": [
+  {
+   "seat": 0,
+   "stack": 7000
+  },
+  {
+   "seat": 1,
+   "stack": 13000
+  }
+ ],
+ "botReveals": [
+  {
+   "seat": 1,
+   "name": "Gemini T",
+   "engine": "llm",
+   "provider": "gemini",
+   "model": null,
+   "style": "tight",
+   "holeCards": [
+    "Kc",
+    "Kh"
+   ],
+   "decisions": [
+    {
+     "actionIndex": 3,
+     "street": "PREFLOP",
+     "action": "raise",
+     "amount": 900,
+     "thought": "Kings. Three-bet for value.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 5,
+     "street": "FLOP",
+     "action": "bet",
+     "amount": 600,
+     "thought": "Overpair on a dry board, keep betting.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 7,
+     "street": "TURN",
+     "action": "check",
+     "amount": 0,
+     "thought": "Pot control on the turn.",
+     "metrics": null,
+     "fallback": true,
+     "fallbackCode": null
+    },
+    {
+     "actionIndex": 9,
+     "street": "RIVER",
+     "action": "bet",
+     "amount": 1500,
+     "thought": "Thin value against a jack.",
+     "metrics": null,
+     "fallback": false,
+     "fallbackCode": null
+    }
+   ],
+   "chat": [
+    {
+     "actionIndex": 9,
+     "text": "Pay me."
+    }
+   ]
+  }
+ ],
+ "botChat": [
+  {
+   "seat": 1,
+   "actionIndex": null,
+   "text": "Good luck, have fun."
+  },
+  {
+   "seat": 1,
+   "actionIndex": 9,
+   "text": "Pay me."
+  }
+ ],
+ "coaching": null,
+ "shared": {
+  "anonymized": true
+ }
+}

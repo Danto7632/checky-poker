@@ -1,5 +1,5 @@
-// Public @/ai surface: prewarmMetrics (lead review 2 R0-L12; Promise<boolean> readiness, lead review 4 R0-L35) and
-// computeMetricsAsync sharing the tab's one metrics Worker. The real spawnWorker wiring runs against a stubbed
+// Public @/ai surface: prewarmMetrics (lead review 2 R0-L12; Promise<boolean> readiness, lead review 4 R0-L35),
+// computeMetricsAsync and computeMetricsAtAsync (story 4-2) sharing the tab's one metrics Worker. The real spawnWorker wiring runs against a stubbed
 // global Worker; every case imports a fresh module graph because the shared client is module state.
 import type { DecisionMetrics, MetricsView } from '@checky/analysis';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -142,5 +142,44 @@ describe('prewarmMetrics (lead review 2 R0-L12)', () => {
     await expect(state(p)).resolves.toEqual(METRICS);
     await expect(state(second)).resolves.toBe(true);
     expect(w.made).toHaveLength(2);
+  });
+});
+
+describe('computeMetricsAtAsync (story 4-2 AC-1, A-AI-METRICS-AT-ASYNC)', () => {
+  // The client forwards the record untouched; the Worker reads the metricsAt fields and the id (the decision seed).
+  const RECORD = { id: 'rec-index', table: { seatCount: 2, buttonSeat: 1 }, seats: [{ seat: 0, startStack: 10000 }, { seat: 1, startStack: 10000 }], me: { seat: 0, holeCards: ['As', 'Kd'] as const }, actions: [], board: [] };
+
+  it('uses the same shared Worker and request line as computeMetricsAsync (no second Worker)', async () => {
+    const w = stubWorker();
+    const ai = await freshAi();
+    const warm = ai.prewarmMetrics();
+    const view = ai.computeMetricsAsync(VIEW, 'display');
+    const at = ai.computeMetricsAtAsync(RECORD, 3);
+    await expect(view).rejects.toMatchObject({ name: 'AbortError' });
+    expect(w.made).toHaveLength(1);
+    expect(w.made[0]!.posted).toEqual([
+      { reqId: 1, kind: 'view', view: VIEW, precision: 'display' },
+      { reqId: 2, kind: 'record', record: RECORD, actionIndex: 3 },
+    ]);
+    w.made[0]!.reply({ kind: 'ready' });
+    await expect(state(warm)).resolves.toBe(true);
+    await expect(state(at)).resolves.toBe('pending');
+    w.made[0]!.reply({ reqId: 2, ok: true, metrics: METRICS });
+    await expect(at).resolves.toEqual(METRICS);
+  });
+
+  it('a refused spawn rejects instead of throwing, and the next call spawns again', async () => {
+    const w = stubWorker(1);
+    const ai = await freshAi();
+    let refused: Promise<DecisionMetrics> | undefined;
+    expect(() => {
+      refused = ai.computeMetricsAtAsync(RECORD, 3);
+    }).not.toThrow();
+    await expect(refused).rejects.toThrow('metrics worker failed');
+    const p = ai.computeMetricsAtAsync(RECORD, 3);
+    expect(w.attempts()).toBe(2);
+    expect(w.made[0]!.posted).toEqual([{ reqId: 1, kind: 'record', record: RECORD, actionIndex: 3 }]);
+    w.made[0]!.reply({ reqId: 1, ok: true, metrics: METRICS });
+    await expect(p).resolves.toEqual(METRICS);
   });
 });

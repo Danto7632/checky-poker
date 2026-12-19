@@ -73,7 +73,7 @@ function legalFor(legal: LegalActions, myBet: number): Record<string, unknown> {
 }
 
 /** The ui-spec 0.5 margin: halfWidth95 x 100 rounded UP to one decimal (min 0.1), after a guard rounding. */
-function marginPct(hw: number): number {
+export function marginPct(hw: number): number {
   return Math.max(0.1, Math.ceil(Math.round(hw * 1e6) / 1e3) / 10);
 }
 

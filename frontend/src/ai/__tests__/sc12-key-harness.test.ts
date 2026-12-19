@@ -1,9 +1,11 @@
-// SC12 fake-key harness, ai module level (story 3-2 AC-8, SS18-AC1, ADR-0009 verification; MS-R2-2 R2 share —
-// 4-2 adds coaching and share paths, W6 the E2E network/file/URL/storage/console sweep).
+// SC12 fake-key harness, ai module level (story 3-2 AC-8, SS18-AC1, ADR-0009 verification; MS-R2-2 R2 share; story
+// 4-2 AC-15 adds 10 coaching requests — the share links' part is share/encode.test.ts, as share cannot import ai —
+// W6 the E2E network/file/URL/storage/console sweep).
 //
 // The story's fake key sk-TEST-0123456789abcdef is registered for all four providers, once with "remember" off and
 // once on. Then: a connection test per provider, 50 bot decisions mixing success, 401, 403, 429, 5xx, network and
-// unparsable replies (bots get blocked on the way, as in a real room), a key replacement, a deletion and wipeAll.
+// unparsable replies (bots get blocked on the way, as in a real room), a key replacement, a deletion, 10 coaching
+// requests over every provider (success, 401, 5xx, unreadable, and one with the deleted key), and wipeAll.
 // The key may exist in exactly two places: the designated header of a request to that provider's own host, and
 // cp.byok.v1.<provider> in the chosen storage area. Everything else is searched for it (and for its distinctive
 // middle, to catch a cut copy): request URLs, bodies and other headers, results, decisions, usage, events, error
@@ -13,8 +15,9 @@ import type { BotInput, DeciderEvent } from '@checky/analysis';
 import { getDebugLog } from '@/config';
 import type { PlayerView, PlayerViewShape, ProviderId } from '@checky/engine/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { createLlmBotDecider, keys, testConnection } from '@/ai';
+import { coach, createLlmBotDecider, keys, testConnection } from '@/ai';
 import { buildInput, GOOD_REPLY } from '../bot/__tests__/bot-inputs';
+import { REC } from '../coach/__tests__/coach-record';
 import { createMockFetch, type MockFetch, type MockFetchStep } from '../testing/mock-provider';
 
 const FAKE = 'sk-TEST-0123456789abcdef';
@@ -62,8 +65,17 @@ function decisionSteps(n: number): MockFetchStep[] {
   });
 }
 
+/** Coaching replies (both reply shapes in one body), each answering with one item for the river fold. */
+function coachSteps(): MockFetchStep[] {
+  const items = JSON.stringify({ items: [{ actionIndex: 12, text: 'Folding there was fine.' }] });
+  const ok: MockFetchStep = { body: { choices: [{ message: { content: items } }], content: [{ type: 'text', text: items }] } };
+  return [ok, { status: 401, body: { error: { message: 'error body text' } } }, ok, { status: 503, body: { error: { message: 'error body text' } } }, { body: { choices: [{ message: { content: 'not json' } }] } }, ok, ok, ok, ok, ok];
+}
+
 interface Run {
   f: MockFetch;
+  /** Every request of the run: the table phase (f) and the coaching phase. */
+  calls: MockFetch['calls'];
   outputs: unknown[];
   storageDuring: [string, string][];
   storageAfter: [string, string][];
@@ -115,10 +127,17 @@ async function scenario(remember: boolean, keyOf: (p: ProviderId) => string): Pr
   const beforeRemove = f.calls.length;
   await decide(buildInput({ seed: 'sc12-removed', opponents: 2, street: 'FLOP', method: 'mc', kind: 'friend', lang: 'en', facing: false, revealed: false, provider: 'gemini', seat: 5, model: 'after-remove' }, brand).input);
   expect(f.calls.length).toBe(beforeRemove); // E-LLM-NO-KEY with no request
+  // Coaching (A-AI-COACH): 10 requests over the providers; gemini's key is gone, so that one makes none.
+  const g = createMockFetch(coachSteps());
+  vi.stubGlobal('fetch', g);
+  const coachProviders: ProviderId[] = ['openai', 'anthropic', 'local', 'gemini', 'openai', 'anthropic', 'local', 'openai', 'anthropic', 'local', 'openai'];
+  for (const provider of coachProviders) outputs.push(await coach(REC, { provider, model: 'coach-model', lang: 'en', focus: [12] }).catch(errorText));
+  expect(g.calls).toHaveLength(10);
   keys.wipeAll();
   outputs.push(await testConnection('anthropic', 'm'), keys.list(), d.usage(), events, getDebugLog().slice(logStart));
   return {
     f,
+    calls: [...f.calls, ...g.calls],
     outputs,
     storageDuring,
     storageAfter: [...dump(sessionStorage, 'session'), ...dump(localStorage, 'local')],
@@ -132,7 +151,8 @@ describe.each([false, true])('SC12 with the story key, remember = %s', (remember
 
     // Requests: the key in the designated header of a request to that provider's host; never in URL, body or another header.
     expect(run.f.calls.length).toBeGreaterThan(30);
-    for (const call of run.f.calls) {
+    expect(run.calls.length).toBe(run.f.calls.length + 10);
+    for (const call of run.calls) {
       const p = providerOf(call.url);
       expect(p, call.url).toBeDefined();
       expect(call.url).not.toContain(MIDDLE);
@@ -158,6 +178,8 @@ describe.each([false, true])('SC12 with the story key, remember = %s', (remember
     expect(out).not.toContain('error body text'); // provider error bodies are never attached
     expect(out).toContain('E-LLM-AUTH'); // the mix really produced failures
     expect(out).toContain('"source":"llm"'); // and successes
+    expect(out).toContain('Folding there was fine.'); // coaching answered too
+    expect(out).toContain('E-LLM-NO-KEY'); // and refused without a key
 
     // console: not one call of any method, on any path.
     for (const s of consoleSpies) expect(s).not.toHaveBeenCalled();
@@ -173,7 +195,7 @@ describe('SC12 with one key per provider', () => {
       local: 'ollama-TEST-own-local-44444',
     };
     const run = await scenario(false, (p) => own[p]);
-    for (const call of run.f.calls) {
+    for (const call of run.calls) {
       const p = providerOf(call.url)!;
       const text = JSON.stringify(call);
       for (const q of PROVIDERS) if (q !== p) expect(text, `${q} key at ${p}`).not.toContain(own[q]);

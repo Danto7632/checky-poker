@@ -1,0 +1,16 @@
+{
+ "note": "US45 / SS22 rule 4 / Q-011 / T-018: words the product never says to a person. They may appear in product code only inside the constants listed in `allow` (the detection list and the one negative instruction to the coaching model). gto-free.test.ts strips comments and fails on any other occurrence in packages/analysis/src and frontend/src/ai. A term with capitals (GTO) matches as written — code names like mentionsGto and the reason value 'gto' are not words shown to anyone — and a lower-case term matches in any case. Add an entry here with its reason instead of hiding a word.",
+ "terms": ["GTO", "G.T.O", "game theory", "game-theory", "solver", "optimal strateg", "ゲーム理論", "最適戦略", "ソルバー"],
+ "allow": [
+  {
+   "file": "packages/analysis/src/verify/gto.ts",
+   "const": "GTO_PATTERNS",
+   "reason": "the detection patterns filterCoaching drops GTO talk with (reason 'gto')"
+  },
+  {
+   "file": "frontend/src/ai/coach/prompt.ts",
+   "const": "COACH_FORBIDDEN_TERMS_NOTE",
+   "reason": "the one negative instruction in the coaching system prompt; sent to the model, never shown to a person"
+  }
+ ]
+}
