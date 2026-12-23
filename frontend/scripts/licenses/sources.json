@@ -1,0 +1,340 @@
+{
+  "_doc": "License texts that are not in node_modules, for THIRD-PARTY-LICENSES.txt (scripts/third-party-licenses.mjs). Texts are verbatim copies (line endings normalized). `missing`: installed packages published without a license file, by exact version. `embedded`: packages another package ships pre-bundled inside its own file, for one exact version of it. The build fails when a version here differs from the installed one: check the text or the list again, then update it.",
+  "missing": [
+    {
+      "file": "radix-ui.txt",
+      "source": "https://github.com/radix-ui/primitives/blob/ee4e3197bffe7dde669d6bbf8c30fef97b65e49d/LICENSE",
+      "packages": {
+        "@radix-ui/number": "1.1.0",
+        "@radix-ui/primitive": "1.1.1",
+        "@radix-ui/react-alert-dialog": "1.1.6",
+        "@radix-ui/react-arrow": "1.1.2",
+        "@radix-ui/react-collection": "1.1.2",
+        "@radix-ui/react-compose-refs": "1.1.1",
+        "@radix-ui/react-context": "1.1.1",
+        "@radix-ui/react-dialog": "1.1.6",
+        "@radix-ui/react-direction": "1.1.0",
+        "@radix-ui/react-dismissable-layer": "1.1.5",
+        "@radix-ui/react-focus-guards": "1.1.1",
+        "@radix-ui/react-focus-scope": "1.1.2",
+        "@radix-ui/react-id": "1.1.0",
+        "@radix-ui/react-popover": "1.1.6",
+        "@radix-ui/react-popper": "1.2.2",
+        "@radix-ui/react-portal": "1.1.4",
+        "@radix-ui/react-presence": "1.1.2",
+        "@radix-ui/react-primitive": "2.0.2",
+        "@radix-ui/react-progress": "1.1.2",
+        "@radix-ui/react-radio-group": "1.2.3",
+        "@radix-ui/react-roving-focus": "1.1.2",
+        "@radix-ui/react-slider": "1.2.3",
+        "@radix-ui/react-slot": "1.1.2",
+        "@radix-ui/react-switch": "1.1.3",
+        "@radix-ui/react-tabs": "1.1.3",
+        "@radix-ui/react-tooltip": "1.1.8",
+        "@radix-ui/react-use-callback-ref": "1.1.0",
+        "@radix-ui/react-use-controllable-state": "1.1.0",
+        "@radix-ui/react-use-escape-keydown": "1.1.0",
+        "@radix-ui/react-use-layout-effect": "1.1.0",
+        "@radix-ui/react-use-previous": "1.1.0",
+        "@radix-ui/react-use-size": "1.1.0",
+        "@radix-ui/react-visually-hidden": "1.1.2"
+      }
+    },
+    {
+      "file": "react-remove-scroll-bar.txt",
+      "source": "https://github.com/theKashey/react-remove-scroll-bar/blob/7301c160fda44cb8cf2b9fdfde61efad35736196/LICENSE",
+      "note": "Added upstream after 2.3.8; the npm package has the same file from 2.3.9 on.",
+      "packages": {
+        "react-remove-scroll-bar": "2.3.8"
+      }
+    }
+  ],
+  "embedded": {
+    "mqtt": {
+      "version": "5.16.1",
+      "how": "List: path comments of mqtt/dist/mqtt.js (built from the same options as mqtt.esm.js), the worker-timers Worker string, and the function bodies of @jspm/core 2.1.0's browser chunks. `from`: where the version comes from. Texts: each package's LICENSE in its npm registry tarball at that version (sha512 checked against the lockfile named in `from`).",
+      "packages": [
+        {
+          "name": "@babel/runtime",
+          "version": "7.29.2",
+          "license": "MIT",
+          "file": "@babel+runtime.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "@jspm/core",
+          "version": "2.1.0",
+          "license": "Apache-2.0",
+          "file": "@jspm+core.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "abort-controller",
+          "version": "3.0.0",
+          "license": "MIT",
+          "file": "abort-controller.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "base64-js",
+          "version": "1.5.1",
+          "license": "MIT",
+          "file": "base64-js.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "bl",
+          "version": "6.1.6",
+          "license": "MIT",
+          "file": "bl.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "broker-factory",
+          "version": "3.1.14",
+          "license": "MIT",
+          "file": "broker-factory.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "call-bind",
+          "version": "1.0.7",
+          "license": "MIT",
+          "file": "call-bind.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "debug",
+          "version": "4.4.3",
+          "license": "MIT",
+          "file": "debug.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "define-data-property",
+          "version": "1.1.4",
+          "license": "MIT",
+          "file": "define-data-property.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "es-define-property",
+          "version": "1.0.0",
+          "license": "MIT",
+          "file": "es-define-property.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "es-errors",
+          "version": "1.3.0",
+          "license": "MIT",
+          "file": "es-define-property.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "esbuild-plugin-polyfill-node",
+          "version": "0.3.0",
+          "license": "MIT",
+          "file": "esbuild-plugin-polyfill-node.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "fast-unique-numbers",
+          "version": "9.0.27",
+          "license": "MIT",
+          "file": "broker-factory.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "function-bind",
+          "version": "1.1.2",
+          "license": "MIT",
+          "file": "function-bind.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "get-intrinsic",
+          "version": "1.2.4",
+          "license": "MIT",
+          "file": "call-bind.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "gopd",
+          "version": "1.0.1",
+          "license": "MIT",
+          "file": "gopd.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "has-property-descriptors",
+          "version": "1.0.2",
+          "license": "MIT",
+          "file": "has-property-descriptors.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "has-proto",
+          "version": "1.0.3",
+          "license": "MIT",
+          "file": "has-property-descriptors.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "has-symbols",
+          "version": "1.0.3",
+          "license": "MIT",
+          "file": "has-symbols.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "hasown",
+          "version": "2.0.2",
+          "license": "MIT",
+          "file": "hasown.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "ieee754",
+          "version": "1.2.1",
+          "license": "BSD-3-Clause",
+          "file": "ieee754.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "inherits",
+          "version": "2.0.4",
+          "license": "ISC",
+          "file": "inherits.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "lru-cache",
+          "version": "10.4.3",
+          "license": "ISC",
+          "file": "lru-cache.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "mqtt-packet",
+          "version": "9.0.2",
+          "license": "MIT",
+          "file": "mqtt-packet.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "ms",
+          "version": "2.1.3",
+          "license": "MIT",
+          "file": "ms.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "object-inspect",
+          "version": "1.13.2",
+          "license": "MIT",
+          "file": "object-inspect.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "process-nextick-args",
+          "version": "2.0.1",
+          "license": "MIT",
+          "file": "process-nextick-args.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "qs",
+          "version": "6.13.0",
+          "license": "BSD-3-Clause",
+          "file": "qs.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "readable-stream",
+          "version": "4.7.0",
+          "license": "MIT",
+          "file": "readable-stream.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "regenerator-runtime",
+          "version": "0.14.1",
+          "license": "MIT",
+          "file": "regenerator-runtime.txt",
+          "from": "notice in @babel/runtime helpers; version of the text, the embedded version is not recorded"
+        },
+        {
+          "name": "rfdc",
+          "version": "1.4.1",
+          "license": "MIT",
+          "file": "rfdc.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "safe-buffer",
+          "version": "5.2.1",
+          "license": "MIT",
+          "file": "safe-buffer.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "set-function-length",
+          "version": "1.2.2",
+          "license": "MIT",
+          "file": "hasown.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "side-channel",
+          "version": "1.0.6",
+          "license": "MIT",
+          "file": "side-channel.txt",
+          "from": "@jspm/core@2.1.0 package-lock.json (tag 2.1.0)"
+        },
+        {
+          "name": "string_decoder",
+          "version": "1.3.0",
+          "license": "MIT",
+          "file": "readable-stream.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "worker-factory",
+          "version": "7.0.49",
+          "license": "MIT",
+          "file": "broker-factory.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "worker-timers",
+          "version": "8.0.31",
+          "license": "MIT",
+          "file": "broker-factory.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "worker-timers-broker",
+          "version": "8.0.16",
+          "license": "MIT",
+          "file": "broker-factory.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "worker-timers-worker",
+          "version": "9.0.14",
+          "license": "MIT",
+          "file": "broker-factory.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        },
+        {
+          "name": "ws",
+          "version": "8.20.0",
+          "license": "MIT",
+          "file": "ws.txt",
+          "from": "mqtt@5.16.1 package-lock.json (tag v5.16.1)"
+        }
+      ]
+    }
+  }
+}

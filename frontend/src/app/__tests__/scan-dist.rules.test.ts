@@ -24,6 +24,7 @@ interface ScanDist {
   scanFile(name: string, raw: string, rules: Rules, opts: { ko?: boolean; e2e?: boolean; disclosureSentences?: string[] }): Finding[];
   scanStaticPages(files: Map<string, string>, h1: { en: string; ja: string }): Finding[];
   scanLandingChunks(files: Map<string, string>): Finding[];
+  scanLicenseFile(files: Map<string, string>): Finding[];
   scanE2EPresence(files: Map<string, string>, rules: Rules): Finding[];
   scanHostingFiles(files: Map<string, string>, krBlock?: boolean): Finding[];
   routesJsonFor(krBlock: boolean): { version: number; include: string[]; exclude: string[] };
@@ -195,5 +196,20 @@ describe('S11 static pages and S13 landing chunks', () => {
     expect(rulesOf(scan.scanLandingChunks(files))).toEqual(['S13']);
     files.set('assets/demo.js', 'fetch("/demo/en.txt")');
     expect(scan.scanLandingChunks(files)).toEqual([]);
+  });
+});
+
+describe('S14 THIRD-PARTY-LICENSES.txt (W6 G-01)', () => {
+  const NAME = 'THIRD-PARTY-LICENSES.txt';
+  it('missing, or cut short: a finding', () => {
+    expect(rulesOf(scan.scanLicenseFile(new Map()))).toEqual(['S14']);
+    expect(rulesOf(scan.scanLicenseFile(new Map([[NAME, 'react-dom 18.3.1 (MIT)']])))).toEqual(['S14']);
+  });
+
+  it('addresses in the license texts are no S3 finding, in this one file only; the other rules still read it', () => {
+    const url = 'FAQ at: https://scripts.sil.org/OFL';
+    expect(rulesOf(scan.scanFile(NAME, url, rules, {}))).toEqual([]);
+    expect(rulesOf(scan.scanFile('other.txt', url, rules, {}))).toEqual(['S3']);
+    expect(rulesOf(scan.scanFile(NAME, '\uD55C', rules, {}))).toEqual(['S4']);
   });
 });

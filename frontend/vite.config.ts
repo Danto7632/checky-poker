@@ -16,6 +16,9 @@
 // into APP_VERSION for records, exports and diagnostics. Without git (tarball builds) nothing is set and the app
 // reports 'dev'.
 //
+// The build writes THIRD-PARTY-LICENSES.txt (license texts of everything third-party in the bundle) and fails when one is
+// missing: scripts/third-party-licenses.mjs.
+//
 // Release defaults (`vite build` only — every release, preview and E2E build; never the dev server or the tests):
 // VITE_FEATURE_LOCAL_LLM is 'false' unless the environment or an .env file sets it (lead R2-L9 — the local model stays
 // off until its manual Ollama check passes; flags.ts keeps its code default). It is set here and not in an
@@ -32,6 +35,7 @@ import { defineConfig, loadEnv, type Connect, type HtmlTagDescriptor, type Plugi
 import { NOT_FOUND_FILE, renderEntry, sitemapXml, STATIC_PAGES, type PageFacts } from './src/app/landing/pages';
 import { LEGAL_PUBLISHED, OPERATOR_CONTACT } from './src/config/operator';
 import { relayOrigins } from './src/net/relays';
+import { thirdPartyLicenses } from './scripts/third-party-licenses.mjs';
 
 // routes.v1 app_routes (api-contracts section 1). Keep in sync with app/routes.tsx when a story adds a route.
 const APP_ROUTES = new Set([
@@ -162,6 +166,7 @@ function staticPages(mode: string): Plugin[] {
 }
 
 const sha = gitSha();
+const licenses = thirdPartyLicenses();
 
 /** Build-time defaults for flags the environment leaves unset (see the header). */
 const RELEASE_DEFAULTS: Record<string, string> = { VITE_FEATURE_LOCAL_LLM: 'false' };
@@ -182,7 +187,10 @@ export default defineConfig(({ command, mode }) => ({
     appShellRewrite(),
     koSwitch(mode),
     ...staticPages(mode),
+    licenses.main,
   ],
+  // A Worker is bundled by a build of its own, which the plugins above do not see.
+  worker: { plugins: () => [licenses.worker] },
   appType: 'mpa',
   resolve: {
     alias: {

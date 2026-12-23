@@ -19,6 +19,10 @@ describe('legalHref', () => {
     expect(legalHref('privacy', 'ja', 'ai')).toBe('/ja/legal/privacy#ai');
     expect(legalHref('privacy', 'ko', 'on-device')).toBe('/legal/privacy#on-device');
   });
+
+  it('the license texts are one file for every language', () => {
+    for (const lang of ['en', 'ja', 'ko'] as const) expect(legalHref('licenses', lang)).toBe('/THIRD-PARTY-LICENSES.txt');
+  });
 });
 
 describe('LinkedText', () => {

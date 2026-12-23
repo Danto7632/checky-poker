@@ -9,6 +9,7 @@
 //   scans every value for currency symbols and banned words (S5/S6) like en.ts and ja.ts.
 // - Placeholders: {date} (legal.updated), {handle} (legal.operator), {email} (legal.contact.email in en.ts),
 //   {relays} (privacy.p2p.relays: the relay host names, filled at build time from net/relays.ts relayOrigins()).
+//   {licenses} (terms.source.thirdParty: a link to the built THIRD-PARTY-LICENSES.txt, text legal.link.licenses).
 //   landing/__tests__/legal-pages.test.ts checks that en and ja have the same keys and the same placeholders.
 // - Keys marked §D are not in design-pre's tables (the value is; the key name is ours).
 export const legalEn = {
@@ -37,6 +38,7 @@ export const legalEn = {
   "terms.warranty.body": "Checky Poker is provided as is, without warranty of any kind. It can change, break or stop at any time. Your hand history is kept only in your browser and can be lost — export it to keep a copy. To the extent the law allows, the operator is not liable for any loss or damage from using Checky Poker.",
   "terms.source.title": "Open source",
   "terms.source.body": "The source code is available under the MIT License. The name \"Checky Poker\" and its logo are not covered by that license. These terms and our support cover only the app at checkypoker.pages.dev. If you host your own copy, you are responsible for it where you run it.",
+  "terms.source.thirdParty": "Checky Poker also includes software and fonts made by others, each under its own license: {licenses}.", // §D
   "terms.changes.title": "Changes to these terms",
   "terms.changes.body": "These terms may change. The date at the top shows the current version, and the new terms apply once you keep using Checky Poker after a change.",
   "privacy.title": "Privacy notice",
@@ -58,7 +60,7 @@ export const legalEn = {
   "privacy.p2p.turnCode": "This site's code that hands out TURN access doesn't read, log or keep your IP address.",
   "privacy.p2p.peers": "The browsers in a friend room connect to each other directly, so the other players — not only the host — can find out your IP address, which can show roughly where you are. Only play with people you trust.",
   "privacy.p2p.sent": "What you send in a room — your nickname, avatar, language, chat and actions — goes to the host's browser, which shows the table to everyone. Your browser also gives the host a code for that room, made from this browser's ID, so the host can recognize you if you reconnect. Your nickname is also saved in the other players' hand history and export files.",
-  "privacy.p2p.practice": "Practice games and bot-only games run in your browser and don't use these relay, STUN or TURN servers. AI bots in them still contact your AI provider (below).",
+  "privacy.p2p.practice": "Practice games and bot-only games run in your browser and don't use these relay, STUN or TURN servers. AI bots in them still contact your AI provider (below). If you were in a friend room earlier in this tab, its relay connections stay open until you reload or close the tab.",
   "privacy.ai.title": "AI bots and explanations",
   "privacy.ai.direct": "AI features are optional. When you add an AI key, your browser sends requests with it directly to the provider you choose — OpenAI, Anthropic or Google — over an encrypted connection. They don't pass through Checky Poker. The provider sees your IP address and handles each request under its own privacy policy and terms.",
   "privacy.ai.bots": "For an AI bot at the table, a request holds the public table state, that bot's own cards, its own earlier thoughts in this hand, numbers we calculated and recent table chat. Nicknames aren't sent — people are labelled \"Seat 2\" or \"Guest\" — but chat is sent as written, including any names people typed.",
@@ -123,6 +125,7 @@ export const legalJa: Record<keyof typeof legalEn, string> = {
   "terms.warranty.body": "チェッキーポーカーは現状のまま提供され、いかなる保証もありません。予告なく変更されたり、不具合が起きたり、停止したりすることがあります。ハンド履歴はあなたのブラウザの中だけに保存されるため、失われることがあります。コピーを残すには書き出してください。法律で認められる範囲で、運営者はチェッキーポーカーの利用によって生じた損失や損害について責任を負いません。",
   "terms.source.title": "オープンソース",
   "terms.source.body": "ソースコードはMITライセンスで公開しています。「Checky Poker」という名前とロゴは、このライセンスの対象外です。この規約と私たちのサポートは、checkypoker.pages.dev のアプリだけに適用されます。ご自身でコピーをホストする場合は、運用する地域での責任はご自身にあります。",
+  "terms.source.thirdParty": "チェッキーポーカーには、第三者が作成したソフトウェアとフォントも含まれています。それぞれに個別のライセンスが適用されます：{licenses}。", // §D
   "terms.changes.title": "規約の変更",
   "terms.changes.body": "この規約は変更されることがあります。ページ上部の日付が最新版を示します。変更後もチェッキーポーカーを利用した場合は、新しい規約が適用されます。",
   "privacy.title": "プライバシーに関するお知らせ",
@@ -144,7 +147,7 @@ export const legalJa: Record<keyof typeof legalEn, string> = {
   "privacy.p2p.turnCode": "TURN の利用許可を発行するこのサイトのコードは、あなたのIPアドレスを読み取らず、記録も保存もしません。",
   "privacy.p2p.peers": "フレンドルームのブラウザ同士は直接つながるため、ホストだけでなく他のプレイヤーも、あなたのIPアドレスを知ることができます。IPアドレスからおおよその場所がわかることがあります。信頼できる人とだけ遊んでください。",
   "privacy.p2p.sent": "ルームで送るもの（ニックネーム、アバター、言語、チャット、アクション）はホストのブラウザに届き、ホストのブラウザがテーブルを全員に表示します。また、再接続したときにホストがあなたを見分けられるように、あなたのブラウザは、このブラウザのIDからそのルーム用に作ったコードをホストに渡します。あなたのニックネームは、他のプレイヤーのハンド履歴と書き出しファイルにも保存されます。",
-  "privacy.p2p.practice": "練習ゲームとボット同士の対戦はあなたのブラウザの中で動き、これらのリレー・STUN・TURN サーバーは使いません。ただし、AIボットはあなたのAIプロバイダーに接続します（下記）。",
+  "privacy.p2p.practice": "練習ゲームとボット同士の対戦はあなたのブラウザの中で動き、これらのリレー・STUN・TURN サーバーは使いません。ただし、AIボットはあなたのAIプロバイダーに接続します（下記）。このタブで先にフレンドルームに入っていた場合、そのときのリレーへの接続は、タブを再読み込みするか閉じるまで残ります。",
   "privacy.ai.title": "AIボットとAIの説明",
   "privacy.ai.direct": "AI機能は任意です。AIキーを登録すると、あなたのブラウザは選んだプロバイダー（OpenAI、Anthropic、Google）に、暗号化された接続でキーを付けたリクエストを直接送ります。リクエストはチェッキーポーカーを経由しません。プロバイダーにはあなたのIPアドレスが見え、各リクエストはそのプロバイダーのプライバシーポリシーと規約に従って扱われます。",
   "privacy.ai.bots": "テーブルのAIボットのリクエストには、公開されているテーブルの状況、そのボット自身の手札、このハンドでそのボットが先に書いた本音、計算した数値、最近のテーブルチャットが含まれます。ニックネームは送らず、人は「Seat 2」や「Guest」と表されますが、チャットは書かれたとおりに送られます。チャットに書かれた名前も含まれます。",

@@ -789,6 +789,7 @@ export const ja = {
   // ---- legal links and contact (w5-r4-design-pre §1.0, §1.6) ------------------------------------------------
   'legal.link.terms': '利用規約',
   'legal.link.privacy': 'プライバシーに関するお知らせ',
+  'legal.link.licenses': '第三者ライセンス',
   'legal.newTab': '（新しいタブで開きます）',
   'legal.chatRules': 'チャットのルール：嫌がらせ、脅迫、差別、性的な内容、他人の個人情報の投稿は禁止です。チャット内のリンクはクリックできません。',
   'legal.contact.email': 'ご質問や、迷惑行為・違法なコンテンツ・セキュリティ上の問題の報告は、{email} までメールでお送りください。',

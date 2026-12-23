@@ -822,6 +822,7 @@ export const en = {
   // {email} is filled with a mailto link by the caller; the line is not drawn while OPERATOR_CONTACT.email is null.
   'legal.link.terms': 'Terms of use',
   'legal.link.privacy': 'Privacy notice',
+  'legal.link.licenses': 'Third-party licenses',
   'legal.newTab': '(opens in a new tab)',
   'legal.chatRules':
     "Chat rules: no harassment, threats, hate, sexual content or other people's personal information. Links in chat can't be clicked.",

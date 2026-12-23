@@ -380,6 +380,8 @@ function section(id: string, title: string, paragraphs: readonly string[]): stri
 
 function termsBody(page: StaticPage, facts: PageFacts): string {
   const { t, l } = makeT(page.lang);
+  // Written by the build (scripts/third-party-licenses.mjs), in English only: the dev server has no such file.
+  const licenses = `<a href="/THIRD-PARTY-LICENSES.txt" hreflang="en" data-testid="${page.screen}.licenses">${t('legal.link.licenses')}</a>`;
   const sections = [
     section('what', l('terms.what.title'), [l('terms.what.body')]),
     section('age', l('terms.age.title'), [l('terms.age.body')]),
@@ -390,7 +392,7 @@ function termsBody(page: StaticPage, facts: PageFacts): string {
     section('ai', l('terms.ai.title'), [l('terms.ai.body')]),
     section('host', l('terms.host.title'), [l('terms.host.body')]),
     section('warranty', l('terms.warranty.title'), [l('terms.warranty.body')]),
-    section('source', l('terms.source.title'), [l('terms.source.body')]),
+    section('source', l('terms.source.title'), [l('terms.source.body'), l('terms.source.thirdParty', { licenses })]),
     section('changes', l('terms.changes.title'), [l('terms.changes.body')]),
   ];
   return legalShell(page, facts, l('terms.title'), l('terms.intro'), sections.join('\n        '));

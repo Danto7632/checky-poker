@@ -1,5 +1,5 @@
 // scan-dist.mjs — release-artifact guardrail scan (I-24; ADR-0012 scope S1-S7 + S8 from the W5 R0 lead review M1 + S9
-// from lead review 2 R0-L12 + S10 from 2-3 + the final rules S11-S13 of story 5-3; SS2/SS3/SS28/SS31/US45, D31 P11).
+// from lead review 2 R0-L12 + S10 from 2-3 + the final rules S11-S13 of story 5-3 + S14 from W6 G-01; SS2/SS3/SS28/SS31/US45, D31 P11).
 //
 //   node frontend/scripts/scan-dist.mjs              scan frontend/dist + the en/ja dictionaries + the legal copy;
 //                                                    exit 1 on any hit
@@ -55,6 +55,9 @@
 //                                                           silently drop them; tokens.md 3.2)
 //   S13 landing chunks: every chunk the landing pages load  dist: static and dynamic edges from index.html and
 //      (now or lazily) has no storage, key or P2P code      ja/index.html (SS31 rules 4-6, story AC-6)
+//   S14 THIRD-PARTY-LICENSES.txt (G-01): there, with a      dist (written by scripts/third-party-licenses.mjs; the
+//      JS, a CSS, a font and a pre-bundled package and      completeness check is that build step — this one catches
+//      the license texts that go with them                  a file that is missing or cut short)
 // S3's allow list has three sources: scan-allow.json external_urls (namespaces, error-message links, the origin, the
 // source link), the connect-src sources of dist/_headers (relays, BYOK providers, analytics, and local loopback with
 // any port when the local model is built on) and the key screens' external links — "Get a key" and "Ollama docs" — read from
@@ -397,7 +400,8 @@ export function scanFile(name, raw, rules, opts) {
   for (const h of rules.hotlinks) findAll(new RegExp(escapeRe(h), 'gi'), text, 'S2', name, out);
   // `https:\/\/` is how a URL looks inside a JSON string in a bundle; read it as the URL it becomes at runtime.
   const urls = text.replace(/\\\//g, '/');
-  for (const m of urls.matchAll(ABSOLUTE_URL)) {
+  // License texts are quoted verbatim and name their authors' sites; the file is plain text, so nothing there is fetched.
+  for (const m of name === LICENSE_FILE ? [] : urls.matchAll(ABSOLUTE_URL)) {
     if (!allowedUrl(m[0], rules.external_urls)) out.push(hit('S3', name, m.index, urls));
   }
   for (const re of PROTOCOL_RELATIVE) findAll(re, urls, 'S3', name, out);
@@ -514,6 +518,16 @@ export function scanLandingChunks(files) {
   return out;
 }
 
+export const LICENSE_FILE = 'THIRD-PARTY-LICENSES.txt';
+const LICENSE_MARKS = ['react-dom ', 'tailwindcss ', 'pretendard-jp ', ', inside mqtt', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE', 'Apache License'];
+
+/** S14: the license file is in dist and has the marks of each kind of entry. */
+export function scanLicenseFile(files) {
+  const text = files.get(LICENSE_FILE);
+  if (text === undefined) return [hit('S14', LICENSE_FILE, 0, `dist/${LICENSE_FILE} is missing`)];
+  return LICENSE_MARKS.filter((m) => !text.includes(m)).map((m) => hit('S14', LICENSE_FILE, 0, `"${m.trim()}" not found`));
+}
+
 /** S7 (--e2e): the release scan's 0 means something only if the E2E build has each pair marker (Q-004). */
 export function scanE2EPresence(files, rules) {
   const all = [...files.values()].join('\n');
@@ -546,6 +560,7 @@ export async function scan({ dist, i18nDir, legalCopy = null, rules = loadRules(
   findings.push(...scanPracticeFlow(files, rules.practice_flow));
   findings.push(...scanStaticPages(files, { en: dicts.en['land.h1'] ?? '', ja: dicts.ja['land.h1'] ?? '' }));
   findings.push(...scanLandingChunks(files));
+  findings.push(...scanLicenseFile(files));
   if (e2e) findings.push(...scanE2EPresence(files, rules));
   for (const lang of ['en', 'ja']) findings.push(...scanDictionary(lang, dicts[lang], rules));
   if (legalCopy !== null) {
@@ -558,7 +573,7 @@ export async function scan({ dist, i18nDir, legalCopy = null, rules = loadRules(
 }
 
 function report(findings) {
-  const rules = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11', 'S12', 'S13'];
+  const rules = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11', 'S12', 'S13', 'S14'];
   for (const r of rules) {
     const list = findings.filter((f) => f.rule === r);
     console.log(`${r}: ${list.length} violation(s)`);
@@ -632,6 +647,8 @@ async function selfTest() {
       ['S10', '_routes.json', null],
     ];
     writeFileSync(path.join(dist, 'app.html'), '<script type="module" crossorigin src="/assets/app-AAAAAAAA.js"></script><script type="module" src="/assets/app-computed-AAAAAAAA.js"></script>');
+    // S14: the dirty tree has a license file cut short.
+    writeFileSync(path.join(dist, LICENSE_FILE), 'react-dom 18.3.1 (MIT)\n');
     // S11: an unbuilt stub, a page in the wrong language with a robots meta, a ko hreflang, an inline script, and a
     // sitemap with an app route. S13: a landing that lazily loads a chunk touching storage.
     writeFileSync(path.join(dist, 'index.html'), '<html lang="en"><!-- checky:static-page --><p>{{land.h1}}</p><script type="module" src="/assets/land-entry.js"></script></html>');
@@ -672,6 +689,7 @@ async function selfTest() {
     const missed = cases.filter(([rule, file]) => !findings.some((f) => f.rule === rule && f.where === file)).map(([rule, file]) => `${rule} ${file}`);
     const s11 = findingsOf(findings, 'S11');
     const staticCaught = ['index.html', 'ja/index.html', 'sitemap.xml', 'legal/terms.html', '404.html'].every((f) => s11.some((x) => x.where === f));
+    const s14Caught = findings.filter((f) => f.rule === 'S14').length === LICENSE_MARKS.length - 1 && scanLicenseFile(new Map()).length === 1;
     const s13Caught = findings.some((f) => f.rule === 'S13' && f.where === 'assets/land-demo.js');
     const dictCurrency = findings.some((f) => f.rule === 'S5' && f.where === 'en:x.bad');
     const dictWord = findings.some((f) => f.rule === 'S6' && f.where === 'en:y.bad');
@@ -720,6 +738,8 @@ async function selfTest() {
     // Hosting files: S3 allows exactly the connect-src hosts (a relay with a path, a loopback port) and S10 passes.
     writeFileSync(path.join(cleanDist, '_headers'), "# comment\n/*\n  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://relay.nostrmap.net wss://broker.emqx.io:8084 http://localhost:*\n  X-Robots-Tag: noindex\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n");
     writeFileSync(path.join(cleanDist, '_redirects'), '/join  /app  200\n');
+    // Addresses in the license texts are no S3 finding.
+    writeFileSync(path.join(cleanDist, LICENSE_FILE), `${LICENSE_MARKS.join('\n')}\nhttps://scripts.sil.org/OFL\n`);
     writeFileSync(path.join(cleanDist, '_routes.json'), '{"version": 1, "include": ["/api/*"], "exclude": []}\n');
     writeFileSync(path.join(cleanDist, 'assets', 'net.js'), 'const r=["wss://relay.nostrmap.net","wss://broker.emqx.io:8084/mqtt"];fetch("http://localhost:11434/api/tags")');
     writeFileSync(path.join(cleanI18n, 'en.ts'), `export const en = { 'a': 'Pot 1,200', 'land.h1': 'Hello', 'land.footer.disclosure': ${JSON.stringify(CLEAN_DISCLOSURE)} };\n`);
@@ -761,8 +781,8 @@ async function selfTest() {
     const legalScanned = (await scan({ dist, i18nDir: i18n, rules, legalCopy: legal })).filter((f) => f.where.startsWith('legal-')).length === 2;
     const ok =
       missed.length === 0 && noSiteCsp && dupCsp && wideRoutes && krRoutes && localPair && dictCurrency && dictWord && disclosureAllowed && wordForms && currencyForms && lookAlikes && strictByDefault && staleCaught && linkNeedsList && linksFromFile &&
-      staticCaught && s13Caught && presenceMissing && presenceFound && legalScanned && clean.length === 0;
-    console.log(`self-test: cases caught ${cases.length - missed.length}/${cases.length} (S1-S12)${missed.length ? ` (missed ${missed.join(', ')})` : ''}; S10 non-site CSP ${noSiteCsp}, repeated directive ${dupCsp}, wide or malformed _routes.json ${wideRoutes}, Korea block on = /* ${krRoutes}, local model flag vs loopback ${localPair}; dictionary S5 ${dictCurrency}, S6 ${dictWord}; disclosure key allowed ${disclosureAllowed}; R4-L11 word forms ${wordForms}, currency forms ${currencyForms}, look-alikes pass ${lookAlikes}; env does not relax ${strictByDefault}; stale preload entry caught ${staleCaught}; key link needs external-links.ts ${linkNeedsList}, read from the file ${linksFromFile}; S11 static pages ${staticCaught}; S13 landing chunk ${s13Caught}; S7 --e2e pair missing ${presenceMissing}, present ${presenceFound}; legal copy scanned ${legalScanned}; clean sample findings ${clean.length}`);
+      staticCaught && s13Caught && s14Caught && presenceMissing && presenceFound && legalScanned && clean.length === 0;
+    console.log(`self-test: cases caught ${cases.length - missed.length}/${cases.length} (S1-S12)${missed.length ? ` (missed ${missed.join(', ')})` : ''}; S10 non-site CSP ${noSiteCsp}, repeated directive ${dupCsp}, wide or malformed _routes.json ${wideRoutes}, Korea block on = /* ${krRoutes}, local model flag vs loopback ${localPair}; dictionary S5 ${dictCurrency}, S6 ${dictWord}; disclosure key allowed ${disclosureAllowed}; R4-L11 word forms ${wordForms}, currency forms ${currencyForms}, look-alikes pass ${lookAlikes}; env does not relax ${strictByDefault}; stale preload entry caught ${staleCaught}; key link needs external-links.ts ${linkNeedsList}, read from the file ${linksFromFile}; S11 static pages ${staticCaught}; S13 landing chunk ${s13Caught}; S14 license file cut short or missing ${s14Caught}; S7 --e2e pair missing ${presenceMissing}, present ${presenceFound}; legal copy scanned ${legalScanned}; clean sample findings ${clean.length}`);
     for (const f of clean) console.log(`  clean finding ${f.rule} ${f.where}: ${f.snippet}`);
     console.log(ok ? 'self-test: PASS' : 'self-test: FAIL');
     return ok ? 0 : 1;

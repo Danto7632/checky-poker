@@ -49,7 +49,7 @@ describe('HelpSection', () => {
   it.each([
     ['en', en, '/legal'],
     ['ja', ja, '/ja/legal'],
-  ] as const)('AC-23 (%s): Rules and reports — chat rules, removing a player, terms / privacy in a new tab; no email line while unset', (lang, dict, base) => {
+  ] as const)('AC-23 (%s): Rules and reports — chat rules, removing a player, terms / privacy / licenses in a new tab; no email line while unset', (lang, dict, base) => {
     renderI18n(<RulesAndReports contact={{ email: null }} />, lang);
     const section = screen.getByTestId('S-03.contact');
     const lines = [...section.querySelectorAll('p')].map((p) => p.textContent);
@@ -60,6 +60,9 @@ describe('HelpSection', () => {
       const a = within(section).getByTestId(id);
       expect([a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')]).toEqual([`${base}/${page}`, '_blank', 'noopener']);
     }
+    const licenses = within(section).getByTestId('S-03.licenses');
+    expect([licenses.getAttribute('href'), licenses.getAttribute('target'), licenses.getAttribute('rel')]).toEqual(['/THIRD-PARTY-LICENSES.txt', '_blank', 'noopener']);
+    expect(licenses.textContent).toBe(`${dict['legal.link.licenses']} ${dict['legal.newTab']}`);
   });
 
   it('AC-23: with an operator email the line has it as a mailto link, inside the sentence', () => {

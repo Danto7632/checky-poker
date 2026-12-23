@@ -21,7 +21,7 @@ describe('legal copy table (C11-style symmetry)', () => {
   it('en and ja have the same keys and the same placeholders in every value', () => {
     expect(Object.keys(legalJa).sort()).toEqual(Object.keys(legalEn).sort());
     for (const [k, v] of Object.entries(legalEn)) expect(placeholders(legalJa[k as keyof typeof legalEn]), k).toEqual(placeholders(v));
-    expect(Object.keys(legalEn).filter((k) => k.startsWith('terms.') && !k.startsWith('terms.seo'))).toHaveLength(24);
+    expect(Object.keys(legalEn).filter((k) => k.startsWith('terms.') && !k.startsWith('terms.seo'))).toHaveLength(25);
     expect(Object.keys(legalEn).filter((k) => k.startsWith('privacy.') && !k.startsWith('privacy.seo'))).toHaveLength(53);
   });
 
@@ -49,6 +49,12 @@ describe.each([
     expect([...doc.querySelectorAll('#region p')].map((p) => p.textContent)).toEqual([L['terms.region.official'], L['terms.region.notOffered'], L['terms.region.elsewhere']]);
     expect(doc.querySelector('#age p')?.textContent).toBe(L['terms.age.body']);
     expect([...doc.querySelectorAll('#chips p')].map((p) => p.textContent)).toEqual([dict['gate.item.chips'], L['terms.chips.body']]);
+  });
+
+  it('open source: the third-party sentence links to the license texts the build writes', () => {
+    const p = [...doc.querySelectorAll('#source p')].at(-1)!;
+    expect(p.textContent).toBe(L['terms.source.thirdParty'].replace('{licenses}', dict['legal.link.licenses']));
+    expect(p.querySelector('a')?.getAttribute('href')).toBe('/THIRD-PARTY-LICENSES.txt');
   });
 
   it('no "Last updated" without a date, and no contact section while OPERATOR_CONTACT is all null (kickoff L3)', () => {
@@ -104,9 +110,13 @@ describe.each([
 
   it('every item D31 P2 asks for is there: relays, STUN, Cloudflare (Pages, Web Analytics on app pages too, TURN), peers\' IP, AI providers, device storage and deleting', () => {
     const body = doc.querySelector('main')?.textContent ?? '';
-    for (const key of ['privacy.p2p.stun', 'privacy.p2p.turn', 'privacy.p2p.turnCode', 'privacy.p2p.peers', 'privacy.host.body', 'privacy.host.analytics', 'privacy.ai.direct', 'privacy.ai.bots', 'privacy.ai.host', 'privacy.ai.keys', 'privacy.delete.all', 'privacy.export.names'] as const) {
+    for (const key of ['privacy.p2p.stun', 'privacy.p2p.turn', 'privacy.p2p.turnCode', 'privacy.p2p.peers', 'privacy.p2p.practice', 'privacy.host.body', 'privacy.host.analytics', 'privacy.ai.direct', 'privacy.ai.bots', 'privacy.ai.host', 'privacy.ai.keys', 'privacy.delete.all', 'privacy.export.names'] as const) {
       expect(body, key).toContain(L[key]);
     }
+  });
+
+  it('says a friend room\'s relay connections outlive it until reload or close (SEC-W6-01)', () => {
+    expect(L['privacy.p2p.practice']).toContain(lang === 'ja' ? 'タブを再読み込みするか閉じるまで残ります' : 'stay open until you reload or close the tab');
   });
 
   it('the relay sentence names exactly the relays the CSP allows (relayOrigins(), host names only)', () => {

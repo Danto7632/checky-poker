@@ -16,8 +16,10 @@ The same fonts are used to render `public/og/*.png` (`scripts/brand-assets.mjs`)
 
 ## Code
 
-npm dependencies (React, Radix UI, Lucide, Trystero and the others in `package.json`) are bundled under their own
-licences, which ship with each package. No copied third-party UI code is in the build.
+The npm dependencies that end up in the build (React, Radix UI, Lucide, Trystero and others) keep their own licences. The
+release build collects the full licence text of every shipped package and font into `THIRD-PARTY-LICENSES.txt` at the site
+root, and fails if one is missing (`scripts/third-party-licenses.mjs`). Several npm packages come without a licence file or
+carry other packages inside; those texts, with their sources, are in `scripts/licenses/`. No copied third-party UI code is in the build.
 
 ## Removed
 
