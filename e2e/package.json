@@ -1,0 +1,14 @@
+{
+  "name": "checky-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && playwright test --project=release --project=room",
+    "latency": "node build.mjs && playwright test --project=latency --workers=1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "ws": "8.23.4"
+  }
+}
