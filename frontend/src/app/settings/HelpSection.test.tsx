@@ -50,7 +50,7 @@ describe('HelpSection', () => {
     ['en', en, '/legal'],
     ['ja', ja, '/ja/legal'],
   ] as const)('AC-23 (%s): Rules and reports — chat rules, removing a player, terms / privacy in a new tab; no email line while unset', (lang, dict, base) => {
-    renderI18n(<HelpSection />, lang);
+    renderI18n(<RulesAndReports contact={{ email: null }} />, lang);
     const section = screen.getByTestId('S-03.contact');
     const lines = [...section.querySelectorAll('p')].map((p) => p.textContent);
     expect(lines.slice(0, 2)).toEqual([dict['legal.chatRules'], dict['help.contact.host']]);
