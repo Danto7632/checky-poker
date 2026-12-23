@@ -80,7 +80,7 @@ describe('AC-12 bots in a friend room', () => {
 
   // Re-review 4-1 r2 m-5 N2: the label cap in validBotSpec had no test. A 25-code-point label seated here would make
   // every view of the room fail the protocol's strMax(24) — this device's too — and stop the room.
-  it('m-5 N2: a label of RECORD_LIMITS.name code points (32 UTF-16 units) is seated and its view passes; one more is refused', () => {
+  it('m-5 N2: a label of RECORD_LIMITS.name code points (30 UTF-16 units) is seated and its view passes; one more is refused', () => {
     const f = new Friend();
     const atCap = 'コーチ🂡'.repeat(6); // 24 code points, 30 UTF-16 units
     expect([[...atCap].length, atCap.length]).toEqual([RECORD_LIMITS.name, 30]);

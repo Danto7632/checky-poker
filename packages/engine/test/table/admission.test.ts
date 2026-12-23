@@ -156,6 +156,73 @@ describe('AC-5 admission order (first match wins)', () => {
   });
 });
 
+// Lead R4-L5 (Michael I-R4-4): the host engine is the trust boundary for a remote nickname, so a G.HELLO name gets the
+// record text rule (stripInvisibleText) before the Nickname rule, like the P-01 form and profile import. Every place
+// the name goes — the seat or waiting entry, the "joined" line, every viewer's view — gets the cleaned value.
+describe('R4-L5 the host cleans a G.HELLO nickname (invisible-text rule, then the Nickname rule)', () => {
+  /** The name of `conn`'s seat as stored and as the host's view shows it. */
+  const seated = (f: Friend, conn: string): { seat: string | undefined; view: string | undefined } => {
+    const seat = f.seatOf(conn)!;
+    return { seat: f.table.seats[seat]?.nick, view: projectView(f.table, { kind: 'seat', seat: 0 }).seats[seat]!.occupant?.name };
+  };
+  /** The system line an admission sent to the room. */
+  const joined = (r: Reduced): unknown => {
+    const env = sentTo(r.effects, 'all').find((e) => e.t === 'H.CHAT');
+    return env?.t === 'H.CHAT' ? env.b.line.sys : null;
+  };
+
+  it.each([
+    ['U+202E (right-to-left override)', '\u202EKai', 'Kai'],
+    ['U+200B (zero-width space) inside', 'Ji\u200Bn', 'Jin'],
+    ['bidi isolates around, spaces outside', ' \u2066Rae\u2069 ', 'Rae'],
+    ['a tag character and a stray VS16 (not after an emoji)', 'Bo\u{E0041}\uFE0F', 'Bo'],
+  ])('%s -> seated as the visible name; the "joined" line and the view carry it too', (_name, nick, clean) => {
+    const f = new Friend();
+    const r = f.hello('c1', { nick });
+    expect(seated(f, 'c1')).toEqual({ seat: clean, view: clean });
+    expect(joined(r)).toEqual({ code: 'joined', name: clean });
+  });
+
+  it('clean names are kept as they are (an emoji with its presentation selector is not invisible)', () => {
+    const f = new Friend();
+    f.hello('c1', { nick: 'ミナ 😀' });
+    f.hello('c2', { nick: '\u{1F600}\uFE0F' });
+    expect([seated(f, 'c1').seat, seated(f, 'c2').seat]).toEqual(['ミナ 😀', '\u{1F600}\uFE0F']);
+  });
+
+  it("'Kim\\u200B' is not a second, look-alike 'Kim': it is told apart like any taken name", () => {
+    const f = new Friend();
+    f.hello('a', { nick: 'Kim' });
+    f.hello('b', { nick: 'Kim\u200B' });
+    f.hello('c', { nick: '\u202EMina' }); // the host's name
+    expect([seated(f, 'a').seat, seated(f, 'b').seat, seated(f, 'c').seat]).toEqual(['Kim', 'Kim (2)', 'Mina (2)']);
+  });
+
+  it("nothing visible left -> the existing empty-name handling: 'Guest' (then 'Guest (2)'), never a refusal", () => {
+    const f = new Friend();
+    f.hello('a', { nick: '\u200B' });
+    const r = f.hello('b', { nick: ' \u202E\u2066 ' });
+    expect([seated(f, 'a').seat, seated(f, 'b').seat]).toEqual(['Guest', 'Guest (2)']);
+    expect(sentTo(r.effects, 'b').map((e) => e.t)).toEqual(['H.WELCOME']);
+    expect(joined(r)).toEqual({ code: 'joined', name: 'Guest (2)' });
+  });
+
+  it('a name over 16 visible code points (a peer that ignored the rule): its first 16 visible ones', () => {
+    const f = new Friend();
+    f.hello('c1', { nick: `${'\u200B'.repeat(8)}${'abcdefgh'.repeat(3)}` });
+    expect(seated(f, 'c1').seat).toBe('abcdefghabcdefgh');
+  });
+
+  it('mid-hand: the waiting entry and its "joined" line carry the cleaned name, and so does the seat it takes', () => {
+    const f = inHand();
+    const r = f.hello('w1', { nick: 'Wo\u200Bn' });
+    expect(f.table.waiting.find((w) => w.rpk === 'rpk-w1')?.nick).toBe('Won');
+    expect(joined(r)).toEqual({ code: 'joined', name: 'Won' });
+    f.playUntil((t) => t.handNo === 2);
+    expect(seated(f, 'w1')).toEqual({ seat: 'Won', view: 'Won' });
+  });
+});
+
 describe('AC-5 kick and leave', () => {
   it('KICK mid-hand: forced fold (auto kick), N-KICKED to that conn only, blocked; the seat shows KICKED and goes at hand end', () => {
     const f = inHand();

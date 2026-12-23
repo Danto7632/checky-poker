@@ -35,6 +35,7 @@ import { RELAYS, loadNetRuntime, type NetRuntime, type RoomConnection, type Sign
 import { createBotBridge } from './bot-bridge-main';
 import { createClientStore, initialSnapshot } from './client-store';
 import { createDevTap } from './dev-tap';
+import { createE2ETap } from './e2e-tap';
 import { inviteOf, roomIdOf } from './guest';
 import { relayOut } from './host-relay';
 import { createRecordSink } from './record-sink';
@@ -162,6 +163,7 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
     leaveTransport(0);
   };
 
+  const e2e = createE2ETap('host', deps.config); // null outside an E2E full-capture build (e2e-tap.ts)
   const lease: HostLease = acquire(() => release());
   const bridge = createBotBridge({ lease, decider: deps.botDecider, onNotice: (code, p) => store.localNotice(code, p), log });
   lease.onCrash(() => fail('E-WORKER-CRASH'));
@@ -196,9 +198,12 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
     try {
       env = validateEnvelope(rawEnv, 'to_guest');
     } catch (e) {
-      log(e instanceof CheckyError ? e.code : 'E-PROTO-MALFORMED');
+      const code = e instanceof CheckyError ? e.code : 'E-PROTO-MALFORMED';
+      log(code);
+      e2e?.local(null, code);
       return;
     }
+    e2e?.local(env); // this device's own envelopes only; guest-bound bytes never come here (relayOut, D29)
     if (env.t === 'H.ACK' || env.t === 'H.NACK') {
       const resolve = pending.get(env.b.c);
       pending.delete(env.b.c);

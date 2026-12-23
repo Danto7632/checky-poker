@@ -9,6 +9,7 @@ import { cardString } from '../../src/cards/card';
 import type { PlayerView } from '../../src/projection/brand';
 import { projectView } from '../../src/projection/project';
 import { verifyView } from '../../src/projection/verify';
+import type { BotSpec } from '../../src/protocol/view-types';
 import type { TableState, Viewer } from '../../src/table/state';
 import { Friend, sentTo } from '../helpers/friend';
 import { REVEAL_COUNTDOWN_MS, llmBot, ruleBot } from '../helpers/table';
@@ -96,6 +97,53 @@ describe('AC-6 bot seat changes', () => {
     const r2 = f.cmd({ t: 'UPDATE_BOT', seat: late, bot: llmBot('Later') }, 5);
     expect(f.table.seats[late]).toMatchObject({ nick: 'Later' });
     expect(sentTo(r2.effects, 'all')).toEqual([]);
+  });
+
+  // Lead R4-L18 (optional engine test): the app's "change refused" toast (R3-L23 ①, AddBotSheet) promises that the
+  // bot was not changed. reduceTable works on a copy and a refused input hands back the table it was given, so
+  // neither the seat nor a pending next-hand spec moves, and nothing goes to the room.
+  it('a refused updateBot (invalid spec, not a bot, a leaving bot) changes nothing: same table, H.NACK only', () => {
+    const refusals: [string, (f: Friend) => void, number, BotSpec, string][] = [
+      ['label over RECORD_LIMITS.name', () => undefined, 1, llmBot('x'.repeat(25)), 'E-ENG-INVALID-INIT'],
+      ['empty label', () => undefined, 2, { ...ruleBot('Rex'), label: '' }, 'E-ENG-INVALID-INIT'],
+      ['unknown style', () => undefined, 2, { ...ruleBot('Rex'), style: 'wild' as BotSpec['style'] }, 'E-ENG-INVALID-INIT'],
+      ['the host seat (not a bot)', () => undefined, 0, ruleBot('Me'), 'E-ROOM-BAD-TRANSITION'],
+      ['an empty seat', () => undefined, 3, ruleBot('Nobody'), 'E-ROOM-BAD-TRANSITION'],
+      [
+        'a bot leaving at hand end',
+        (f) => {
+          f.cmd({ t: 'START' });
+          untilTurnOf(f, 0);
+          f.cmd({ t: 'REMOVE_BOT', seat: 1 });
+        },
+        1,
+        llmBot('Back'),
+        'E-ROOM-BAD-TRANSITION',
+      ],
+      [
+        'an invalid spec mid-hand (no pending next-hand spec either)',
+        (f) => {
+          f.cmd({ t: 'START' });
+          untilTurnOf(f, 0);
+        },
+        1,
+        llmBot('Claude', { model: 'm'.repeat(101) }),
+        'E-ENG-INVALID-INIT',
+      ],
+    ];
+    for (const [name, setup, seat, bot, code] of refusals) {
+      const f = room();
+      setup(f);
+      const before = f.table;
+      const seatBefore = JSON.stringify(before.seats[seat]); // a snapshot: an in-place write would show here
+      const r = f.cmd({ t: 'UPDATE_BOT', seat, bot }, 9);
+      expect(r.table, name).toBe(before); // the untouched original, not a copy
+      expect(JSON.stringify(f.table.seats[seat]), name).toBe(seatBefore);
+      expect(f.table.seats[seat]?.nextBot, name).toBeUndefined();
+      expect(sentTo(r.effects, 'local'), name).toEqual([{ v: 1, t: 'H.NACK', s: 0, b: { c: 9, code } }]);
+      expect(sentTo(r.effects, 'all'), name).toEqual([]); // no N-BOT-NEXT-HAND, no view
+      expect(r.effects.some((e) => e.t === 'SEND_VIEWS'), name).toBe(false);
+    }
   });
 });
 

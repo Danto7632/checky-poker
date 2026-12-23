@@ -48,6 +48,7 @@ import { forgetActiveGuestRoom, setActiveGuestRoom } from './active-room';
 import { createClientStore, initialSnapshot } from './client-store';
 import { createJoinErrorRule } from './conn-stages';
 import { createDevTap } from './dev-tap';
+import { createE2ETap, type TapRow } from './e2e-tap';
 import { createRecordSink } from './record-sink';
 import type { Ack, ClientSnapshot, GuestOptions, InviteInfo, TableClient } from './types';
 
@@ -103,6 +104,7 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
   const t0 = Date.now();
   const store = createClientStore(initialSnapshot('finding_room'), () => Date.now());
   const sink = createRecordSink({ mode: 'friend', hands: deps.hands, config: deps.config });
+  const e2e = createE2ETap('guest', deps.config); // null outside an E2E full-capture build (e2e-tap.ts)
   const joinRule = createJoinErrorRule();
   setActiveGuestRoom(code);
   /** This client's room is over for this tab: drop its reconnect entry (never a newer client's, active-room.ts). */
@@ -352,31 +354,39 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
   }
 
   // ---- receiving -----------------------------------------------------------------------------------------------
-  function decode(frame: Uint8Array): Envelope | null {
+  /** The decoded envelope, or null after logging why (and noting it on the E2E tap row, when there is one). */
+  function decode(frame: Uint8Array, row: TapRow | undefined): Envelope | null {
     if (frame.byteLength > MAX_ENVELOPE_BYTES) {
-      log('E-PROTO-TOO-LARGE');
+      drop('E-PROTO-TOO-LARGE', row);
       return null;
     }
     try {
-      return validateEnvelope(decodeEnvelope(frame), 'to_guest');
+      const env = validateEnvelope(decodeEnvelope(frame), 'to_guest');
+      if (row !== undefined) row.decoded = env; // the value this path decoded anyway: the tap adds no decode (D29)
+      return env;
     } catch (e) {
-      log(e instanceof CheckyError ? e.code : 'E-PROTO-MALFORMED');
+      drop(e instanceof CheckyError ? e.code : 'E-PROTO-MALFORMED', row);
       return null;
     }
+  }
+  function drop(code: ErrorCode, row: TapRow | undefined): void {
+    log(code);
+    if (row !== undefined) row.dropCode = code;
   }
 
   function onFrame(peer: string, frame: Uint8Array): void {
     if (ended) return;
+    const row = e2e?.frame(frame); // one row per frame net handed over, before any check
     if (host === null) {
       const n = probes.get(peer);
       if (n === undefined) {
-        log('E-PROTO-NOT-FROM-HOST'); // never probed: not decoded at all
+        drop('E-PROTO-NOT-FROM-HOST', row); // never probed: not decoded at all
         return;
       }
-      const env = decode(frame);
+      const env = decode(frame, row);
       if (env === null) return;
       if (env.t !== 'H.PROOF' || env.s !== 0) {
-        log('E-PROTO-NOT-FROM-HOST');
+        drop('E-PROTO-NOT-FROM-HOST', row);
         return;
       }
       probes.delete(peer); // one H.PROOF per G.PROBE
@@ -384,15 +394,15 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
       void net!.verifyHostProof(code, conn!.selfId, n, proof).then((ok) => {
         if (ended || host !== null) return;
         if (ok) pin(peer);
-        else log('E-JOIN-HOST-PROOF'); // that peer is ignored from now on (no new probe until it rejoins)
+        else drop('E-JOIN-HOST-PROOF', row); // that peer is ignored from now on (no new probe until it rejoins)
       });
       return;
     }
     if (peer !== host) {
-      log('E-PROTO-NOT-FROM-HOST'); // ① before decoding
+      drop('E-PROTO-NOT-FROM-HOST', row); // ① before decoding
       return;
     }
-    const env = decode(frame);
+    const env = decode(frame, row);
     if (env === null) return;
     // Only a frame taken in order proves the host still counts for me. A dropped one (s <= lastS) can belong to a
     // count the host restarted with an H.WELCOME I lost: ending host_lost on it would leave me `ready` with a stale

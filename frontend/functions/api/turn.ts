@@ -21,6 +21,16 @@
 // after 2.2 s. A cached figure = 1 upstream call (the issue), a cached 'unknown' = none. Never reads or forwards the
 // client IP. Logs one line on 503 only, with no request headers, tokens, IDs, credentials or upstream bodies. No
 // @cloudflare/workers-types: the two Pages types this file needs are declared below.
+//
+// Revoke sweep (ADR-0006 ladder step 1.5, contract functions.api_turn.revoke_sweep, 1.0.4-p8): a credential already
+// issued stays valid for its 12 h TTL, so the cap alone cannot stop an abuser who fetched credentials before it closed.
+// Each time a request reads the usage afresh (a cache miss that got a figure), it also hands one sweep to waitUntil:
+// this key's top 40 usernames by egress over yesterday and today (UTC), then a revoke for each one over 1 GB, or for
+// every one with egress at all once the cap is reached. Nothing is stored, so the sweep cannot know what it revoked
+// before; a revoked username can be picked again (revoking is idempotent). The sweep never changes the response, the
+// cap decision, the issue or the usage cache, never rejects, and logs at most one line ({turn: 'revoke', n, ok}) only
+// when it revoked, skipped a row or could not read the top list — never a username or a token. Its subrequests: top
+// query 1 + revokes <= 40, so one invocation makes <= 43 (usage 1 + top 1 + issue <= 1 + 40) of the 50 allowed.
 
 /** Pages environment (dashboard, Preview and Production). Values only reach a deployment made after they are set. */
 export interface Env {
@@ -106,6 +116,23 @@ const GRAPHQL_URL = 'https://api.cloudflare.com/client/v4/graphql';
 // them. A full page (USAGE_GROUPS groups) may have cut groups off, so it counts as unknown.
 const USAGE_GROUPS = 100;
 const USAGE_QUERY = `query TurnEgress($accountTag: string, $dateFrom: Date, $dateTo: Date) { viewer { accounts(filter: {accountTag: $accountTag}) { callsTurnUsageAdaptiveGroups(limit: ${USAGE_GROUPS}, filter: {date_geq: $dateFrom, date_leq: $dateTo}) { dimensions { keyId } sum { egressBytes } } } } }`;
+
+// The sweep's top list: this key only (a revoke works with this key's token alone), one row per username summed over
+// yesterday and today (a 12 h credential's use fits in two UTC dates), biggest first. A full page of TOP_USERS rows is
+// the normal answer here (cutting the list is the point); a longer one does not match the query and is refused.
+const TOP_USERS = 40;
+const TOP_QUERY = `query TurnTopUsers($accountTag: string, $keyId: string, $dateFrom: Date, $dateTo: Date) { viewer { accounts(filter: {accountTag: $accountTag}) { callsTurnUsageAdaptiveGroups(limit: ${TOP_USERS}, filter: {keyId: $keyId, date_geq: $dateFrom, date_leq: $dateTo}, orderBy: [sum_egressBytes_DESC]) { dimensions { username } sum { egressBytes } } } } }`;
+// Over 1 GB in two dates: 8x what an honest relayed player uses in 12 h (4-10 MB/h), reached by one abusive allocation
+// (50-100 Mbps) in about 80-160 s.
+const OVER_BYTES = 1_000_000_000;
+// A username goes into the revoke URL path as it is, so it must be a plain identifier: '/', '.', '?', '#', '%' or a
+// space would retarget the call (another path, another key). Cloudflare's documented usernames are 96 hex chars.
+const USERNAME = /^[A-Za-z0-9_-]{1,256}$/;
+// One deadline shared by every revoke of a sweep, not one per call: workerd queues fetches beyond 6 open connections
+// per invocation, and a per-call 1 s timeout would spend itself in that queue, so the last revokes of a big list (the
+// abuse case) would never start. 40 revokes / 4 free connections (6 - issue - cache put) x 1 s = 10 s, and with the top
+// query's 1.2 s the sweep ends within 11.2 s, well inside waitUntil's 30 s.
+const REVOKE_DEADLINE_MS = 10_000;
 
 const HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -206,6 +233,9 @@ async function lookUpUsage(request: Request, config: Config, deps: TurnDeps, tod
   const hit = await readCache(deps, key);
   if (hit !== null) return hit;
   const usage = await queryUsage(config, deps, today);
+  // Only here: a fresh figure, in the request that started the lookup (joiners and cache hits never get this far).
+  // Handed to waitUntil and not awaited, so neither the shared lookup nor the response waits for the sweep.
+  if (usage.bytes !== null) deps.waitUntil(sweep(config, deps, today, usage.bytes >= CAP_BYTES ? 'all' : 'over'));
   writeCache(deps, key, usage.bytes);
   return usage;
 }
@@ -245,26 +275,36 @@ async function queryUsage(config: Config, deps: TurnDeps, today: string): Promis
  * including a full page that may have been cut short, is unknown (null).
  */
 function parseUsage(body: unknown): { bytes: number | null; gql?: string } {
-  if (!isRecord(body)) return { bytes: null };
-  const { errors } = body;
-  if (errors !== undefined && errors !== null && !(Array.isArray(errors) && errors.length === 0)) {
-    const first: unknown = Array.isArray(errors) ? errors[0] : undefined;
-    return isRecord(first) && typeof first.message === 'string' ? { bytes: null, gql: first.message } : { bytes: null };
-  }
-  const data = isRecord(body.data) ? body.data : null;
-  const viewer = data !== null && isRecord(data.viewer) ? data.viewer : null;
-  const accounts = viewer?.accounts;
-  if (!Array.isArray(accounts) || accounts.length !== 1) return { bytes: null };
-  const account: unknown = accounts[0];
-  const groups = isRecord(account) ? account.callsTurnUsageAdaptiveGroups : undefined;
-  if (!Array.isArray(groups) || groups.length >= USAGE_GROUPS) return { bytes: null };
+  const answer = groupsOf(body, (n) => n < USAGE_GROUPS);
+  if (answer.groups === null) return answer.gql === undefined ? { bytes: null } : { bytes: null, gql: answer.gql };
   let total = 0;
-  for (const group of groups as unknown[]) {
+  for (const group of answer.groups) {
     const bytes = isRecord(group) && isRecord(group.sum) ? byteCount(group.sum.egressBytes) : null;
     if (bytes === null) return { bytes: null };
     total += bytes;
   }
   return { bytes: Number.isFinite(total) ? total : null };
+}
+
+/**
+ * The group array of a callsTurnUsageAdaptiveGroups answer: 2xx JSON with no errors (absent, null or []), exactly one
+ * account, and a group array whose length `fits` (the usage query: shorter than a page; the top list: at most one).
+ * Otherwise null, with the first GraphQL error message when there is one (for the log, redacted by the caller).
+ */
+function groupsOf(body: unknown, fits: (length: number) => boolean): { groups: unknown[]; gql?: undefined } | { groups: null; gql?: string } {
+  if (!isRecord(body)) return { groups: null };
+  const { errors } = body;
+  if (errors !== undefined && errors !== null && !(Array.isArray(errors) && errors.length === 0)) {
+    const first: unknown = Array.isArray(errors) ? errors[0] : undefined;
+    return isRecord(first) && typeof first.message === 'string' ? { groups: null, gql: first.message } : { groups: null };
+  }
+  const data = isRecord(body.data) ? body.data : null;
+  const viewer = data !== null && isRecord(data.viewer) ? data.viewer : null;
+  const accounts = viewer?.accounts;
+  if (!Array.isArray(accounts) || accounts.length !== 1) return { groups: null };
+  const account: unknown = accounts[0];
+  const groups = isRecord(account) ? account.callsTurnUsageAdaptiveGroups : undefined;
+  return Array.isArray(groups) && fits(groups.length) ? { groups: groups as unknown[] } : { groups: null };
 }
 
 /** A finite number >= 0, or a string of decimal digits (GraphQL may send big integers as strings); else null. */
@@ -314,6 +354,109 @@ function writeCache(deps: TurnDeps, key: string, bytes: number | null): void {
       }
     })(),
   );
+}
+
+type SweepMode = 'all' | 'over';
+
+/** What one sweep did: revokes started (n), answered 204 (ok), unusable rows, and whether the top list failed (why). */
+interface SweepResult {
+  n: number;
+  ok: number;
+  skipped: number;
+  failed: boolean;
+  status?: number | undefined;
+  gql?: string | undefined;
+}
+
+/**
+ * Ladder step 1.5 (see the header): revokes this key's heavy credentials, after the response. `mode` 'all' (the fresh
+ * figure reached the cap) takes every username with egress > 0; 'over' takes those above OVER_BYTES. Never rejects:
+ * every failure (top query, parse, revoke, abort) ends as "fewer revokes", which is the behaviour before this step.
+ * Example: 'over', rows [{u1, 5e9}, {u2, 1e9}, {'a/b', 9e9}] -> one revoke (u1), log {turn: 'revoke', n: 1, ok: 1,
+ * skipped: 1}; no row over 1 GB and none skipped -> no call, no log.
+ */
+// ponytail: at most 40 revokes per fresh usage read, and revoked users keep their slots for two UTC dates (nothing is
+// stored), so abuse with more than 40 credentials is revoked slowly; a revoke log line with n = 40 means incident
+// response (delete the TURN key), and move the top query to a recent time window if the dataset offers a minute-level
+// datetime filter
+// ponytail: request-driven, no /api/turn traffic means no sweep, so credentials fetched in one burst live until the
+// next request (worst case the 12 h TTL); add a 1-minute Cron Trigger Worker running the same sweep (SC5 exception,
+// user decision) if dashboard egress grows with no revoke lines
+async function sweep(config: Config, deps: TurnDeps, today: string, mode: SweepMode): Promise<void> {
+  try {
+    const r = await sweepOnce(config, deps, today, mode);
+    // Quiet when there was nothing to do (the usual 'over' sweep), so the tail does not fill up once a minute.
+    if (r.n > 0 || r.skipped > 0 || r.failed) {
+      console.warn(JSON.stringify({ turn: 'revoke', n: r.n, ok: r.ok, skipped: r.skipped > 0 ? r.skipped : undefined, status: r.status, gql: r.gql }));
+    }
+  } catch {
+    // swallowed on purpose: a sweep must never reject inside waitUntil (contract revoke_sweep.isolation)
+  }
+}
+
+async function sweepOnce(config: Config, deps: TurnDeps, today: string, mode: SweepMode): Promise<SweepResult> {
+  const top = await queryTop(config, deps, today);
+  if (top.rows === null) return { n: 0, ok: 0, skipped: 0, status: top.status, gql: top.gql, failed: true };
+  const targets = top.rows.filter((r) => (mode === 'all' ? r.egress > 0 : r.egress > OVER_BYTES));
+  if (targets.length === 0) return { n: 0, ok: 0, skipped: top.skipped, failed: false };
+  const signal = AbortSignal.timeout(REVOKE_DEADLINE_MS);
+  const results = await Promise.allSettled(targets.map((r) => revoke(config, deps, r.username, signal)));
+  const ok = results.filter((r) => r.status === 'fulfilled' && r.value).length;
+  return { n: targets.length, ok, skipped: top.skipped, failed: false };
+}
+
+/**
+ * This key's top usernames by egress over yesterday and today (UTC dates of the same now() as the usage query; the
+ * date before 2026-12-01 is 2026-11-30). rows null = the list could not be read (status / gql say why). A row is used
+ * only with a valid username and a byte count; any other row is skipped and counted, whatever its egress, so a change
+ * in Cloudflare's username format shows up in the log instead of turning the sweep off silently.
+ */
+async function queryTop(config: Config, deps: TurnDeps, today: string): Promise<Detail & { rows: { username: string; egress: number }[] | null; skipped: number }> {
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  let status: number | undefined;
+  try {
+    const res = await deps.fetch(GRAPHQL_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.analyticsToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: TOP_QUERY, variables: { accountTag: config.accountId, keyId: config.keyId, dateFrom: yesterday, dateTo: today } }),
+      signal: AbortSignal.timeout(USAGE_TIMEOUT_MS),
+    });
+    status = res.status;
+    if (!res.ok) return { rows: null, skipped: 0, status };
+    const answer = groupsOf(await res.json(), (n) => n <= TOP_USERS);
+    if (answer.groups === null) return { rows: null, skipped: 0, status, gql: answer.gql === undefined ? undefined : redact(answer.gql, config) };
+    const rows: { username: string; egress: number }[] = [];
+    let skipped = 0;
+    for (const group of answer.groups) {
+      const username = isRecord(group) && isRecord(group.dimensions) ? group.dimensions.username : undefined;
+      const egress = isRecord(group) && isRecord(group.sum) ? byteCount(group.sum.egressBytes) : null;
+      if (typeof username === 'string' && USERNAME.test(username) && egress !== null) rows.push({ username, egress });
+      else skipped += 1;
+    }
+    return { rows, skipped };
+  } catch {
+    // Network error, timeout (AbortSignal), a body that is not JSON: no list, so no revoke.
+    return { rows: null, skipped: 0, status };
+  }
+}
+
+/** One revoke; true only for 204. The body is never read, only closed, so the connection is not held. No retry. */
+async function revoke(config: Config, deps: TurnDeps, username: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    const res = await deps.fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${config.keyId}/credentials/${username}/revoke`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.turnToken}` },
+      signal,
+    });
+    try {
+      res.body?.cancel().catch(() => undefined);
+    } catch {
+      // a body that cannot be cancelled (already locked) is left to the runtime
+    }
+    return res.status === 204;
+  } catch {
+    return false; // network error or the shared deadline: absorbed, the next sweep picks this username again
+  }
 }
 
 /** Asks Cloudflare for one credential set and keeps its TURN entries (see turnEntries). No retry. */
@@ -378,7 +521,7 @@ function redact(message: string, config: Config): string {
 }
 
 function unavailable(reason: Unavailable, detail: Detail = {}): Response {
-  // The only log line (Pages real-time tail, nothing stored).
+  // The response's one log line (Pages real-time tail, nothing stored); the sweep's own line is in sweep().
   console.warn(JSON.stringify({ turn: reason, status: detail.status, gql: detail.gql, cached: detail.cached }));
   return reply(503, { iceServers: [], reason });
 }

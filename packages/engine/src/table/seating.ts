@@ -21,6 +21,7 @@ import { envelope } from '../protocol/envelope';
 import type { Envelope, MessageBodies, RejectCode } from '../protocol/messages';
 import { PROTOCOL_VERSION } from '../protocol/version';
 import type { AutoReason, SeatIndex } from '../protocol/view-types';
+import { stripInvisibleText } from '../record/limits';
 import { normalizeNickname } from '../util/nickname';
 import { afterHand, guardInvariant, notice } from './between-hands';
 import { systemChat } from './chat';
@@ -32,11 +33,16 @@ const NAME_MAX = 24; // ChatLine.name / Occupant name limit after the " (n)" suf
 const NICK_LIMITS = { min: 1, max: 16 } as const;
 
 /**
- * A guest's nickname as the host accepts it: the shared rule, or — for a peer that ignored it — its first 16 code
- * points, or 'Guest'. Never rejected: there is no join error for a name, and the guest's own device already checked it.
+ * A guest's nickname as the host accepts it. The host engine is the trust boundary for remote input (lead R4-L5), so
+ * the record text rule runs first — the same order as the P-01 form and profile import (R3-L19): a modified client
+ * cannot show U+202E or U+200B to the room, nor pass 'Kim\u200B' off as a second 'Kim'. Then the shared Nickname rule,
+ * or — for a peer that ignored it — its first 16 visible code points, or 'Guest' when nothing visible is left. Never rejected:
+ * there is no join error for a name, and the guest's own device already checked it.
+ *   guestNick('Ki\u200Bm') -> 'Kim'    guestNick('\u202E\u200B') -> 'Guest'    guestNick(' ') -> 'Guest'
  */
 export function guestNick(raw: string): string {
-  return normalizeNickname(raw, NICK_LIMITS) ?? ([...raw.trim()].slice(0, NICK_LIMITS.max).join('') || 'Guest');
+  const visible = stripInvisibleText(raw);
+  return normalizeNickname(visible, NICK_LIMITS) ?? ([...visible.trim()].slice(0, NICK_LIMITS.max).join('') || 'Guest');
 }
 
 export const handRunning = (t: TableState): boolean => t.phase === 'IN_HAND' || t.phase === 'CLOSING_AFTER_HAND';

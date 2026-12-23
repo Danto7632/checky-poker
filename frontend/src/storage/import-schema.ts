@@ -15,9 +15,11 @@
 //
 // The same checks guard every write, not only an import (lead R3-L1): hands.put refuses what checkRecord refuses and
 // exportAll leaves such a stored record out, so what this browser holds always imports again. Text is cleaned, not
-// refused (R3-L2): cleanRecordText removes invisible characters from names, thoughts, chat and coaching (the engine's
-// one rule, record/limits.ts) and cuts coaching text to its cap before checkRecord runs. Settings are read leniently
-// (R3-L3): a key this build does not know, or an llmCap out of range, is left out and counted, never a refusal.
+// refused (R3-L2): cleanRecordText removes invisible characters from names, thoughts, metrics positions, chat and
+// coaching (the engine's one rule, record/limits.ts) and cuts coaching text to its cap before checkRecord runs; the
+// profile nickname gets the same rule before the Nickname rule (R3-L19), and a nickname that rule empties leaves the
+// profile out rather than refusing the file (R4-L3). Settings are read leniently (R3-L3): a key this build does not
+// know, or an llmCap out of range, is left out and counted, never a refusal.
 import { normalizeNickname } from '@checky/engine/util';
 import { stripInvisibleText, upgradeRecord, verifyReplay, type HandRecordV1 } from '@checky/engine/record';
 import type { BotSpec, Card, Lang, ProviderId, RecordMode } from '@checky/engine/record';
@@ -175,22 +177,25 @@ const eachObj = (edit: (o: Obj) => Obj) => (v: unknown): unknown => (Array.isArr
 /**
  * A copy of a record (or of anything — wrong shapes are passed through for checkRecord to refuse) whose texts carry
  * no invisible character: seat names, bot labels and reveal names, thoughts, reveal and table bot chat, coaching text
- * (then cut to COACHING_TEXT_MAX). Text this app made is already clean (bot text is sanitized when generated), so a
- * clean record comes out equal — key order included — and its export round-trips byte for byte. Model ids, ids and
- * versions are not text a person reads and are left alone; so is the profile nickname (the one Nickname rule).
+ * (then cut to COACHING_TEXT_MAX), and the position name a bot decision's metrics chip shows (SEC-R3C-01). Text this
+ * app made is already clean (bot text is sanitized when generated, positions come from positionLabels), so a clean
+ * record comes out equal — key order included — and its export round-trips byte for byte. Model ids, ids and
+ * versions are not text a person reads and are left alone. The profile nickname is cleaned in checkProfile (R3-L19).
  */
-// ponytail: person seat names are cleaned too, though normalizeNickname (P-01, the host's G.HELLO) lets invisible
-// characters in — a record whose guest is named with a ZWJ emoji imports with the joiner gone, not byte for byte;
-// apply the rule at the nickname boundary or stop cleaning person names, whichever the lead picks (backend §24.6).
+// Person seat names are cleaned too. Every way a person's name enters a record runs the same rule first — the P-01
+// form and profile import (lead R3-L19 (b)) and the host engine's G.HELLO seating (R4-L5) — so only a record from an
+// older or modified host can still carry such a character, and it comes in without it (not byte for byte).
 export function cleanRecordText(r: unknown): unknown {
   if (!isObj(r)) return r;
+  // A decision's thought, and its metrics chip's position (any string up to POSITION_MAX in a file — SEC-R3C-01).
+  const decision = (d: Obj): Obj => editKey(editKey(d, 'thought', strip), 'metrics', (m) => (isObj(m) ? editKey(m, 'position', strip) : m));
   let out = editKey(r, 'seats', eachObj((s) => editKey(editKey(s, 'name', strip), 'bot', (b) => (isObj(b) ? editKey(b, 'label', strip) : b))));
   out = editKey(
     out,
     'botReveals',
     eachObj((b) =>
       editKey(
-        editKey(editKey(b, 'name', strip), 'decisions', eachObj((d) => editKey(d, 'thought', strip))),
+        editKey(editKey(b, 'name', strip), 'decisions', eachObj(decision)),
         'chat',
         eachObj((c) => editKey(c, 'text', strip)),
       ),
@@ -373,14 +378,29 @@ export function checkFavorites(v: unknown): string[] {
   return v as string[];
 }
 
-/** The file's profile ({nickname, avatarSeed, lang}, or null when the exporting browser had none). */
+/**
+ * The file's profile ({nickname, avatarSeed, lang}), or null — when the exporting browser had none, and when the
+ * invisible-text rule alone empties the nickname (lead R4-L3: that profile is left out, the import goes on).
+ */
 export function checkProfile(p: unknown, path = 'profile'): { nickname: string; avatarSeed: number; lang: Lang } | null {
   if (p === null) return null;
   exact(p, path, ['nickname', 'avatarSeed', 'lang']);
-  const nickname = typeof p.nickname === 'string' ? normalizeNickname(p.nickname, defaults.DV16) : null;
-  need(nickname !== null, `${path}.nickname`);
+  // Checked before the nickname: a profile that is left out must still be well formed.
   need(Number.isSafeInteger(p.avatarSeed), `${path}.avatarSeed`);
   need(has(LANGS, p.lang), `${path}.lang`);
+  need(typeof p.nickname === 'string', `${path}.nickname`);
+  // R3-L19 (b): the record text rule first, then the one Nickname rule, as where a person types the name (P-01) — so a
+  // file cannot bring back a name the form would not keep. Stripping is linear and bounded by the 128 MiB file cap
+  // (40 million characters: about 35 ms clean, up to about 1 s when most of them are invisible — review 5-1 o-1).
+  const visible = stripInvisibleText(p.nickname);
+  // R4-L3: a name the clean-up alone empties (invisible characters, perhaps with spaces — an R3 build could save one)
+  // drops this profile, not the backup, as R3-L1 keeps every export importable: the importing browser keeps its own
+  // profile (profileApplied false) and the hands and settings still come in, as for `profile: null`. A name that is
+  // empty or blank as written was never storable and still refuses the file, like any other Nickname-rule miss.
+  //   '\u200B' / ' \u202E ' -> null (profile dropped)    '' / '   ' -> SchemaError (E-STO-IMPORT-CORRUPT)
+  if (visible.trim() === '' && p.nickname.trim() !== '') return null;
+  const nickname = normalizeNickname(visible, defaults.DV16);
+  need(nickname !== null, `${path}.nickname`);
   return { nickname, avatarSeed: p.avatarSeed as number, lang: p.lang };
 }
 

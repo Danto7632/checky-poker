@@ -25,6 +25,7 @@ import {
 import { CheckyError } from '@checky/engine/util';
 import { createBotBridge } from './bot-bridge-main';
 import { createClientStore, initialSnapshot, type ClientStore } from './client-store';
+import { createE2ETap } from './e2e-tap';
 import { createRecordSink } from './record-sink';
 import type { HostLease, SharedHost } from './shared-host';
 import type { Ack, SessionDeps } from './types';
@@ -88,6 +89,7 @@ export function openLocalRoom(o: LocalRoomOptions): LocalRoom {
     end({ ok: false, code });
   };
 
+  const e2e = createE2ETap(o.mode === 'arena' ? 'arena' : 'practice', deps.config); // null outside an E2E full-capture build
   const port: HostLease = o.acquire(release);
   const bridge = createBotBridge({ lease: port, decider: deps.botDecider, onNotice: (code, p) => store.localNotice(code, p), log: deps.config.debugLog });
   port.onMessage((raw) => {
@@ -106,9 +108,12 @@ export function openLocalRoom(o: LocalRoomOptions): LocalRoom {
         try {
           env = validateEnvelope(raw.env, 'to_guest');
         } catch (e) {
-          deps.config.debugLog(e instanceof CheckyError ? e.code : 'E-PROTO-MALFORMED');
+          const code = e instanceof CheckyError ? e.code : 'E-PROTO-MALFORMED';
+          deps.config.debugLog(code);
+          e2e?.local(null, code);
           return;
         }
+        e2e?.local(env);
         if (env.t === 'H.ACK' || env.t === 'H.NACK') {
           const resolve = pending.get(env.b.c);
           pending.delete(env.b.c);

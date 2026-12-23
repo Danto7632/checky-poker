@@ -3,7 +3,14 @@
 // not_configured, usage_unknown, cap_reached, upstream_error, 200), the account-wide GraphQL query and the issue
 // request shapes, the usage cache (secret-derived key, timestamped values, 15 s 'unknown' marker), the in-isolate
 // single-flight, the RFC 7065 TURN URL filter, the response headers, the single 503 log line and that no secret or
-// client IP leaks anywhere. This file must not export onRequest*: Pages would turn it into a route.
+// client IP leaks anywhere. Then the revoke sweep (ladder step 1.5, 1.0.4-p8 revoke_sweep.tests): when it starts, the
+// top-users query, the targets, the username check, the revoke calls and their shared deadline, the subrequest budget,
+// that no failure reaches the response, waitUntil and its log line. This file must not export onRequest*: Pages would
+// turn it into a route.
+//
+// The fake GraphQL answers by operation name (revoke_sweep.tests last row): TurnEgress (the usage query) goes to
+// `usage`, TurnTopUsers (the sweep) to `top`, whose default is an empty list — no revoke, no log line — so the tests
+// written before the sweep keep their meaning; "GraphQL N times" there counts TurnEgress calls only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleTurn, onRequest, type Env, type TurnDeps } from './turn';
 
@@ -19,6 +26,8 @@ const ENV = {
   CF_ACCOUNT_ID: 'acct_SECRET_30fd',
 } as const satisfies Required<Env>;
 const SECRETS = Object.values(ENV);
+const ISSUE_URL = `https://rtc.live.cloudflare.com/v1/turn/keys/${ENV.TURN_KEY_ID}/credentials/generate-ice-servers`;
+const revokeUrl = (username: string): string => `https://rtc.live.cloudflare.com/v1/turn/keys/${ENV.TURN_KEY_ID}/credentials/${username}/revoke`;
 const CLIENT_IP = '203.0.113.9';
 const CRED = { username: 'cred-user-SECRET', credential: 'cred-pass-SECRET' };
 const NOW = Date.UTC(2026, 10, 3, 12, 0, 0); // 2026-11-03T12:00:00Z
@@ -76,26 +85,41 @@ function answer(status: number, body: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) } as unknown as Response;
 }
 
-type Upstream = (init: RequestInit) => Promise<Response>;
+type Upstream = (init: RequestInit, url: string) => Promise<Response>;
 interface Call {
   url: string;
   init: RequestInit;
 }
 
-/** The fake world: upstream fetch routed by URL, an optional cache, a fixed clock, and the waitUntil promises. */
-function world(opts: { usage?: Upstream; issue?: Upstream; cache?: TurnDeps['cache']; now?: number } = {}) {
+/** The GraphQL operation name of a request body ('TurnEgress', 'TurnTopUsers'), or '' for anything else. */
+const operation = (init: RequestInit): string => /^query (\w+)/.exec((JSON.parse(init.body as string) as { query: string }).query)?.[1] ?? '';
+
+/** A TurnTopUsers answer: one row per [username, egressBytes] pair (one account). */
+function topBody(...rows: [unknown, unknown][]): unknown {
+  return { data: { viewer: { accounts: [{ callsTurnUsageAdaptiveGroups: rows.map(([username, egressBytes]) => ({ dimensions: { username }, sum: { egressBytes } })) }] } }, errors: null };
+}
+
+/**
+ * The fake world: upstream fetch routed by URL (GraphQL by operation name), an optional cache, a fixed clock, and the
+ * waitUntil promises. Defaults: usage 0 bytes, an empty top list, issue 201 with ISSUED, revoke 204.
+ */
+function world(opts: { usage?: Upstream; top?: Upstream; issue?: Upstream; revoke?: Upstream; cache?: TurnDeps['cache']; now?: number } = {}) {
   const calls: Call[] = [];
   const pending: Promise<unknown>[] = [];
   const fetch = vi.fn((url: string, init: RequestInit): Promise<Response> => {
     calls.push({ url, init });
-    if (url === GRAPHQL) return (opts.usage ?? (() => Promise.resolve(answer(200, usageBody(0)))))(init);
-    if (url.startsWith(ISSUE_PREFIX)) return (opts.issue ?? (() => Promise.resolve(answer(201, ISSUED))))(init);
+    if (url === GRAPHQL && operation(init) === 'TurnTopUsers') return (opts.top ?? (() => Promise.resolve(answer(200, topBody()))))(init, url);
+    if (url === GRAPHQL) return (opts.usage ?? (() => Promise.resolve(answer(200, usageBody(0)))))(init, url);
+    if (url.startsWith(ISSUE_PREFIX) && url.endsWith('/revoke')) return (opts.revoke ?? (() => Promise.resolve(answer(204, null))))(init, url);
+    if (url.startsWith(ISSUE_PREFIX)) return (opts.issue ?? (() => Promise.resolve(answer(201, ISSUED))))(init, url);
     return Promise.reject(new Error(`unexpected upstream ${url}`));
   });
   const deps: TurnDeps = { fetch, cache: opts.cache ?? null, now: () => opts.now ?? NOW, waitUntil: (p) => void pending.push(p) };
-  const usageCalls = () => calls.filter((c) => c.url === GRAPHQL);
-  const issueCalls = () => calls.filter((c) => c.url.startsWith(ISSUE_PREFIX));
-  return { deps, calls, pending, usageCalls, issueCalls };
+  const usageCalls = () => calls.filter((c) => c.url === GRAPHQL && operation(c.init) === 'TurnEgress');
+  const topCalls = () => calls.filter((c) => c.url === GRAPHQL && operation(c.init) === 'TurnTopUsers');
+  const issueCalls = () => calls.filter((c) => c.url.startsWith(ISSUE_PREFIX) && c.url.endsWith('/generate-ice-servers'));
+  const revokeCalls = () => calls.filter((c) => c.url.startsWith(ISSUE_PREFIX) && c.url.endsWith('/revoke'));
+  return { deps, calls, pending, usageCalls, topCalls, issueCalls, revokeCalls };
 }
 
 /** An in-memory Cache with spies (keys are the URL strings handleTurn passes). */
@@ -423,7 +447,7 @@ describe('cap: 800,000,000,000 bytes this UTC month, every TURN key on the accou
   it('the fake itself: a keyId filter (variable or literal) or a keyId variable narrows the answer to that key', async () => {
     const fake = groupsByKey({ a: 1, b: 2 });
     const keys = async (query: string, variables?: Record<string, unknown>): Promise<unknown> => {
-      const body = (await (await fake({ body: JSON.stringify({ query, variables }) })).json()) as {
+      const body = (await (await fake({ body: JSON.stringify({ query, variables }) }, GRAPHQL)).json()) as {
         data: { viewer: { accounts: { callsTurnUsageAdaptiveGroups: { dimensions: { keyId: string } }[] }[] } };
       };
       return body.data.viewer.accounts[0]?.callsTurnUsageAdaptiveGroups.map((g) => g.dimensions.keyId);
@@ -472,7 +496,7 @@ describe('usage cache (Cache API, 60 s, per data centre)', () => {
     const { res } = await run(w);
     expect(res.status).toBe(200);
     expect(w.usageCalls()).toHaveLength(1);
-    expect(w.pending).toHaveLength(2); // the shared lookup (R1-L29), then the put
+    expect(w.pending).toHaveLength(3); // the shared lookup (R1-L29), the revoke sweep (a fresh figure, p8), then the put
     await Promise.all(w.pending);
     expect(cache.put).toHaveBeenCalledTimes(1);
     const [key, stored] = cache.put.mock.calls[0] as [string, Response];
@@ -607,13 +631,14 @@ describe('usage cache (Cache API, 60 s, per data centre)', () => {
     await expect(Promise.all(w.pending)).resolves.toBeDefined();
   });
 
-  it('no cache (local / other runtime): GraphQL on every request, waitUntil gets the lookups only (no put)', async () => {
+  it('no cache (local / other runtime): GraphQL on every request, waitUntil gets the lookups and sweeps only (no put)', async () => {
     const w = world({ cache: null });
     await run(w);
     await run(w);
     expect(w.usageCalls()).toHaveLength(2);
-    expect(w.pending).toHaveLength(2); // one shared lookup per request (R1-L29), nothing to write
-    await expect(Promise.all(w.pending)).resolves.toEqual([{ bytes: 0 }, { bytes: 0 }]);
+    // Per request: its shared lookup (R1-L29), then the sweep of that fresh figure (p8); nothing to write.
+    expect(w.pending).toHaveLength(4);
+    await expect(Promise.all(w.pending)).resolves.toEqual([{ bytes: 0 }, undefined, { bytes: 0 }, undefined]);
   });
 });
 
@@ -728,7 +753,8 @@ describe("the 'unknown' marker (15 s) and the in-isolate single-flight (F-3)", (
     await expect(flight).resolves.toEqual({ bytes: 42 }); // the lookup's own result, the value all three share
     expect(statuses).toEqual([200, 200, 200]);
     expect(w.usageCalls()).toHaveLength(1);
-    expect(w.pending).toHaveLength(1);
+    expect(w.pending).toHaveLength(2); // + the starter's one sweep, handed over once the figure came back (p8)
+    expect(w.topCalls()).toHaveLength(1);
   });
 
   it('R1-L30: a lookup whose cache.match never settles ends as usage_unknown at 2,200 ms with its joiners; +2,300 ms looks up afresh', async () => {
@@ -796,9 +822,9 @@ describe('503 upstream_error: issuing failed or nothing usable', () => {
     });
     const w = world({ issue: hang });
     const pending = handleTurn(request(), ENV, w.deps);
-    await vi.waitFor(() => expect(timers).toHaveLength(2)); // usage (1200), then issue (1000)
-    expect(timers.map((t) => t.ms)).toEqual([1200, 1000]);
-    timers[1]?.ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    await vi.waitFor(() => expect(timers).toHaveLength(3)); // usage (1200), the sweep's top query (1200, p8), then issue (1000)
+    expect(timers.map((t) => t.ms)).toEqual([1200, 1200, 1000]);
+    timers[2]?.ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError'));
     const res = await pending;
     expect(await res.json()).toEqual({ iceServers: [], reason: 'upstream_error' });
     expect(w.issueCalls()).toHaveLength(1);
@@ -867,13 +893,20 @@ describe('every response: headers, and nothing secret anywhere', () => {
 });
 
 describe('onRequest (the Pages entry)', () => {
-  /** A fetch that, like workerd's, throws "Illegal invocation" unless called as a plain function. */
+  /**
+   * A fetch that, like workerd's, throws "Illegal invocation" unless called as a plain function. `seen` names a GraphQL
+   * call by its operation (TurnEgress, TurnTopUsers — an empty top list) and any other call by its URL.
+   */
   function workerdLikeFetch() {
     const seen: string[] = [];
-    const impl = vi.fn(function (this: unknown, input: string): Promise<Response> {
+    const impl = vi.fn(function (this: unknown, input: string, init: RequestInit): Promise<Response> {
       if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
-      seen.push(input);
-      return input === GRAPHQL ? Promise.resolve(answer(200, usageBody(7))) : Promise.resolve(answer(201, ISSUED));
+      if (input !== GRAPHQL) {
+        seen.push(input);
+        return Promise.resolve(answer(201, ISSUED));
+      }
+      seen.push(operation(init));
+      return Promise.resolve(answer(200, operation(init) === 'TurnTopUsers' ? topBody() : usageBody(7)));
     });
     return { impl, seen };
   }
@@ -888,14 +921,16 @@ describe('onRequest (the Pages entry)', () => {
     const res = await onRequest({ request: request(), env: ENV, waitUntil });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ iceServers: [{ urls: DOC_TURN_URLS, ...CRED }] });
-    expect(f.seen).toEqual([GRAPHQL, `https://rtc.live.cloudflare.com/v1/turn/keys/${ENV.TURN_KEY_ID}/credentials/generate-ice-servers`]);
-    expect(waitUntil).toHaveBeenCalledTimes(2); // the shared lookup (R1-L29), then the put
+    // The sweep's top query starts as soon as the fresh figure is back, before the issue call (it is not awaited).
+    expect(f.seen).toEqual(['TurnEgress', 'TurnTopUsers', ISSUE_URL]);
+    expect(waitUntil).toHaveBeenCalledTimes(3); // the shared lookup (R1-L29), the sweep (p8), then the put
     await Promise.all(waits);
     expect(cache.put).toHaveBeenCalledTimes(1);
-    // Second request in the same "data centre": the usage comes from caches.default.
+    // Second request in the same "data centre": the usage comes from caches.default, so no sweep either.
     await onRequest({ request: request(), env: ENV, waitUntil });
-    expect(f.seen.filter((u) => u === GRAPHQL)).toHaveLength(1);
-    expect(waitUntil).toHaveBeenCalledTimes(3); // its own lookup (a cache hit), no put
+    expect(f.seen.filter((u) => u === 'TurnEgress')).toHaveLength(1);
+    expect(f.seen.filter((u) => u === 'TurnTopUsers')).toHaveLength(1);
+    expect(waitUntil).toHaveBeenCalledTimes(4); // its own lookup (a cache hit), no sweep, no put
   });
 
   it('without a global caches (node, other runtimes) it still issues', async () => {
@@ -909,5 +944,393 @@ describe('onRequest (the Pages entry)', () => {
   it('a non-POST is answered by the function itself (405), not left to static assets', async () => {
     const res = await onRequest({ request: request({ method: 'GET' }), env: ENV, waitUntil: () => undefined });
     expect(res.status).toBe(405);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ladder step 1.5: the revoke sweep (contract routes.v1 functions.api_turn.revoke_sweep, 1.0.4-p8; story 5-1 AC-11).
+// Every Cloudflare answer is a fake; the usernames below are made up (Cloudflare's own are 96 hex chars).
+// ---------------------------------------------------------------------------------------------------------------
+// The exact contract string (revoke_sweep.top_graphql = ADR-0006 ladder step 1.5).
+const TOP_QUERY =
+  'query TurnTopUsers($accountTag: string, $keyId: string, $dateFrom: Date, $dateTo: Date) { viewer { accounts(filter: {accountTag: $accountTag}) { callsTurnUsageAdaptiveGroups(limit: 40, filter: {keyId: $keyId, date_geq: $dateFrom, date_leq: $dateTo}, orderBy: [sum_egressBytes_DESC]) { dimensions { username } sum { egressBytes } } } } }';
+const GB = 1_000_000_000;
+const user = (i: number): string => `u${String(i).padStart(3, '0')}-SECRETUSER`;
+const topAnswer = (...rows: [unknown, unknown][]): Upstream => () => Promise.resolve(answer(200, topBody(...rows)));
+const usageAt = (bytes: number): Upstream => () => Promise.resolve(answer(200, usageBody(bytes)));
+/** Runs one request and waits for everything it handed to waitUntil (lookup, sweep, cache put). */
+async function runAll(w: ReturnType<typeof world>, req: Request = request(), env: Env = ENV) {
+  const out = await run(w, req, env);
+  await Promise.all(w.pending);
+  return out;
+}
+const sweepLines = (): Record<string, unknown>[] =>
+  warn.mock.calls.map((args: unknown[]) => JSON.parse(args[0] as string) as Record<string, unknown>).filter((l: Record<string, unknown>) => l.turn === 'revoke');
+const revokedUsers = (w: ReturnType<typeof world>): string[] => w.revokeCalls().map((c) => /\/credentials\/([^/]+)\/revoke$/.exec(c.url)?.[1] ?? '?');
+
+describe('revoke sweep: when it starts (AC-11 ①)', () => {
+  const heavy = topAnswer([user(1), 5 * GB]);
+
+  it('a fresh figure (cache miss) starts exactly one sweep: one top query', async () => {
+    const w = world({ top: heavy });
+    const { res } = await runAll(w);
+    expect(res.status).toBe(200);
+    expect(w.topCalls()).toHaveLength(1);
+    expect(revokedUsers(w)).toEqual([user(1)]);
+  });
+
+  it.each([
+    ['a cached figure', () => world({ top: heavy, cache: (() => { const c = memoryCache(); c.store.set(KEY, new Response(`5:${NOW}`)); return c; })() })],
+    ["the cached 'unknown' marker", () => world({ top: heavy, cache: (() => { const c = memoryCache(); c.store.set(KEY, new Response(`unknown:${NOW}`)); return c; })() })],
+    ['a failed usage query (usage_unknown)', () => world({ top: heavy, usage: () => Promise.resolve(answer(500, {})) })],
+  ])('%s: no top query, no revoke, no sweep promise', async (_name, make) => {
+    const w = make();
+    await runAll(w);
+    expect(w.topCalls()).toHaveLength(0);
+    expect(w.revokeCalls()).toHaveLength(0);
+    expect(w.pending.every((p) => p !== undefined)).toBe(true);
+    expect(await Promise.all(w.pending)).not.toContain(undefined); // a sweep resolves to undefined; lookups and puts do not
+  });
+
+  it.each([
+    ['not_configured', request(), { ...ENV, CF_ACCOUNT_ID: '' }],
+    ['403', request({ origin: 'https://evil.example' }), ENV],
+    ['405', request({ method: 'GET' }), ENV],
+  ])('%s: no upstream call at all, so no sweep', async (_name, req, env) => {
+    const w = world({ top: heavy });
+    await handleTurn(req, env, w.deps);
+    expect(w.calls).toHaveLength(0);
+    expect(w.pending).toHaveLength(0);
+  });
+
+  it('5 concurrent misses in one isolate: 1 usage query, 1 top query; the 4 that joined start none', async () => {
+    const w = world({ top: heavy });
+    const results = await Promise.all(Array.from({ length: 5 }, () => handleTurn(request(), ENV, w.deps)));
+    await Promise.all(w.pending);
+    expect(results.map((r) => r.status)).toEqual(Array(5).fill(200));
+    expect(w.usageCalls()).toHaveLength(1);
+    expect(w.topCalls()).toHaveLength(1);
+    expect(w.revokeCalls()).toHaveLength(1);
+    expect(w.pending).toHaveLength(2); // the starter's lookup and its one sweep (no cache: no put)
+  });
+});
+
+describe('revoke sweep: targets (AC-11 ② ③)', () => {
+  it("'over' mode (under the cap): only egress above 1,000,000,000 is revoked; the response equals an empty-list run", async () => {
+    const rows: [unknown, unknown][] = [[user(1), 5e9], [user(2), 1_000_000_001], [user(3), 1_000_000_000], [user(4), 120_000_000], [user(5), 0]];
+    const w = world({ top: topAnswer(...rows) });
+    const swept = await runAll(w);
+    const quiet = await runAll(world());
+    expect(revokedUsers(w)).toEqual([user(1), user(2)]);
+    expect(swept.res.status).toBe(quiet.res.status);
+    expect(swept.text).toBe(quiet.text);
+    expect([...swept.res.headers.entries()]).toEqual([...quiet.res.headers.entries()]);
+  });
+
+  it("'over' mode: a digit string '1000000001' counts as bytes too", async () => {
+    const w = world({ top: topAnswer([user(1), '1000000001'], [user(2), '1000000000']) });
+    await runAll(w);
+    expect(revokedUsers(w)).toEqual([user(1)]);
+  });
+
+  it("'all' mode (the fresh figure is at the cap): every row with egress > 0; the response stays 503 cap_reached with no issue call", async () => {
+    const top = topAnswer([user(1), 3e9], [user(2), 5e8], [user(3), 1], [user(4), 0]);
+    const w = world({ usage: usageAt(CAP), top });
+    const { body } = await runAll(w);
+    expect(body).toEqual({ iceServers: [], reason: 'cap_reached' });
+    expect(w.issueCalls()).toHaveLength(0);
+    expect(revokedUsers(w)).toEqual([user(1), user(2), user(3)]);
+  });
+
+  it("the same top list one byte under the cap is 'over' mode: one revoke", async () => {
+    const top = topAnswer([user(1), 3e9], [user(2), 5e8], [user(3), 1], [user(4), 0]);
+    const w = world({ usage: usageAt(CAP - 1), top });
+    await runAll(w);
+    expect(revokedUsers(w)).toEqual([user(1)]);
+    expect(w.issueCalls()).toHaveLength(1);
+  });
+});
+
+describe('revoke sweep: the username check (AC-11 ④)', () => {
+  it('a username that is not 1-256 of [A-Za-z0-9_-] is never put in a URL; it is skipped and counted, the valid rows are revoked', async () => {
+    const bad: unknown[] = ['a/b', '..', 'a.b', 'x?y', '%2F', 'a b', '', 'x'.repeat(257), null, 42, 'é', 'a#b', `${'a'}\n`];
+    const good = ['z', 'Z'.repeat(256), `A_b-9`];
+    const w = world({ top: topAnswer(...bad.map((u): [unknown, unknown] => [u, 9 * GB]), ...good.map((u): [unknown, unknown] => [u, 9 * GB])) });
+    await runAll(w);
+    expect(w.revokeCalls().map((c) => c.url)).toEqual(good.map(revokeUrl));
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: good.length, ok: good.length, skipped: bad.length }]);
+  });
+
+  it('a row with no dimensions, no username or not an object is skipped too', async () => {
+    const odd = { data: { viewer: { accounts: [{ callsTurnUsageAdaptiveGroups: [{ sum: { egressBytes: 9e9 } }, { dimensions: {}, sum: { egressBytes: 9e9 } }, 'row', null] }] } } };
+    const w = world({ top: () => Promise.resolve(answer(200, odd)) });
+    await runAll(w);
+    expect(w.revokeCalls()).toHaveLength(0);
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 0, ok: 0, skipped: 4 }]);
+  });
+});
+
+describe('revoke sweep: shape and budget (AC-11 ⑤)', () => {
+  it('40 rows all over 1 GB under the cap: 43 fetches in all (usage 1, top 1, issue 1, revoke 40)', async () => {
+    const w = world({ top: topAnswer(...Array.from({ length: 40 }, (_, i): [unknown, unknown] => [user(i), 2 * GB + i])) });
+    const { res } = await runAll(w);
+    expect(res.status).toBe(200);
+    expect(w.calls).toHaveLength(43);
+    expect([w.usageCalls().length, w.topCalls().length, w.issueCalls().length, w.revokeCalls().length]).toEqual([1, 1, 1, 40]);
+    expect(new Set(revokedUsers(w)).size).toBe(40);
+  });
+
+  it('41 rows do not match the query: no revoke, one log line with the status', async () => {
+    const w = world({ top: topAnswer(...Array.from({ length: 41 }, (_, i): [unknown, unknown] => [user(i), 2 * GB])) });
+    await runAll(w);
+    expect(w.revokeCalls()).toHaveLength(0);
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 0, ok: 0, status: 200 }]);
+  });
+
+  const env = (groups: unknown) => ({ data: { viewer: { accounts: groups } }, errors: null });
+  it.each([
+    ['HTTP 500 (body not read)', () => Promise.resolve(answer(500, topBody([user(1), 9 * GB]))), { status: 500 }],
+    ['HTTP 429', () => Promise.resolve(answer(429, {})), { status: 429 }],
+    ['body is not JSON', () => Promise.resolve(new Response('<html>rate limited</html>', { status: 200 })), { status: 200 }],
+    ['errors not empty', () => Promise.resolve(answer(200, { data: null, errors: [{ message: 'limit exceeded' }] })), { status: 200, gql: 'limit exceeded' }],
+    ['errors next to usable rows', () => Promise.resolve(answer(200, { ...(topBody([user(1), 9 * GB]) as object), errors: [{ message: 'partial' }] })), { status: 200, gql: 'partial' }],
+    ['0 accounts', () => Promise.resolve(answer(200, env([]))), { status: 200 }],
+    ['2 accounts', () => Promise.resolve(answer(200, env([{ callsTurnUsageAdaptiveGroups: [] }, { callsTurnUsageAdaptiveGroups: [] }]))), { status: 200 }],
+    ['groups not an array', () => Promise.resolve(answer(200, env([{ callsTurnUsageAdaptiveGroups: {} }]))), { status: 200 }],
+    ['body is an array', () => Promise.resolve(answer(200, [topBody()])), { status: 200 }],
+    ['fetch rejects', () => Promise.reject(new TypeError('network')), {}],
+  ])('top answer %s: no revoke, one log line, the response unchanged', async (_name, top, detail) => {
+    const w = world({ top: top as Upstream });
+    const { res } = await runAll(w);
+    expect(res.status).toBe(200);
+    expect(w.revokeCalls()).toHaveLength(0);
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 0, ok: 0, ...detail }]);
+  });
+
+  it("a row's egressBytes 'abc', -1, missing or NaN: only that row is skipped, the others are judged", async () => {
+    const rows: [unknown, unknown][] = [[user(1), 'abc'], [user(2), -1], [user(3), undefined], [user(4), NaN], [user(5), 2 * GB], [user(6), 10]];
+    const w = world({ top: topAnswer(...rows) });
+    await runAll(w);
+    expect(revokedUsers(w)).toEqual([user(5)]);
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 1, ok: 1, skipped: 4 }]);
+  });
+});
+
+describe('revoke sweep: request shapes', () => {
+  it('top query: POST to GraphQL, the analytics token, exactly {accountTag, keyId, dateFrom, dateTo}, the contract query string', async () => {
+    const w = world();
+    await runAll(w);
+    const [call] = w.topCalls();
+    expect(call?.init.method).toBe('POST');
+    expect(call?.init.headers).toEqual({ Authorization: `Bearer ${ENV.CF_ANALYTICS_TOKEN}`, 'Content-Type': 'application/json' });
+    expect(call?.init.signal).toBeInstanceOf(AbortSignal);
+    const sent = JSON.parse(call?.init.body as string) as { query: string; variables: Record<string, string> };
+    expect(sent.query).toBe(TOP_QUERY);
+    expect(sent.variables).toEqual({ accountTag: ENV.CF_ACCOUNT_ID, keyId: ENV.TURN_KEY_ID, dateFrom: '2026-11-02', dateTo: '2026-11-03' });
+  });
+
+  it.each([
+    ['first second of a month', '2026-12-01T00:00:00Z', '2026-11-30', '2026-12-01'],
+    ['new year', '2027-01-01T05:00:00Z', '2026-12-31', '2027-01-01'],
+    ['last second of a day', '2026-12-22T23:59:59Z', '2026-12-21', '2026-12-22'],
+    ['leap day', '2028-03-01T00:00:00Z', '2028-02-29', '2028-03-01'],
+  ])('UTC yesterday..today, %s', async (_name, at, from, to) => {
+    const w = world({ now: Date.parse(at) });
+    await runAll(w);
+    const sent = JSON.parse(w.topCalls()[0]?.init.body as string) as { variables: Record<string, string> };
+    expect(sent.variables).toMatchObject({ dateFrom: from, dateTo: to });
+    // The usage query keeps its own month window (the top list does not follow the month).
+    const usage = JSON.parse(w.usageCalls()[0]?.init.body as string) as { variables: Record<string, string> };
+    expect(usage.variables.dateTo).toBe(to);
+  });
+
+  it('revoke: POST, the TURN token only, no body, one shared signal for every call, each username once (no retry)', async () => {
+    const w = world({ top: topAnswer([user(1), 9 * GB], [user(2), 8 * GB], [user(3), 7 * GB]), revoke: () => Promise.resolve(answer(500, {})) });
+    await runAll(w);
+    const calls = w.revokeCalls();
+    expect(calls.map((c) => c.url)).toEqual([user(1), user(2), user(3)].map(revokeUrl));
+    for (const c of calls) {
+      expect(c.init.method).toBe('POST');
+      expect(c.init.headers).toEqual({ Authorization: `Bearer ${ENV.TURN_KEY_API_TOKEN}` });
+      expect(c.init.body).toBeUndefined();
+      expect(c.init.signal).toBeInstanceOf(AbortSignal);
+      expect(c.init.signal).toBe(calls[0]?.init.signal);
+    }
+  });
+
+  it('a revoke answer body is never read, only cancelled', async () => {
+    const cancel = vi.fn(() => Promise.reject(new Error('already closed')));
+    const json = vi.fn();
+    const res = { ok: false, status: 204, body: { cancel }, json, text: json } as unknown as Response;
+    const w = world({ top: topAnswer([user(1), 9 * GB]), revoke: () => Promise.resolve(res) });
+    await runAll(w);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(json).not.toHaveBeenCalled();
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 1, ok: 1 }]); // a rejecting cancel() is absorbed
+  });
+});
+
+describe('revoke sweep: failures never reach the response (AC-11 ⑥)', () => {
+  const rows: [unknown, unknown][] = [[user(1), 9 * GB], [user(2), 9 * GB], [user(3), 9 * GB], [user(4), 9 * GB], [user(5), 9 * GB], [user(6), 9 * GB]];
+
+  it('revoke answers 204 · 200 · 404 · 500 · reject · never (aborted by the shared 10,000 ms deadline): same response, ok = the 204s', async () => {
+    const timers: { ms: number; ctrl: AbortController }[] = [];
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      if (ms !== 10_000) return realTimeout(ms);
+      const ctrl = new AbortController();
+      timers.push({ ms, ctrl });
+      return ctrl.signal;
+    });
+    const byUser: Record<string, Upstream> = {
+      [user(1)]: () => Promise.resolve(answer(204, null)),
+      [user(2)]: () => Promise.resolve(answer(200, {})),
+      [user(3)]: () => Promise.resolve(answer(404, {})),
+      [user(4)]: () => Promise.resolve(answer(500, {})),
+      [user(5)]: () => Promise.reject(new TypeError('network')),
+      [user(6)]: hang,
+    };
+    const w = world({ top: topAnswer(...rows), revoke: (init, url) => byUser[/credentials\/([^/]+)\/revoke/.exec(url)?.[1] ?? '']!(init, url) });
+    const swept = await run(w);
+    const quiet = await runAll(world());
+    expect(swept.res.status).toBe(200);
+    expect(swept.text.replace(/"username":"[^"]*","credential":"[^"]*"/, '')).toBe(quiet.text.replace(/"username":"[^"]*","credential":"[^"]*"/, ''));
+    await vi.waitFor(() => expect(timers).toHaveLength(1));
+    let settled = false;
+    const all = Promise.all(w.pending).then(() => (settled = true));
+    await Promise.resolve();
+    expect(settled).toBe(false); // the hung revoke holds the sweep until the shared deadline
+    timers[0]?.ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    await all;
+    expect(revokedUsers(w)).toEqual(rows.map(([u]) => u));
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 6, ok: 1 }]);
+  });
+
+  it.each([
+    ['never answers (its own 1,200 ms deadline aborts it)', hang],
+    ['rejects', () => Promise.reject(new TypeError('network'))],
+  ])('the top query %s: the response is the same, no revoke', async (_name, top) => {
+    const timers: { ms: number; ctrl: AbortController }[] = [];
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const ctrl = new AbortController();
+      timers.push({ ms, ctrl });
+      return ctrl.signal;
+    });
+    const w = world({ top });
+    const { res } = await run(w);
+    expect(res.status).toBe(200);
+    for (const t of timers) t.ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    await Promise.all(w.pending);
+    expect(timers.map((t) => t.ms)).toEqual([1200, 1200, 1000]); // usage, top, issue: the top query has the usage timeout
+    expect(w.revokeCalls()).toHaveLength(0);
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 0, ok: 0 }]);
+  });
+
+  it('a top query that never settles at all does not hold the response (the sweep is not awaited)', async () => {
+    const w = world({ top: () => new Promise<Response>(() => undefined) });
+    const { res, body } = await run(w);
+    expect(res.status).toBe(200);
+    expect(body.iceServers).toHaveLength(1);
+    expect(w.pending).toHaveLength(2); // the lookup and the still-running sweep
+  });
+
+  it('cap_reached in all mode with every revoke failing: still 503 cap_reached, nothing else', async () => {
+    const w = world({ usage: usageAt(CAP + 5), top: topAnswer(...rows), revoke: () => Promise.reject(new Error('down')) });
+    const { body } = await runAll(w);
+    expect(body).toEqual({ iceServers: [], reason: 'cap_reached' });
+    expect(w.issueCalls()).toHaveLength(0);
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 6, ok: 0 }]);
+  });
+});
+
+describe('revoke sweep: waitUntil (AC-11 ⑧)', () => {
+  it('each fresh read hands waitUntil one more promise, the sweep, which resolves (never rejects) in every failure case', async () => {
+    const failing: Upstream[] = [
+      () => Promise.reject(new TypeError('network')),
+      () => Promise.resolve(new Response('not json', { status: 200 })),
+      () => Promise.resolve(answer(503, {})),
+      topAnswer([user(1), 9 * GB]),
+    ];
+    for (const top of failing) {
+      const cache = memoryCache();
+      const w = world({ cache, top, revoke: () => Promise.reject(new Error('down')) });
+      await run(w);
+      expect(w.pending).toHaveLength(3); // lookup, sweep, put
+      await expect(w.pending[1]).resolves.toBeUndefined();
+    }
+  });
+
+  it('even a throwing log call or a fetch that throws synchronously does not reject the sweep', async () => {
+    warn.mockImplementation(() => {
+      throw new Error('tail closed');
+    });
+    const w = world({ top: topAnswer([user(1), 9 * GB]) });
+    const { res } = await run(w);
+    expect(res.status).toBe(200);
+    await expect(w.pending[1]).resolves.toBeUndefined();
+    const sync = world({
+      top: () => {
+        throw new TypeError('Illegal invocation');
+      },
+    });
+    expect((await run(sync)).res.status).toBe(200);
+    await expect(sync.pending[1]).resolves.toBeUndefined();
+  });
+
+  it('a cache hit and a joined request hand over no sweep', async () => {
+    const cache = memoryCache();
+    cache.store.set(KEY, new Response(`5:${NOW}`));
+    const hit = world({ cache, top: topAnswer([user(1), 9 * GB]) });
+    await runAll(hit);
+    expect(hit.pending).toHaveLength(1); // the lookup only
+    const w = world({ top: topAnswer([user(1), 9 * GB]) });
+    await Promise.all([1, 2, 3].map(() => handleTurn(request(), ENV, w.deps)));
+    expect(w.pending).toHaveLength(2); // starter: lookup + sweep; the two joiners: nothing
+  });
+});
+
+describe('revoke sweep: the log line (AC-11 ⑦)', () => {
+  it('n > 0: one line {turn, n, ok}; with skipped rows, skipped too', async () => {
+    await runAll(world({ top: topAnswer([user(1), 9 * GB], [user(2), 9 * GB]), revoke: (_i, url) => Promise.resolve(answer(url.includes(user(1)) ? 204 : 403, {})) }));
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 2, ok: 1 }]);
+    warn.mockClear();
+    await runAll(world({ top: topAnswer([user(1), 9 * GB], ['a/b', 9 * GB]) }));
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 1, ok: 1, skipped: 1 }]);
+  });
+
+  it('nothing to do (no target, no skipped row, the query worked): no line at all — and a 200 still logs nothing', async () => {
+    await runAll(world({ top: topAnswer([user(1), GB], [user(2), 0]) }));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('every row skipped: {turn, n: 0, ok: 0, skipped}', async () => {
+    await runAll(world({ top: topAnswer(['a/b', 9 * GB], ['..', 9 * GB], ['', 1]) }));
+    expect(sweepLines()).toEqual([{ turn: 'revoke', n: 0, ok: 0, skipped: 3 }]);
+  });
+
+  it('a failed top query: {turn, n: 0, ok: 0, status?, gql?} — the GraphQL message with the secrets cut out, at most 200 chars', async () => {
+    const message = `bad token ${ENV.CF_ANALYTICS_TOKEN} for ${ENV.CF_ACCOUNT_ID} key ${ENV.TURN_KEY_ID} ${'x'.repeat(400)}`;
+    await runAll(world({ top: () => Promise.resolve(answer(200, { data: null, errors: [{ message }] })) }));
+    const [line] = sweepLines();
+    expect(line).toMatchObject({ turn: 'revoke', n: 0, ok: 0, status: 200 });
+    expect((line?.gql as string).startsWith('bad token [redacted] for [redacted] key [redacted] x')).toBe(true);
+    expect(line?.gql).toHaveLength(200);
+  });
+
+  it('no username, token, key ID, account ID or revoke answer body in any log line or response body', async () => {
+    const answerBody = 'REVOKE-BODY-SECRET-77';
+    const usernames = [user(1), user(2), 'only-skip-SECRET/x'];
+    const outcomes = [
+      world({ top: topAnswer([usernames[0], 9 * GB], [usernames[1], 9 * GB], [usernames[2], 9 * GB]), revoke: () => Promise.resolve(answer(204, { detail: answerBody })) }),
+      world({ usage: usageAt(CAP), top: topAnswer([usernames[0], 9 * GB]), revoke: () => Promise.resolve(answer(404, { detail: answerBody })) }),
+      // The top query sends no username, so an error message can only echo what it was sent: the secrets, redacted.
+      world({ top: () => Promise.resolve(answer(200, { errors: [{ message: `nope ${ENV.TURN_KEY_API_TOKEN} ${ENV.TURN_KEY_ID} ${ENV.CF_ACCOUNT_ID}` }] })) }),
+    ];
+    const texts: string[] = [];
+    for (const w of outcomes) texts.push((await runAll(w)).text);
+    expect(sweepLines().length).toBe(3);
+    const lines = warn.mock.calls.map((args: unknown[]) => JSON.stringify(args));
+    for (const line of lines) for (const s of [...SECRETS, ...usernames, 'SECRETUSER', answerBody]) expect(line).not.toContain(s);
+    for (const text of texts) for (const s of [...SECRETS, ...usernames, 'SECRETUSER', answerBody]) expect(text).not.toContain(s);
   });
 });

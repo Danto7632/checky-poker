@@ -1,6 +1,8 @@
 // The one Nickname rule (types.core.v1 Nickname, DV16, M3A-11): trim, then count CODE POINTS, not UTF-16
 // units, so one emoji counts as 1. storage profile.save, the host G.HELLO check (2-1) and the app P-01 form
-// must agree, so they all call this function (app reaches it through @checky/engine/protocol).
+// must agree, so they all call this function (app reaches it through @checky/engine/protocol). Where a name comes
+// from outside this device's form — profile import, a guest's G.HELLO (table/seating.ts) — the invisible-text rule
+// (record/limits.ts stripInvisibleText) runs first, in the same order as the form (lead R3-L19, R4-L5).
 //
 // The limits come from config defaults.DV16 at the call site: the engine does not hard-code DV numbers.
 //

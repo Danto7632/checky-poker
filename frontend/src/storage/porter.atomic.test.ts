@@ -7,12 +7,13 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HandRecordV1 } from '@checky/engine/record';
-import { normalizeNickname } from '@checky/engine/util';
+import { CheckyError, normalizeNickname } from '@checky/engine/util';
 import { defaults } from '@/config';
 import { boundaryRecords, cloneRecord, regressionRecords } from '../../../packages/engine/test/helpers/regression';
 import { createStorage } from './index';
-import { SchemaError, checkCoaching } from './import-schema';
-import { IMPORT_MAX_BYTES } from './porter';
+import { SchemaError, checkCoaching, checkProfile } from './import-schema';
+import { IMPORT_MAX_BYTES, exportAll } from './porter';
+import type { Backend } from './db';
 import { MemoryWebStorage, dumpDb, fileOf, stamped } from './testing';
 import type { StorageApi } from './types';
 
@@ -237,6 +238,23 @@ describe('o-7 an over-long text field is refused without spreading it', () => {
     expect(normalizeNickname('😀'.repeat(16), defaults.DV16)).toBe('😀'.repeat(16)); // 32 units, 16 code points: still valid
   });
 
+  // The strip is one linear regex pass (about 35 ms for this string on its own), so this budget is wider than the
+  // two above (review 4-1 r3 n-2: wall-clock limits must not flake under four parallel runs); spreading the string
+  // into an array, the o-7 regression, takes about 700 ms and still fails it.
+  it('checkProfile (R3-L19: the invisible-text rule runs first) still refuses a huge nickname without spreading it', () => {
+    let path = '';
+    expect(
+      timed(() => {
+        try {
+          checkProfile({ nickname: huge, avatarSeed: 1, lang: 'en' });
+        } catch (e) {
+          path = (e as SchemaError).path;
+        }
+      }),
+    ).toBeLessThan(400);
+    expect(path).toBe('profile.nickname');
+  });
+
   it('the import field check (here the coaching model) refuses at once with its path', () => {
     const coaching = { lang: 'en', provider: 'openai', model: huge, createdAt: '2026-12-19T00:00:00.000Z', items: [] };
     let path = '';
@@ -250,5 +268,76 @@ describe('o-7 an over-long text field is refused without spreading it', () => {
       }),
     ).toBeLessThan(150);
     expect(path).toBe('coaching.model');
+  });
+});
+
+// Lead R3-L21 (b), Andrew 4-3 frontend.md §28.3 ①: exportAll used to reject with whatever IndexedDB threw (a
+// DOMException, no code), so S-02 / V-01 showed nothing. A failed read is now E-STO-BLOCKED — an existing code whose
+// remedy ("close other tabs and reload") fits the two ways a read fails: this tab's connection closed by another tab's
+// delete or upgrade, or the browser's storage failing. The cause is kept for diagnostics; no file is produced.
+describe('R3-L21 an export whose read fails rejects with E-STO-BLOCKED', () => {
+  const failing = (readAll: Backend['readAll']): (() => Promise<Backend>) => () => Promise.resolve({ readAll } as unknown as Backend);
+
+  it.each([
+    ['the connection is closing (another tab deletes the database)', new DOMException('The database connection is closing.', 'InvalidStateError')],
+    ['the transaction was aborted', new DOMException('The transaction was aborted.', 'AbortError')],
+    ['the browser storage failed', new DOMException('Internal error.', 'UnknownError')],
+    ['a plain Error', new Error('x')],
+  ])('%s', async (_name, cause) => {
+    const err = await exportAll(failing(() => Promise.reject(cause))).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(CheckyError);
+    expect(err).toMatchObject({ code: 'E-STO-BLOCKED', message: 'E-STO-BLOCKED' }); // the message is the code, never a value
+    expect((err as CheckyError).cause).toBe(cause);
+  });
+
+  it('a read that throws synchronously is mapped too', async () => {
+    const boom = new TypeError('sync');
+    await expect(
+      exportAll(
+        failing(() => {
+          throw boom;
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'E-STO-BLOCKED', cause: boom });
+  });
+
+  it('a CheckyError from the backend keeps its own code', async () => {
+    await expect(exportAll(failing(() => Promise.reject(new CheckyError('E-STO-QUOTA'))))).rejects.toMatchObject({ code: 'E-STO-QUOTA' });
+  });
+
+  it('through createStorage: a read refused as by a closing connection rejects E-STO-BLOCKED, and the next export works', async () => {
+    // A factory whose opened database refuses one transaction the way a closing IDBDatabase does.
+    const real = new IDBFactory();
+    let refuseNext = false;
+    const factory = new Proxy(real, {
+      get(target, prop, receiver) {
+        if (prop !== 'open') return Reflect.get(target, prop, receiver) as unknown;
+        return (...args: Parameters<IDBFactory['open']>) => {
+          const req = target.open(...args);
+          req.addEventListener('success', () => {
+            const db = req.result;
+            const transaction = db.transaction.bind(db);
+            db.transaction = ((...t: Parameters<IDBDatabase['transaction']>) => {
+              if (refuseNext && t[1] === 'readonly') {
+                refuseNext = false;
+                throw new DOMException('The database connection is closing.', 'InvalidStateError');
+              }
+              return transaction(...t);
+            }) as IDBDatabase['transaction'];
+          });
+          return req;
+        };
+      },
+    });
+    const storage = createStorage({ indexedDB: factory, localStorage: new MemoryWebStorage(), sessionStorage: new MemoryWebStorage() });
+    await storage.profile.save({ nickname: 'Mina', avatarSeed: 7, lang: 'en' });
+    refuseNext = true;
+    await expect(storage.exportAll()).rejects.toMatchObject({ code: 'E-STO-BLOCKED' });
+    expect(storage.issue()).toBeNull(); // an export failure never goes to the banner channel
+    const file = JSON.parse(await (await storage.exportAll()).text()) as { profile: { nickname: string } };
+    expect(file.profile.nickname).toBe('Mina');
   });
 });

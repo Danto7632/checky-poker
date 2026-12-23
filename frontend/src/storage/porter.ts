@@ -7,6 +7,7 @@
 // room code or rpk (cp.session.v1 / never stored) — SC12 by structure. A stored record the import would refuse
 // (saved before hands.put checked every record, lead R3-L1) is left out and counted (ExportBlob.skippedRecords), so
 // the file always imports again; the import is all or nothing, and one such record used to lose the whole backup.
+// A read IndexedDB rejects ends the export with E-STO-BLOCKED (R3-L21, readFailed below); nothing is half-written.
 //
 // importAll is all or nothing in two phases (data-model import_rules, SS24 rule 3):
 //   1. check, outside any transaction: size cap -> JSON -> format -> formatVersion -> top-level keys -> profile,
@@ -43,11 +44,21 @@ const PROGRESS_EVERY = 500;
 
 const corrupt = (cause?: unknown): CheckyError => new CheckyError('E-STO-IMPORT-CORRUPT', cause === undefined ? undefined : { cause });
 
+/**
+ * A failed read as a storage code (lead R3-L21 (b) — existing codes only, so S-02 / V-01 show err.<code> instead of
+ * nothing). IndexedDB rejects a read transaction when this tab's connection is closing or gone — the usual cause is
+ * another tab deleting or upgrading the database while the export starts (the version change closes this
+ * connection) — or when the browser's storage fails (UnknownError). E-STO-BLOCKED ("close other tabs and reload")
+ * is the code whose remedy fits both: a reload opens a fresh connection. E-STO-UNAVAILABLE does not fit — it is the
+ * banner signal of a page running on memory, never a rejection (exceptions 2.6). A CheckyError passes as it is.
+ */
+const readFailed = (e: unknown): CheckyError => (isCheckyError(e) ? e : new CheckyError('E-STO-BLOCKED', { cause: e }));
+
 export async function exportAll(backend: () => Promise<Backend>): Promise<ExportBlob> {
   const pieces: string[] = [];
   const favorites: string[] = [];
   let skippedRecords = 0;
-  const { profile, settings } = await (await backend()).readAll((row) => {
+  const visit = (row: HandRow): void => {
     try {
       importableRecord(row.body);
     } catch {
@@ -58,7 +69,14 @@ export async function exportAll(backend: () => Promise<Backend>): Promise<Export
     // file (favourites travel in `favorites`).
     pieces.push(pieces.length === 0 ? '' : ',', JSON.stringify(row.body));
     if (row.fav === 1) favorites.push(row.id);
-  });
+  };
+  let read: Awaited<ReturnType<Backend['readAll']>>;
+  try {
+    read = await (await backend()).readAll(visit);
+  } catch (e) {
+    throw readFailed(e);
+  }
+  const { profile, settings } = read;
   if (skippedRecords > 0) debugLog('E-STO-IMPORT-CORRUPT', { exportSkipped: skippedRecords }); // a count, never a record
   const me = profileFromRow(profile);
   const head = JSON.stringify({
