@@ -79,6 +79,7 @@ export function createRecordBuilder(ctx: { mode: RecordMode; appVersion: string 
         returned: result.returned.map((x) => ({ ...x })),
         endStacks: result.endStacks.map((x) => ({ ...x })),
         botReveals: structuredCopy(result.botReveals),
+        // Shared with onChat on purpose: the line of the action that ends the hand arrives after this view.
         botChat,
         coaching: null,
         shared: null,

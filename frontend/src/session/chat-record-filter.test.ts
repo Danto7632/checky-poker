@@ -53,4 +53,29 @@ describe('AC-7 chat in records', () => {
     expect(callsInSavedHands).toBe(decisions); // chat never costs an extra call (US26 AC4)
     for (const c of [host, g.client]) c.dispose();
   }, 120_000);
+
+  it('a line said with the action that ends the hand is in the saved record too, although it arrives after the finished view', async () => {
+    const net = createLoopbackNetwork();
+    const rig = friendRig(() => createInProcessHostPort({ clock: { nowMs: () => Date.now() }, rng: createSeededRng('chat-last') }), (id) => net.transport(id));
+    const decider = mockDecider((i) => ({ decision: { chat: `bot says ${i.view.hand!.turnSeq}` } }));
+    const { client: host, deps } = await rig.host({ settings: { seatCount: 3, botChatter: true }, deps: { ...testDeps('host'), botDecider: decider } });
+    await until(() => host.getSnapshot().conn.stage === 'ready');
+    await host.addBot(null, llmBot('Claude'));
+    await host.addBot(null, llmBot('GPT'));
+    await host.start();
+    await until(() => {
+      const l = host.getSnapshot().view?.me.legal;
+      if (l) void host.act({ seat: 0, type: l.check ? 'check' : 'call' });
+      return deps.hands.saved.length >= 4;
+    }, 300_000, 100);
+    await settle(200);
+    const endedByBot = deps.hands.saved.filter((r) => r.seats.find((x) => x.seat === r.actions.at(-1)!.seat)!.kind === 'bot');
+    expect(endedByBot.length).toBeGreaterThan(0);
+    for (const r of endedByBot) {
+      const last = r.actions.at(-1)!;
+      expect(r.botChat.at(-1)).toMatchObject({ seat: last.seat, actionIndex: last.i });
+      expect(r.botChat).toHaveLength(r.botReveals.flatMap((b) => b.chat).length);
+    }
+    host.dispose();
+  }, 120_000);
 });
