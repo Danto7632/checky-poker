@@ -8,7 +8,7 @@ export interface OperatorContact {
   readonly email: string | null;
 }
 
-export const OPERATOR_CONTACT: OperatorContact = Object.freeze({ handle: null, email: null });
+export const OPERATOR_CONTACT: OperatorContact = Object.freeze({ handle: 'Danto7632', email: 'iskdanto@gmail.com' });
 
 /** ISO date (YYYY-MM-DD) the current terms and privacy notice were published; null = not published yet. */
 export const LEGAL_PUBLISHED: string | null = null;
