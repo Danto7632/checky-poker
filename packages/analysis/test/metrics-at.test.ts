@@ -85,28 +85,32 @@ describe('metricsAt — verdict only on my calls and folds (AC-4)', () => {
   const facing = ROWS.filter((r) => r.potOdds !== null && r.verdict !== null);
   const open = ROWS.filter((r) => r.potOdds === null);
 
-  it('a call or a fold facing a price gets the call_ok / call_short verdict; a raise or a shove over the price gets none', () => {
+  it('covers >= 10 spots facing a price; every all-in in the SS20 table is a shove (short-stack calls are the test below)', () => {
     expect(facing.length).toBeGreaterThanOrEqual(10);
-    let allInCalls = 0;
-    for (const row of facing) {
+    const allInCalls = facing.filter((row) => {
       const built = buildSpot(row.spec).legal;
-      // My all-in is a call when it puts in no more than the price (my stack does not cover the bet I face).
-      const allInIsCall = built.allIn.to <= built.call!.to;
-      if (allInIsCall) allInCalls += 1;
-      for (const [mine, verdict] of [
-        ['call', row.verdict],
-        ['fold', row.verdict],
-        ['raise', null],
-        ['allin', allInIsCall ? row.verdict : null],
-      ] as const) {
-        if (mine === 'raise' && built.raise === null) continue; // the bet I face is at least my whole stack
-        const { record, at } = spotRecord(row.spec, mine);
-        const m = metricsAt(record, at, seeded(row));
-        expect(m.verdict, `${row.name} ${mine}`).toBe(verdict);
-        expect(m.potOdds, `${row.name} ${mine}`).toEqual(row.potOdds); // the price is still shown
-      }
+      return built.allIn.to <= built.call!.to;
+    });
+    expect(allInCalls.map((row) => row.name)).toEqual([]);
+  });
+
+  // One test per spot: the whole table in one test once passed the 5 s default on CI (5.4 s).
+  it.each(facing)('$name: a call or a fold facing a price gets the call_ok / call_short verdict; a raise or a shove over the price gets none', (row) => {
+    const built = buildSpot(row.spec).legal;
+    // My all-in is a call when it puts in no more than the price (my stack does not cover the bet I face).
+    const allInIsCall = built.allIn.to <= built.call!.to;
+    for (const [mine, verdict] of [
+      ['call', row.verdict],
+      ['fold', row.verdict],
+      ['raise', null],
+      ['allin', allInIsCall ? row.verdict : null],
+    ] as const) {
+      if (mine === 'raise' && built.raise === null) continue; // the bet I face is at least my whole stack
+      const { record, at } = spotRecord(row.spec, mine);
+      const m = metricsAt(record, at, seeded(row));
+      expect(m.verdict, `${row.name} ${mine}`).toBe(verdict);
+      expect(m.potOdds, `${row.name} ${mine}`).toEqual(row.potOdds); // the price is still shown
     }
-    expect(allInCalls).toBe(0); // every all-in in the SS20 table is a shove; short-stack calls are the next test
   });
 
   // Spots where the bet I face covers my whole stack, so my all-in is my call: it must get the call's verdict.
@@ -168,16 +172,17 @@ describe('metricsAt — verdict only on my calls and folds (AC-4)', () => {
     expect(sm.verdict).toBeNull();
   });
 
-  it('a check, a bet (a raise of the big blind preflop), or a fold with nothing to call gets none', () => {
+  it('covers >= 8 spots with nothing to call', () => {
     expect(open.length).toBeGreaterThanOrEqual(8);
-    for (const row of open) {
-      const aggressive = buildSpot(row.spec).legal.bet === null ? 'raise' : 'bet';
-      for (const mine of ['check', aggressive, 'fold'] as const) {
-        const { record, at } = spotRecord(row.spec, mine);
-        const m = metricsAt(record, at, seeded(row));
-        expect(m.verdict, `${row.name} ${mine}`).toBeNull();
-        expect(m.requiredEquity, `${row.name} ${mine}`).toBeNull();
-      }
+  });
+
+  it.each(open)('$name: a check, a bet (a raise of the big blind preflop), or a fold with nothing to call gets none', (row) => {
+    const aggressive = buildSpot(row.spec).legal.bet === null ? 'raise' : 'bet';
+    for (const mine of ['check', aggressive, 'fold'] as const) {
+      const { record, at } = spotRecord(row.spec, mine);
+      const m = metricsAt(record, at, seeded(row));
+      expect(m.verdict, `${row.name} ${mine}`).toBeNull();
+      expect(m.requiredEquity, `${row.name} ${mine}`).toBeNull();
     }
   });
 
