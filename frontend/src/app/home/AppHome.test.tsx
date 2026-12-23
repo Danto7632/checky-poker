@@ -2,7 +2,7 @@
 // entry points — US45 AC1); the room-code row; Open room makes the host client and goes to /host (US4 AC1, 2 clicks).
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useEffect } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { createFakeClient, type FakeClient } from '@/session';
 import type { GameServices } from '../game-services';
 import { useTableSession } from '../room/TableSessionProvider';
@@ -10,7 +10,7 @@ import { renderRoutes } from '../testing/render';
 import { editedClient } from '../testing/table-fixtures';
 import { AppHome } from './AppHome';
 
-const mocks = vi.hoisted(() => ({ createHost: null as unknown as (...a: unknown[]) => Promise<unknown>, sheetFails: 0 }));
+const mocks = vi.hoisted(() => ({ createHost: null as unknown as (...a: unknown[]) => Promise<unknown>, sheetFails: 0, chunk: Promise.resolve() }));
 vi.mock('../composition', async (importOriginal) => {
   const real = await importOriginal<typeof import('../composition')>();
   const game = {
@@ -18,7 +18,7 @@ vi.mock('../composition', async (importOriginal) => {
     createRoomDecider: () => ({ usage: () => ({ calls: 0, cap: 300 }), subscribe: () => () => undefined, setCap: () => undefined, decide: () => Promise.reject(new Error('unused')) }),
     parseRoomCode: (s: string) => s.toUpperCase().replace(/[\s-]/g, ''),
   } as unknown as GameServices;
-  return { ...real, loadGameServices: () => Promise.resolve(game) };
+  return { ...real, loadGameServices: () => mocks.chunk.then(() => game) };
 });
 vi.mock('../room/load', async (importOriginal) => {
   const real = await importOriginal<typeof import('../room/load')>();
@@ -56,6 +56,36 @@ describe('AppHome', () => {
     expect(mocks.createHost).toHaveBeenCalledWith(expect.objectContaining({ seatCount: 6, sb: 50, bb: 100, startStack: 10000, turnSeconds: 30 }), expect.objectContaining({ nickname: 'Mina' }), expect.objectContaining({ setCap: expect.any(Function) }));
     expect(h.router.state.location.pathname).toBe('/host');
     expect((await h.storage.settings.get()).lastRoomSettings).toMatchObject({ seatCount: 6 });
+  });
+
+  // The same defect as CR-03: opening a room takes two waits, and a user who leaves H-01 during either must not get a
+  // room nobody sees or be pulled to /host. StrictMode mounts twice: a "gone" mark that stuck would fail `stays`.
+  it.each([
+    ['the chunk loads', 'chunk', true],
+    ['createHost runs', 'host', true],
+    ['the chunk loads (stays)', 'chunk', false],
+    ['createHost runs (stays)', 'host', false],
+  ] as const)('leaving H-01 while %s: no room is left, no move to /host', async (_, wait, leaves) => {
+    const client = createFakeClient('waiting');
+    let finish = () => undefined as void;
+    const gate = new Promise<void>((resolve) => (finish = resolve));
+    mocks.createHost = vi.fn(() => (wait === 'host' ? gate.then(() => client) : Promise.resolve(client)));
+    const h = renderRoutes([{ path: '/app', element: <StrictMode><AppHome /></StrictMode> }, { path: '/host', element: <p>host screen</p> }, { path: '/settings', element: <p>settings screen</p> }], '/app');
+    fireEvent.click(await screen.findByTestId('H-01.friends'));
+    const open = await screen.findByTestId('R-01.open');
+    if (wait === 'chunk') mocks.chunk = gate;
+    try {
+      await act(async () => fireEvent.click(open));
+      expect(mocks.createHost).toHaveBeenCalledTimes(wait === 'host' ? 1 : 0);
+      if (leaves) await act(() => h.router.navigate('/settings'));
+      await act(async () => finish());
+    } finally {
+      mocks.chunk = Promise.resolve();
+    }
+    expect(h.router.state.location.pathname).toBe(leaves ? '/settings' : '/host');
+    expect(mocks.createHost).toHaveBeenCalledTimes(leaves && wait === 'chunk' ? 0 : 1);
+    expect(count(client, 'dispose')).toBe(leaves && wait === 'host' ? 1 : 0);
+    expect((await h.storage.settings.get()).lastRoomSettings === null).toBe(leaves);
   });
 
   it('opening fails before a room exists: the sheet stays with a sentence, Open room can be pressed again', async () => {

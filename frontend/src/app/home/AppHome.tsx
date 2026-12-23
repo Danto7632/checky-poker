@@ -93,14 +93,28 @@ export function AppHome() {
     if (notice === 'joinIncomplete') codeField.current?.focus();
   }, [notice]);
 
+  // Whether H-01 is still up, for openRoom's two waits. Set on every mount: StrictMode mounts twice with the same ref.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const openRoom = async (settings: RoomSettings) => {
     if (!profile) return;
     setOpenError(null);
     try {
       const game = await loadGameServices(services);
+      if (!mounted.current) return; // the user left: make no room
       // One decider per room (A-AI-BOT.lifetime): the host's AI bots, usage and cap belong to this room.
       const decider = game.createRoomDecider();
       const client = await game.createHost(settings, { ...profile }, decider);
+      if (!mounted.current) {
+        client.dispose(); // the user left while the room was being made: no session owns it, so end it here
+        return;
+      }
       session.begin({ role: 'host', client, settings, decider });
       void services.storage.settings.patch({ lastRoomSettings: settings }).catch(() => undefined);
       setSheet(null);
