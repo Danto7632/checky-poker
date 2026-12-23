@@ -226,9 +226,15 @@ try {
 
 // The published prefixes of the cloud keys this app takes (K-01). OpenAI (sk-proj-, sk-svcacct-, sk-admin- and the
 // legacy sk- + 48) and Anthropic (sk-ant-) share 'sk-'; the 20-character floor is far below every real key and far
-// above any model id. Google AI Studio (Gemini) keys are 'AIza' + 35. Not preceded by a letter or digit, so a word
-// that merely ends in those letters ("task-…", "risk-…") is not a key.
-const KEY_SHAPE = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{35})/;
+// above any model id. Google AI Studio (Gemini) keys are 'AIza' + 35. Three branches:
+//   1. 'sk-' + 20 not preceded by a letter or digit: a key on its own or after a quote, space, '=' or "Bearer ".
+//   2. 'sk-' glued right after a letter or digit (a key pasted behind the id the field already held — SEC-R3C-03,
+//      lead R4 L2): only when the first 41 characters after 'sk-' hold an upper-case letter AND a digit, as a random
+//      key body does. Words that merely end in those letters ("task-specific-…", "risk-averse-…2025") are lower-case and
+//      stay ordinary model ids.
+//   3. 'AIza' + 35 anywhere: no model id carries that run.
+const KEY_SHAPE =
+  /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|sk-(?=[A-Za-z0-9_-]{0,40}[A-Z])(?=[A-Za-z0-9_-]{0,40}[0-9])[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{35}/;
 
 /**
  * R3-L5 (SEC-R3-04): whether `text` holds something shaped like a cloud API key, so the "Other model…" field can
@@ -236,8 +242,12 @@ const KEY_SHAPE = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{35
  * links). The whole text is searched, not only its start: a paste often brings a quote, "Bearer " or a line break.
  * A key cut by the field's 100-character limit still matches. Pure: it reads no stored key.
  */
-// ponytail: prefix shapes only, so a key without one of these prefixes (an OpenAI-compatible proxy's) passes; also
-// compare with the saved keys here (they never leave this module) if a field report shows such a paste.
+// ponytail: prefix shapes only, so a key without one of these prefixes (an OpenAI-compatible proxy's) passes; the
+// glued branch misses a key with no upper-case letter or no digit in the 41 characters after 'sk-' (always for a
+// lower-case hex proxy key such as "sk-or-v1-…", 0.07-0.36 % of random OpenAI-shaped keys and none of Anthropic's in a
+// seeded 200k sample, R4 close) and refuses an id with a word ending in "sk-" before 20+ mixed-case-and-digit characters
+// (e.g. "whisk-Qwen2-7B-Instruct-v1"). On a field report of a missed paste, also compare with the saved keys here
+// (they never leave this module); on one of a refused real model id, drop branch 2.
 export function looksLikeApiKey(text: string): boolean {
   return KEY_SHAPE.test(text);
 }

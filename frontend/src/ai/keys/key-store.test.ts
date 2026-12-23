@@ -385,7 +385,12 @@ describe('looksLikeApiKey (R3-L5)', () => {
     `llama3@sha256:${'0123456789abcdef'.repeat(4)}`,
     'task-specific-classifier-v2-0000000000',
     'risk-averse-finetune-2025-01-01-abcdefgh',
-    `k${fake('AIza', 39)}`,
+    // Glued "sk-" near misses (SEC-R3C-03 branch 2 needs an upper-case letter AND a digit in the 41 after "sk-").
+    'whisk-classifier-2025-01-01-abcdefghijklmnop',
+    'task-Specific-Classifier-Version-Alpha-Beta',
+    'gpt-4o-mini',
+    'claude-sonnet-5-5',
+    'gemini-2.5-flash',
     'クロード',
     'a'.repeat(100),
     '',
@@ -401,7 +406,29 @@ describe('looksLikeApiKey (R3-L5)', () => {
     expect(looksLikeApiKey(fake('sk-', 22))).toBe(false); // sk- + 19
     expect(looksLikeApiKey(fake('AIza', 39))).toBe(true);
     expect(looksLikeApiKey(fake('AIza', 38))).toBe(false); // AIza + 34
-    expect(looksLikeApiKey(`x${fake('sk-', 51)}`)).toBe(false); // glued to a word: not a key prefix
+    expect(looksLikeApiKey(`x${fake('sk-', 23)}`)).toBe(true); // glued sk- + 20 (body has T and 7)
+    expect(looksLikeApiKey(`x${fake('sk-', 22)}`)).toBe(false); // glued sk- + 19
+  });
+
+  // SEC-R3C-03 (lead R4 L2): a key pasted right behind the id the field already holds (update mode opens the field
+  // filled with the seated bot's id), with no space, is still a key. Before R4 every one of these was false.
+  it('a key glued right after a letter or digit (behind a model id) is still a key', () => {
+    for (const [, key] of Object.entries(SHAPES)) {
+      for (const id of ['gpt-4o-mini', 'claude-sonnet-5-5', 'gemini-2.5-flash', 'llama3.1:8b', 'x', '7']) {
+        expect(looksLikeApiKey(`${id}${key}`), `${id}+key`).toBe(true);
+        expect(looksLikeApiKey(`${id}${key}`.slice(0, 100)), `${id}+key cut to 100`).toBe(true);
+      }
+    }
+    expect(looksLikeApiKey(`k${fake('AIza', 39)}`)).toBe(true);
+    expect(looksLikeApiKey(`gpt-4o-mini${fake('sk-proj-', 164)}`)).toBe(true);
+  });
+
+  it('the glued branch needs a random-looking body: lower-case only or no digit is an ordinary id', () => {
+    expect(looksLikeApiKey(`xsk-${'a1'.repeat(20)}`)).toBe(false); // digits, no upper case
+    expect(looksLikeApiKey(`xsk-${'aB'.repeat(20)}`)).toBe(false); // upper case, no digit
+    expect(looksLikeApiKey(`xsk-${'a'.repeat(41)}B7${'a'.repeat(10)}`)).toBe(false); // both, but after the first 41
+    expect(looksLikeApiKey(`xsk-${'a'.repeat(39)}B7${'a'.repeat(10)}`)).toBe(true); // both within the first 41
+    for (const id of ['gpt-4o-mini', 'claude-sonnet-5-5', 'gemini-2.5-flash']) expect(looksLikeApiKey(id), id).toBe(false);
   });
 
   it('reads no stored key: the answer is the same with a key saved and without', async () => {

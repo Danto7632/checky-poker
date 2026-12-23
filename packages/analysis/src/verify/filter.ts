@@ -32,6 +32,10 @@ export interface NumberSet {
 export interface CoachingSentence {
   text: string;
   kept: boolean;
+  /**
+   * A machine value, never shown or sent (coach() keeps only the kept text and a count). 'gto' is the one exact literal
+   * the source scan allows (test/fixtures/forbidden-terms-allow.json, lead R4-L10).
+   */
   reason?: 'number' | 'gto';
 }
 

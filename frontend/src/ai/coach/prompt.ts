@@ -10,8 +10,10 @@
 // "Player B", ... in seat order whatever the record calls them (D-S21); bots keep their label. Bot thoughts and
 // chat stay out: they are other numbers and other words, noise for a coach.
 //
-// A long hand's action log can be cut after the last decision to explain (`actionsShown`, R3-L6 prompt cap — coach.ts
-// decides when); the user message then says so, and pots, showdown and end stacks still give the hand's result.
+// A long hand's action log can be cut after the last decision to explain (`actionsShown`, R3-L6 prompt cap) and, when
+// even one decision does not fit that way, before it too (`actionsFrom`, lead R4 N3) — coach.ts decides when. The user
+// message then says so (`laterActionsOmitted` / `earlierActionsOmitted`), each action keeps its log index `i`, and
+// blinds, start stacks, pots, showdown and end stacks still give the hand's frame and result.
 //
 // `allowed` is built from what the user message shows, so filterCoaching drops any quantity the model made up
 // (SS22-AC1). Every chip amount of the hand is in it (with its big-blind value), plus each decision's numbers; when
@@ -19,6 +21,7 @@
 import type { DecisionMetrics, NumberSet } from '@checky/analysis';
 import type { HandRecordV1 } from '@checky/engine/record';
 import type { Lang } from '@checky/engine/protocol';
+import { stripInvisibleText } from '@checky/engine/util';
 import { marginPct } from '../bot/prompt';
 import type { ChatMessage } from '../providers/chat';
 
@@ -40,12 +43,17 @@ export interface CoachDecision {
   metrics: DecisionMetrics;
 }
 
-/** Hero for me, Player A, B... for the other people in seat order, the label for a bot. */
+/**
+ * Hero for me, Player A, B... for the other people in seat order, the label for a bot. A bot label is text someone
+ * else chose (a friend room's host, a link, an imported file) and reaches the model in every seat reference, so it
+ * goes through the record text rule first (SEC-R3C-02, lead R3-L4): a hidden instruction in tag characters or other
+ * invisible code points never rides along. The visible label is unchanged.
+ */
 export function seatNames(record: HandRecordV1): Map<number, string> {
   let k = 0;
   const names = new Map<number, string>();
   for (const s of [...record.seats].sort((a, b) => a.seat - b.seat)) {
-    names.set(s.seat, s.kind === 'me' ? 'Hero' : s.kind === 'human' ? `Player ${String.fromCharCode(65 + k++)}` : s.name);
+    names.set(s.seat, s.kind === 'me' ? 'Hero' : s.kind === 'human' ? `Player ${String.fromCharCode(65 + k++)}` : stripInvisibleText(s.name));
   }
   return names;
 }
@@ -84,7 +92,7 @@ function decisionJson(record: HandRecordV1, names: Map<number, string>, d: Coach
   };
 }
 
-function userJson(record: HandRecordV1, decisions: readonly CoachDecision[], actionsShown: number): Record<string, unknown> {
+function userJson(record: HandRecordV1, decisions: readonly CoachDecision[], actionsShown: number, actionsFrom: number): Record<string, unknown> {
   const names = seatNames(record);
   const name = (seat: number): string => names.get(seat) ?? `Seat ${seat}`;
   const board = record.board;
@@ -94,7 +102,8 @@ function userJson(record: HandRecordV1, decisions: readonly CoachDecision[], act
     players: [...record.seats].sort((a, b) => a.seat - b.seat).map((s) => ({ name: name(s.seat), kind: s.kind === 'bot' ? 'bot' : 'person', startStack: s.startStack, button: s.seat === record.table.buttonSeat })),
     you: { name: 'Hero', cards: record.me.holeCards },
     board: { flop: board.slice(0, 3), turn: board[3] ?? null, river: board[4] ?? null },
-    actions: record.actions.slice(0, actionsShown).map((a) => ({ i: a.i, street: a.street, player: name(a.seat), action: a.type, to: a.to })),
+    ...(actionsFrom > 0 ? { earlierActionsOmitted: true } : {}),
+    actions: record.actions.slice(actionsFrom, actionsShown).map((a) => ({ i: a.i, street: a.street, player: name(a.seat), action: a.type, to: a.to })),
     ...(cut ? { laterActionsOmitted: true } : {}),
     showdown: record.showdown.map((s) => ({ player: name(s.seat), cards: s.cards })),
     pots: record.pots.map((p) => ({ amount: p.amount, winners: p.winners.map(name) })),
@@ -133,12 +142,18 @@ export function allowedNumbers(record: HandRecordV1, decisions: readonly CoachDe
 }
 
 /**
- * [system, user] for one coaching request. Pure: the same arguments always give the same messages. `actionsShown`
- * = how many actions of the log, from the start, the user message carries (all of them by default).
+ * [system, user] for one coaching request. Pure: the same arguments always give the same messages. The user message
+ * carries the log entries actionsFrom <= i < actionsShown (the whole log by default).
  */
-export function buildCoachPrompt(record: HandRecordV1, decisions: readonly CoachDecision[], lang: Lang, actionsShown = record.actions.length): ChatMessage[] {
+export function buildCoachPrompt(
+  record: HandRecordV1,
+  decisions: readonly CoachDecision[],
+  lang: Lang,
+  actionsShown = record.actions.length,
+  actionsFrom = 0,
+): ChatMessage[] {
   return [
     { role: 'system', content: systemText(lang) },
-    { role: 'user', content: JSON.stringify(userJson(record, decisions, actionsShown)) },
+    { role: 'user', content: JSON.stringify(userJson(record, decisions, actionsShown, actionsFrom)) },
   ];
 }

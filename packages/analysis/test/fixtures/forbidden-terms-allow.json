@@ -1,6 +1,6 @@
 {
- "note": "US45 / SS22 rule 4 / Q-011 / T-018: words the product never says to a person. They may appear in product code only inside the constants listed in `allow` (the detection list and the one negative instruction to the coaching model). gto-free.test.ts strips comments and fails on any other occurrence in packages/analysis/src and frontend/src/ai. A term with capitals (GTO) matches as written — code names like mentionsGto and the reason value 'gto' are not words shown to anyone — and a lower-case term matches in any case. Add an entry here with its reason instead of hiding a word.",
- "terms": ["GTO", "G.T.O", "game theory", "game-theory", "solver", "optimal strateg", "ゲーム理論", "最適戦略", "ソルバー"],
+ "note": "US45 / SS22 rule 4 / Q-011 / T-018: words the product never says to a person. They may appear in product code only where `allow` lets them: inside a listed constant (`const` — the detection list and the one negative instruction to the coaching model) or as a literal that is exactly the listed text (`literal` — the reason value 'gto'). gto-free.test.ts reads the string, template and regex literals of packages/analysis/src, frontend/src/ai and frontend/src/share (comments and module paths are not literals) and fails on any other occurrence: NFKC, any case, a Latin term only at a word start (so mentionsGto is a code name, but 'Gto' and 'gto-approved' are words), the same matching as the output check frontend/src/ai/__tests__/gto-free.test.ts (lead R4-L10). Add an entry here with its reason instead of hiding a word. The list holds scan-dist S6's words of this family too (GTO, optimal, 最適 — frontend/scripts/scan-allow.json banned_everywhere), story 5-2 AC-1.",
+ "terms": ["GTO", "G.T.O", "game theory", "game-theory", "solver", "optimal", "ゲーム理論", "最適", "ソルバー"],
  "allow": [
   {
    "file": "packages/analysis/src/verify/gto.ts",
@@ -11,6 +11,11 @@
    "file": "frontend/src/ai/coach/prompt.ts",
    "const": "COACH_FORBIDDEN_TERMS_NOTE",
    "reason": "the one negative instruction in the coaching system prompt; sent to the model, never shown to a person"
+  },
+  {
+   "file": "packages/analysis/src/verify/filter.ts",
+   "literal": "gto",
+   "reason": "the machine reason value (and its type) filterCoaching gives a sentence it drops for GTO talk; coach() keeps only the kept text and a count, so the value is never shown or sent (lead R4-L10)"
   }
  ]
 }

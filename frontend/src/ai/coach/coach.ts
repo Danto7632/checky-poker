@@ -12,13 +12,17 @@
 //   {code: E-LLM-*}                     no key (no request), refused, timed out, unreadable reply (E-LLM-PARSE)
 // Throws RangeError (no request) for a caller bug: a record without any decision of mine (arena, spectator, or I only
 // posted a blind), a `focus` index that is not one of my decisions, or a record whose first decision alone overflows
-// the prompt cap (only a record outside the record limits can, e.g. a bot name far over 24 code points).
+// the prompt cap even with nothing but that decision's own log entry (only a record outside the record limits can,
+// e.g. a bot name far over 24 code points).
 //
 // Size (R3-L6, SEC-R3-03): one request covers at most COACH_DECISIONS_MAX decisions, the first ones in hand order, and
 // its user message (the hand data) at most COACH_PROMPT_MAX UTF-16 code units. Over the cap, the action log is cut
 // after the last decision kept (later actions cannot change an earlier decision; pots, showdown and end stacks stay),
-// then decisions are dropped from the end. Measured (ml.md RC3.3): a normal hand is about 2.8k; a 500-action
-// hand's log alone is 37k, all its 249 decisions 103k, and their metrics 4.8 s of main thread (40: 0.8 s).
+// then decisions are dropped from the end. If not even the first decision fits so (one late decision of a long hand —
+// lead R4 N3), the log is cut before it too: the longest run of entries ending at that decision that fits, marked
+// earlierActionsOmitted; its numbers (pot odds, SPR, effective stack) are in its own entry, so the log is context.
+// Measured (ml.md RC3.3, R4): a normal hand is about 2.8k; a 500-action hand's log alone is 37k, all its 249 decisions
+// 103k, and their metrics 4.8 s of main thread (40: 0.8 s).
 //
 // - Input = my own record + computed numbers only (B-S4): no other person's name, no card the record does not hold,
 //   no bot thought or chat, no key. A shared record works the same way: its Hero decisions are mine (US40).
@@ -29,8 +33,9 @@
 // - Each decision is sampled with createDecisionRng(record.id, actionIndex), the Rng the metrics Worker uses for
 //   CalcGrid, so a Monte Carlo win chance in the text is the one on screen (SS22 rule 2, Thomas R3 M2).
 // ponytail: the metrics for the coached decisions are computed on the main thread (display precision, one metricsAt
-// per decision, at most 40 — about 0.8 s on an M3 Pro for 40 preflop Monte Carlo spots, ml.md RC3.3); move them
-// into the metrics Worker if a coach click shows a long task on V-02 or the decision cap is raised.
+// per decision, at most 40): 0.8 s heads-up and 1.8 s at the worst — 40 six-handed preflop Monte Carlo spots,
+// coach.bench.test.ts on an M3 Pro (ml.md R4); a phone is several times slower (not measured). Move them into the
+// metrics Worker if a coach click shows a long task on V-02 (W6) or the decision cap is raised.
 // ponytail: the coach always uses the default exact budget, while a Worker that saw a slow exact spot (E-ANL-SLOW)
 // lowers its own, so on such a device a spot can be exact here and an estimate on screen (still within its ± band);
 // pass the screen's DecisionMetrics into coach (contract change, A-AI-COACH) if a field report shows that gap.
@@ -133,7 +138,8 @@ function readItems(raw: string, wanted: readonly number[]): { actionIndex: numbe
 
 /**
  * The request for the longest hand-order prefix of `decisions` that fits COACH_PROMPT_MAX: with the whole log if
- * that fits, else with the log cut after the last decision kept. null if not even the first decision fits.
+ * that fits, else with the log cut after the last decision kept. If not even the first decision fits that way, that
+ * decision alone with the longest log run ending at it that fits (N3). null only if its own entry alone overflows.
  */
 function fitPrompt(record: HandRecordV1, decisions: readonly CoachDecision[], lang: Lang): { kept: CoachDecision[]; messages: ChatMessage[] } | null {
   const fits = (m: ChatMessage[]): boolean => m[1]!.content.length <= COACH_PROMPT_MAX;
@@ -144,7 +150,20 @@ function fitPrompt(record: HandRecordV1, decisions: readonly CoachDecision[], la
     const messages = buildCoachPrompt(record, kept, lang, kept[n - 1]!.actionIndex + 1);
     if (fits(messages)) return { kept, messages };
   }
-  return null;
+  // N3: cut the front too. The message only shrinks as `from` grows, so a binary search finds the smallest `from`
+  // (most context) that fits in about log2(500) = 9 builds.
+  const first = decisions[0]!;
+  const to = first.actionIndex + 1;
+  const at = (from: number): ChatMessage[] => buildCoachPrompt(record, [first], lang, to, from);
+  if (!fits(at(first.actionIndex))) return null;
+  let lo = 1; // from = 0 is the whole prefix, which did not fit above
+  let hi = first.actionIndex;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (fits(at(mid))) hi = mid;
+    else lo = mid + 1;
+  }
+  return { kept: [first], messages: at(lo) };
 }
 
 export async function coach(record: HandRecordV1, opts: CoachOpts): Promise<CoachResult> {

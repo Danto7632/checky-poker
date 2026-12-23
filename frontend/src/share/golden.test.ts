@@ -5,11 +5,13 @@
 // moment or the build: playedAt, shared.importedAt and appVersion.
 //
 // The landing demo files (frontend/public/demo/{en,ja}.txt, Andrew 5-3) are read in place, never copied (AF-28):
-// they must decode too, and hold no person's name or unshown card (SS31-AC2). Until they exist the test says
-// "pending: demo files absent" and 5-2 closes it (D-S20).
+// both must be there and decode like any link, with every record field filled, no person's name and no unshown card
+// (SS31-AC2), and loadDemo('ja') must read the ja file (en when ja is missing). Story 5-2 AC-5 closed the "pending"
+// branch the R3 version had (D-S20); where the hand comes from is demo-hand.test.ts (lead L10).
 import type { HandRecordV1 } from '@checky/engine/record';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decodeShare } from './decode';
+import { loadDemo } from './demo';
 
 const links = import.meta.glob('./__golden__/v1/*.txt', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const expected = import.meta.glob('./__golden__/v1/*.expected.json', { import: 'default', eager: true }) as Record<string, unknown>;
@@ -59,21 +61,44 @@ describe('share goldens v1 (decoder regression, kept forever)', () => {
 });
 
 describe('landing demo files (SS31, read in place)', () => {
-  const files = Object.entries(demos);
+  const files = Object.entries(demos).map(([file, text]) => ({ lang: file.replace(/^.*\//, '').replace(/\.txt$/, ''), text: text.trim() }));
+  afterEach(() => vi.unstubAllGlobals());
 
-  it('decode like any link, with no person named and no unshown card of a person (SS31-AC2)', async () => {
-    if (files.length === 0) {
-      console.info('pending: demo files absent (frontend/public/demo/{en,ja}.txt — 5-3 commits them, 5-2 closes this check)');
-      return;
-    }
-    for (const [file, text] of files) {
-      const r = await decodeShare(text.trim());
-      expect(r.ok, file).toBe(true);
+  it('both files are there, one link each', () => {
+    expect(files.map((f) => f.lang).sort()).toEqual(['en', 'ja']);
+    for (const f of files) expect(f.text, f.lang).toMatch(/^1\.[A-Za-z0-9_-]+$/);
+  });
+
+  it('decode like any link, every record field filled, with no person named and no unshown card of a person (SS31-AC2)', async () => {
+    const golden = await decodeShare(GOLDENS.find((g) => g.name === '01-example')!.link);
+    if (!golden.ok) throw new Error('01-example');
+    for (const { lang, text } of files) {
+      const r = await decodeShare(text);
+      expect(r.ok, lang).toBe(true);
       if (!r.ok) continue;
-      const people = r.record.seats.filter((s) => s.kind !== 'bot');
-      expect(people.every((s) => s.name === 'Hero' || /^Player [A-E]$/.test(s.name)), file).toBe(true);
-      const shown = new Set([r.record.me.seat, ...r.record.showdown.map((s) => s.seat)]);
-      for (const s of people) if (!shown.has(s.seat)) expect(JSON.stringify(r.record.botReveals.filter((b) => b.seat === s.seat)), file).toBe('[]');
+      const rec = r.record;
+      // record_fill: the same fields as any decoded record, none left undefined, the file's language.
+      expect(Object.keys(rec).sort(), lang).toEqual(Object.keys(golden.record).sort());
+      expect(Object.values(rec).includes(undefined), lang).toBe(false);
+      expect(rec.lang, lang).toBe(lang);
+      expect(rec.mode, lang).toBe('shared');
+      expect(rec.shared?.anonymized, lang).toBe(true);
+      for (const s of rec.seats.filter((x) => x.kind === 'bot')) expect(s.bot, `${lang} seat ${s.seat}`).not.toBeNull();
+      const people = rec.seats.filter((s) => s.kind !== 'bot');
+      expect(people.every((s) => s.name === 'Hero' || /^Player [A-E]$/.test(s.name)), lang).toBe(true);
+      const shown = new Set([rec.me.seat, ...rec.showdown.map((s) => s.seat)]);
+      for (const s of people) if (!shown.has(s.seat)) expect(JSON.stringify(rec.botReveals.filter((b) => b.seat === s.seat)), lang).toBe('[]');
     }
+  });
+
+  it("loadDemo('ja') reads the ja file, loadDemo('en') the en file, and ja falls back to en when its file is missing", async () => {
+    const byPath = new Map(files.map((f) => [`/demo/${f.lang}.txt`, f.text]));
+    const serve = (paths: ReadonlyMap<string, string>) =>
+      vi.stubGlobal('fetch', (url: string) => Promise.resolve(paths.has(url) ? new Response(paths.get(url)) : new Response('', { status: 404 })));
+    serve(byPath);
+    expect((await loadDemo('ja')).lang).toBe('ja');
+    expect((await loadDemo('en')).lang).toBe('en');
+    serve(new Map([['/demo/en.txt', byPath.get('/demo/en.txt')!]]));
+    expect((await loadDemo('ja')).lang).toBe('en');
   });
 });

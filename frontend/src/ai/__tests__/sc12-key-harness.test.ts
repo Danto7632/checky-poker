@@ -15,6 +15,7 @@ import type { BotInput, DeciderEvent } from '@checky/analysis';
 import { getDebugLog } from '@/config';
 import type { PlayerView, PlayerViewShape, ProviderId } from '@checky/engine/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { literalsOf } from './source-literals';
 import { coach, createLlmBotDecider, keys, testConnection } from '@/ai';
 import { buildInput, GOOD_REPLY } from '../bot/__tests__/bot-inputs';
 import { REC } from '../coach/__tests__/coach-record';
@@ -219,5 +220,22 @@ describe('static: where ai code may keep anything', () => {
     const code = (t: string): string => t.replace(/^\s*\/\/.*$/gm, '');
     expect(files.filter(([p, t]) => /\b(localStorage|sessionStorage)\b/.test(code(t)) && !p.startsWith('../keys/')).map(([p]) => p)).toEqual([]);
     expect(files.filter(([, t]) => /\bindexedDB\b|document\.cookie|\bcaches\./.test(code(t))).map(([p]) => p)).toEqual([]);
+  });
+
+  // Story 5-2 AC-4 (T-009, B-A3, the 2-2 AC-5 scope): a key never rides in a URL. No query parameter named key in ai
+  // or share code (Gemini's native API takes ?key=; this app uses its OpenAI layer with the key in a header).
+  const shareSources = import.meta.glob(['../../share/**/*.ts', '!../../share/**/*.test.ts', '!../../share/**/__tests__/**'], {
+    eager: true,
+    query: '?raw',
+    import: 'default',
+  }) as Record<string, string>;
+
+  it('no key= or ?key in any string or template literal of ai and share product code', () => {
+    const all = [...Object.entries(sources), ...Object.entries(shareSources)];
+    expect(Object.keys(shareSources).some((p) => p.endsWith('/share/encode.ts'))).toBe(true);
+    const QUERY_KEY = /\bkey=|[?&]key\b/i;
+    expect(all.filter(([p, t]) => literalsOf(p, t).some((l) => QUERY_KEY.test(l))).map(([p]) => p)).toEqual([]);
+    expect(literalsOf('x.ts', 'const u = `${base}?key=${k}`; // ?key= in a comment is not code').some((l) => QUERY_KEY.test(l))).toBe(true);
+    expect(literalsOf('x.ts', "const u = base; // ?key= in a comment is not code").some((l) => QUERY_KEY.test(l))).toBe(false);
   });
 });
