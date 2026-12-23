@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Ownership checker (build-plan section 2.3, story 0-0 AC-9). Lead-owned.
 //
-//   node scripts/check-owners.mjs                      glob overlap + file ownership (tracked + planned files)
+//   node scripts/check-owners.mjs                      glob overlap + file ownership (tracked + untracked-not-ignored + planned files)
 //   node scripts/check-owners.mjs --self-test          injects 1 overlapping glob pair and 1 unowned file; must exit non-zero
 //   node scripts/check-owners.mjs --attribution A..B   every commit in the range carries `BATHOS-Role:` and only touches that role's paths
 //   node scripts/check-owners.mjs --owned-paths Role   prints the BATHOS_OWNED_PATHS injection string (colon separated) for Phillip|Stephen|Andrew
@@ -105,8 +105,10 @@ function git(...args) {
 function loadInputs() {
   const owners = JSON.parse(readFileSync(path.join(here, 'owners.json'), 'utf8'));
   const tracked = git('ls-files').split('\n').filter(Boolean);
+  // Untracked but not ignored files count too: a new file must have an owner before its first commit (lead R3-L25, Thomas o-9).
+  const untracked = git('ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean);
   const planned = readLines(path.join(here, 'planned-files.txt'));
-  return { owners, tracked, planned, files: [...new Set([...tracked, ...planned])].sort() };
+  return { owners, tracked, planned, files: [...new Set([...tracked, ...untracked, ...planned])].sort() };
 }
 
 function report(label, problems, counts, fileCount) {

@@ -10,3 +10,5 @@ export { getE2EHooks } from './e2e';
 export type { E2EHooks } from './e2e';
 export { ERROR_CODES, NOTICE_CODES } from './contract-codes';
 export type { ErrorCode, NoticeCode } from './contract-codes';
+export { OPERATOR_CONTACT, LEGAL_PUBLISHED } from './operator';
+export type { OperatorContact } from './operator';

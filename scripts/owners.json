@@ -24,6 +24,7 @@
     "frontend/index.html",
     "frontend/app.html",
     "frontend/404.html",
+    "frontend/legal/**",
     "frontend/ja/**",
     "frontend/ko/**",
     "frontend/scripts/**",
