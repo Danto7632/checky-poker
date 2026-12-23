@@ -3,6 +3,7 @@
 // gone from the URL every time, createGuest / dispose / leave() / cancelWait() counts, the leave.* dialog, cp.boot.v1
 // cleared after Stay / same room / a bad code, and the "joinIncomplete" toast.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeClient, type ClientSnapshot, type FakeClient } from '@/session';
 import type { GameServices } from '../game-services';
@@ -201,5 +202,28 @@ describe('/join hashchange while this tab holds a client (L2 b)', () => {
     expect(count(old, 'dispose')).toBe(0);
     expect(sessionStorage.getItem('cp.boot.v1')).toBeNull();
     expect(screen.getByTestId('T-01.felt')).toBeTruthy();
+  });
+
+  // CR-04: leave() can take about 500 ms. A user who moves on meanwhile must not end up in the new room. StrictMode
+  // mounts twice, so an "unmounted" mark that is never taken back would fail the second half (staying joins).
+  it.each([
+    ['T-01 between hands', betweenHands, false],
+    ['the leave.* dialog', () => createFakeClient('my-turn'), true],
+  ] as const)('%s: leaving /join while leave() is pending joins nothing; staying joins', async (_, first, dialog) => {
+    for (const moves of [true, false]) {
+      made = [];
+      let finish = () => undefined as void;
+      const g = fakeGame(() => ({ ...closesOnLeave(first()), leave: () => new Promise<void>((resolve) => (finish = resolve)) }));
+      const h = renderRoutes([{ path: '/join', element: <StrictMode><JoinScreen /></StrictMode> }, { path: '/app', element: <p>home</p> }], '/join');
+      await screen.findByTestId('T-01.felt');
+      const before = g.createGuest.mock.calls.length;
+      await editHash(OTHER);
+      if (dialog) fireEvent.click((await screen.findByTestId('R-03.leaveDialog')).querySelectorAll('button')[1]!);
+      expect(g.createGuest).toHaveBeenCalledTimes(before);
+      if (moves) await act(() => h.router.navigate('/app'));
+      await act(async () => finish());
+      expect(g.createGuest).toHaveBeenCalledTimes(moves ? before : before + 1);
+      cleanup();
+    }
   });
 });

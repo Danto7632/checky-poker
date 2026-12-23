@@ -100,7 +100,16 @@ export default function PracticeScreen() {
     client.current?.dispose();
     client.current = null;
   }, []);
-  useEffect(() => disposeClient, [disposeClient]);
+  // Whether this screen is still up, for work that finishes later. Set on every mount, not only at first: StrictMode
+  // runs the cleanup once and mounts again with the same ref.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      disposeClient();
+    };
+  }, [disposeClient]);
 
   const offlineReady = usePracticeOfflineReady();
 
@@ -122,6 +131,7 @@ export default function PracticeScreen() {
     setPhase({ kind: 'starting' });
     try {
       const game = await loadGameServices(services);
+      if (!mounted.current) return; // the user left while the chunk loaded: nobody would dispose this table (CR-03)
       // Snapshot of the profile right now; with the room language = current UI language (D-A1).
       const decider = game.createRoomDecider();
       const created = game.createPractice({ ...request.current, profile: { ...profile }, decider });

@@ -187,9 +187,20 @@ export default function JoinScreen() {
   const currentRef = useRef(current);
   currentRef.current = current;
 
+  // Whether this screen is still up: join() also runs after a leave() that can take a moment, and a user who moved on
+  // meanwhile must not be put in the new room (CR-04). Set on every mount (StrictMode mounts twice with the same ref),
+  // and declared before the first-load effect below, which joins.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const join = useCallback(
     (code: string) => {
-      if (game.kind !== 'ready' || !profile) return;
+      if (!mounted.current || game.kind !== 'ready' || !profile) return;
       try {
         session.begin({ role: 'guest', client: game.game.createGuest(code, { ...profile }), code: game.game.parseRoomCode(code) });
       } catch {
