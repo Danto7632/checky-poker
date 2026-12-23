@@ -1,0 +1,10 @@
+User-agent: Yeti
+Disallow: /
+
+User-agent: Daumoa
+Disallow: /
+
+User-agent: *
+Allow: /
+
+Sitemap: https://checkypoker.pages.dev/sitemap.xml

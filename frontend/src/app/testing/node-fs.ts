@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 
 interface Fs {
   readFileSync(path: string, encoding: 'utf8'): string;
+  readFileSync(path: string): Uint8Array;
   existsSync(path: string): boolean;
 }
 
@@ -14,4 +15,13 @@ const ROOT = [cwd(), `${cwd()}/..`].find((dir) => fs.existsSync(`${dir}/frontend
 
 export function readRepoFile(relative: string): string {
   return fs.readFileSync(`${ROOT}/${relative}`, 'utf8');
+}
+
+/** Raw bytes of a repository file (images: their real dimensions are read from the headers). */
+export function readRepoBytes(relative: string): Uint8Array {
+  return fs.readFileSync(`${ROOT}/${relative}`);
+}
+
+export function repoFileExists(relative: string): boolean {
+  return fs.existsSync(`${ROOT}/${relative}`);
 }

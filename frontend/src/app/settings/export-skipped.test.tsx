@@ -3,17 +3,22 @@
 //   left out   storage's ExportBlob.skippedRecords > 0 -> a warn banner right below that control ("{n} damaged hand(s)
 //              were left out…", en singular / plural, ja); 0 -> no banner; the next export's start removes it; closing
 //              the dialog removes it; in the dialog it sits above the alert line and the buttons
-//   refused    exportAll rejecting with a storage code -> its err.<code> sentence: a toast on S-02 and V-01, the
-//              dialog's own alert line inside the dialog (the next step there is the irreversible delete)
+//   refused    a failed export -> a critical banner (role="alert") in the same place as the left-out banner, in all
+//              three places, inside the dialog too (w5-r4-design-pre §3.2): data.export.err whatever the failure — a
+//              storage code (a read failure is E-STO-BLOCKED — R3-L21 (b)) or none (lead R4-L4, design-pre §10.7);
+//              the code goes to the diagnostics log only; never a toast
 // One case runs the REAL storage end to end: rows an older build stored (protocol-valid views a modified host sent,
 // engine helper hostPoisonRecords) are counted by exportAll and the screen says how many.
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summarizeRecord, type HandRecordV1 } from '@checky/engine/record';
+import { getDebugLog } from '@/config';
 import type { ExportBlob, StorageApi } from '@/storage';
 import { practiceRecords } from '../../../../packages/engine/test/helpers/records';
 import { hostPoisonRecords, regressionRecords } from '../../../../packages/engine/test/helpers/regression';
 import HistoryRoute from '../history/HistoryRoute';
+import { en } from '../i18n/en';
+import { ja } from '../i18n/ja';
 import { realStorage, recordSet, renderWithStorage } from '../testing/review-fixtures';
 import { installDomShims } from '../testing/setup-dom';
 import { Toaster } from '../ui/Toast';
@@ -184,31 +189,81 @@ describe('R3-L1 ② the banner on each screen (design-pre §12.2)', () => {
   });
 });
 
-describe('m-3 a refused export says why (no more silent end)', () => {
+describe('m-3 / R3-L21 / R4-L4 a refused export says why, in one sentence for every failure (w5-r4-design-pre §10.7)', () => {
   const BLOCKED = Object.assign(new Error('blocked'), { code: 'E-STO-BLOCKED' });
-  const SENTENCE = 'An older Checky Poker tab is open. Close other tabs and reload.';
+  const SENTENCE = en['data.export.err'];
 
-  it('S-02 (S-01 has no storage banner): a toast with the storage sentence; the button is usable again', async () => {
+  it('S-02: E-STO-BLOCKED -> the critical banner says data.export.err (not err.E-STO-BLOCKED); the code is logged; no toast', async () => {
     const { storage } = await realStorage();
     const held = heldExport(storage);
+    const before = getDebugLog().at(-1);
     S02(storage);
     fireEvent.click(screen.getByTestId('S-02.export'));
     await held.reject(BLOCKED);
-    await waitFor(() => expect(toasts()).toEqual([SENTENCE]));
+    const banner = await screen.findByTestId('S-02.exportErr');
+    expect(banner.textContent).toBe(SENTENCE);
+    expect(banner.textContent).not.toBe(en['err.E-STO-BLOCKED']); // "An older Checky Poker tab is open" is false here (R4-L4)
+    expect(banner.getAttribute('role')).toBe('alert');
+    const last = getDebugLog().at(-1);
+    expect([last === before, last?.code]).toEqual([false, 'E-STO-BLOCKED']); // diagnostics keep the code
+    expect(toasts()).toEqual([]);
     expect(screen.getByTestId('S-02.export').getAttribute('aria-busy')).toBeNull();
     expect(names).toEqual([]);
   });
 
-  it('V-01: the same toast (the storage banner only carries storage.issue())', async () => {
+  it('ja: the same sentence in Japanese, for a storage code and for none', async () => {
+    const { storage } = await realStorage();
+    const held = heldExport(storage);
+    S02(storage, 'ja');
+    fireEvent.click(screen.getByTestId('S-02.export'));
+    await held.reject(BLOCKED);
+    expect((await screen.findByTestId('S-02.exportErr')).textContent).toBe(ja['data.export.err']);
+    fireEvent.click(screen.getByTestId('S-02.export'));
+    await held.reject(new TypeError('createObjectURL failed'));
+    expect((await screen.findByTestId('S-02.exportErr')).textContent).toBe(ja['data.export.err']);
+  });
+
+  it('a failure without a storage code says data.export.err too (it used to say nothing); the next export clears it', async () => {
+    const { storage } = await realStorage();
+    const held = heldExport(storage);
+    const before = getDebugLog().at(-1);
+    S02(storage);
+    fireEvent.click(screen.getByTestId('S-02.export'));
+    await held.reject(new TypeError('createObjectURL failed'));
+    expect((await screen.findByTestId('S-02.exportErr')).textContent).toBe(SENTENCE);
+    expect(getDebugLog().at(-1)).toBe(before); // no code, nothing to log
+    fireEvent.click(screen.getByTestId('S-02.export'));
+    expect(screen.queryByTestId('S-02.exportErr')).toBeNull();
+    await held.resolve(0);
+  });
+
+  it('V-01: the same banner under the title block (the storage banner only carries storage.issue())', async () => {
     const { storage } = await realStorage();
     const held = heldExport(storage);
     V01(storage);
     fireEvent.click(await screen.findByTestId('V-01.export'));
     await held.reject(BLOCKED);
-    await waitFor(() => expect(toasts()).toEqual([SENTENCE]));
+    expect((await screen.findByTestId('V-01.exportErr')).textContent).toBe(SENTENCE);
+    expect(toasts()).toEqual([]);
   });
 
-  it('"Export first": the sentence on the dialog\'s alert line (not a toast hidden behind the modal); the next press clears it', async () => {
+  it('N-1: while "Export first" runs, "Delete everything" is disabled and a press deletes nothing; it comes back when the export ends', async () => {
+    const { storage } = await realStorage();
+    const held = heldExport(storage);
+    const wipe = vi.spyOn(storage, 'wipeAll');
+    S02(storage);
+    fireEvent.click(screen.getByTestId('S-02.wipe'));
+    await screen.findByRole('alertdialog');
+    fireEvent.click(screen.getByTestId('S-02.wipeExport'));
+    const danger = screen.getByTestId('S-02.wipeConfirm');
+    expect(danger.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => fireEvent.click(danger));
+    expect(wipe).not.toHaveBeenCalled();
+    await held.resolve(0);
+    expect(screen.getByTestId('S-02.wipeConfirm').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('"Export first": the banner inside the dialog, above the deletion\'s alert line; Delete stays enabled; the next press clears it', async () => {
     const { storage } = await realStorage();
     const held = heldExport(storage);
     S02(storage);
@@ -216,12 +271,15 @@ describe('m-3 a refused export says why (no more silent end)', () => {
     const dialog = await screen.findByRole('alertdialog');
     fireEvent.click(screen.getByTestId('S-02.wipeExport'));
     await held.reject(Object.assign(new Error('quota'), { code: 'E-STO-QUOTA' }));
-    const line = screen.getByTestId('S-02.wipeError');
-    await waitFor(() => expect(line.textContent).toBe('Storage is full. Export your history, then free up browser storage.'));
-    expect(dialog.contains(line) && line.getAttribute('role') === 'alert').toBe(true);
+    const banner = await screen.findByTestId('S-02.wipeExportErr');
+    expect(banner.textContent).toBe(SENTENCE); // "Nothing was changed" — nothing was deleted yet either (§10.7)
+    expect(dialog.contains(banner) && banner.getAttribute('role') === 'alert').toBe(true);
+    expect(banner.compareDocumentPosition(screen.getByTestId('S-02.wipeError')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('S-02.wipeError').textContent).toBe('');
+    expect(screen.getByTestId('S-02.wipeConfirm').getAttribute('aria-disabled')).toBeNull();
     expect(toasts()).toEqual([]);
     fireEvent.click(screen.getByTestId('S-02.wipeExport'));
-    expect(line.textContent).toBe('');
+    expect(screen.queryByTestId('S-02.wipeExportErr')).toBeNull();
     await held.resolve(0);
   });
 });

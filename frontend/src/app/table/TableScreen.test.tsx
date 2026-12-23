@@ -116,7 +116,7 @@ describe('TableScreen (practice)', () => {
   it('alert (E-ENG-INVARIANT): voided-hand screen with Resume, Start again and Leave — never "room closed"', () => {
     const { count, onRestart, onLeave } = setup('alert');
     const alert = screen.getByTestId('T-01.alert');
-    expect(alert.textContent).toContain('Something went wrong, so we voided this hand');
+    expect(alert.textContent).toContain('Something went wrong, so we cancelled this hand');
     expect(alert.textContent).not.toMatch(/closed/i);
     fireEvent.click(screen.getByTestId('T-01.alertResume'));
     expect(count('resume')).toBe(1);

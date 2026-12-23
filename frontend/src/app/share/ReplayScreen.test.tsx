@@ -104,17 +104,17 @@ describe('watching a shared hand', () => {
     expect(screen.getByTestId('SH-02.practice').getAttribute('href')).toBe('/practice');
   });
 
-  // w5-r3-design-pre §12.1 ⑥: the TopBar "Play with friends" goes to H-01 (FS-RPL-6) and is >= 44 px to press — 36 px
-  // drawn (min-h-9) plus a positioned ::before 6 px above and below. The ::before starts inside the 1 px border, so
-  // 4 px (Button sm's) made 42 in Chrome; 6 px makes 46 (real-Chrome elementFromPoint in frontend.md §28.5).
-  it('TopBar "Play with friends" -> /app, with a >= 44 px hit extension', async () => {
+  // w5-r3-design-pre §12.1 ⑥: the TopBar "Play with friends" goes to H-01 (FS-RPL-6) and is 44 px to press — 36 px
+  // drawn (min-h-9) plus a positioned ::before 5 px above and below. The ::before starts inside the 1 px border, so
+  // 5 px reaches 4 px past the visible box: 34 + 10 = 44 (w5-r4-design-pre §3.3, the Button sm rule).
+  it('TopBar "Play with friends" -> /app, with a 44 px hit extension', async () => {
     sessionStorage.setItem(REPLAY_KEY, await linkOf(R.practice(0)));
     const { storage } = await realStorage();
     renderWithStorage(ROUTES, '/replay', storage);
     const top = await screen.findByTestId('SH-02.topFriends');
     expect(top.getAttribute('href')).toBe('/app');
     expect(top.textContent).toBe('Play with friends');
-    expect(top.className.split(/\s+/)).toEqual(expect.arrayContaining(['relative', 'min-h-9', 'border', 'before:absolute', 'before:inset-x-0', 'before:-inset-y-1.5']));
+    expect(top.className.split(/\s+/)).toEqual(expect.arrayContaining(['relative', 'min-h-9', 'border', 'before:absolute', 'before:inset-x-0', 'before:-inset-y-1.25']));
   });
 });
 

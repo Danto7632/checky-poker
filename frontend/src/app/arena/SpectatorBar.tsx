@@ -1,4 +1,4 @@
-// SpectatorBar (components.md 8, ui-spec A-02 "관전 컨트롤"; SS30 action 3, US47 AC5, Q-002, D30): the arena's bottom
+// SpectatorBar (components.md 8, ui-spec A-02 "spectator controls"; SS30 action 3, US47 AC5, Q-002, D30): the arena's bottom
 // slot. Left, a status line ("Hand #12" + the state); right, Pause/Resume (secondary lg — primary only for Resume
 // after my own pause) and Stop watching (ghost). Below 768 the two buttons split the width (xl).
 //   running                     Pause

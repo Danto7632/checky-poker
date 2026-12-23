@@ -1,62 +1,597 @@
-/* Temporary static landing (index.html). Plain CSS on the same tokens; the full landing (5-3) replaces it. */
-@import './fonts.css';
-@import './tokens.css';
+/* Static pages — L-01 landing, LG-01 terms, LG-02 privacy notice, X-01 404 (app/landing/pages.ts; ui-spec L-01,
+   w5-r4-design-pre §1.7). Every value is a token (tokens.css, theme.css); media queries use the theme's breakpoints
+   (md 48rem, lg 64rem) because custom properties cannot appear in a media condition.
 
-.landing {
-  max-width: var(--measure);
+   The app's own stack comes first (fonts -> Tailwind preflight + utilities -> tokens -> theme), for two reasons:
+   - the landing demo is the review screens' React pieces, styled with those utilities; with them already on the page,
+     mounting the demo adds no stylesheet and moves nothing (CLS 0);
+   - one base for every page: the static pages look like the app that follows them.
+   Class names carry an `lp-` prefix so none of them is ever read as a Tailwind utility (the CSS scan reads all of
+   src/, pages.ts included). */
+@import './index.css';
+
+.lp {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- header (64): logo · EN · 日本語 · GitHub ---- */
+.lp-header {
+  border-bottom: 1px solid var(--line-subtle);
+}
+.lp-header-inner {
+  max-width: var(--table-max-w);
+  min-height: var(--s-16);
   margin: 0 auto;
-  padding: var(--s-16) var(--s-4) var(--s-10);
+  padding: var(--s-2) var(--s-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
 }
-.landing h1 {
+.lp-home {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+}
+.lp-logo {
+  display: block;
+  height: var(--s-8);
+  width: auto;
+}
+.lp-logo path,
+.lp-logo g {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lp-logo-ink {
+  stroke: var(--text);
+}
+.lp-logo-mark {
+  stroke: var(--accent);
+}
+.lp-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-4);
+}
+.lp-langs {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-subtle);
+}
+.lp-langs a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.lp-langs a:hover {
+  color: var(--text);
+}
+.lp-langs a[aria-current='page'] {
+  color: var(--text);
+  font-weight: var(--fw-bold);
+}
+
+/* ---- links in text ---- */
+.lp-github,
+.lp-footer a,
+.lp-band p a:not(.lp-badge),
+.lp-legal a,
+.lp-band h2 a {
+  color: var(--info);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lp-github {
+  display: none;
+  align-items: center;
+  min-height: var(--tap-min);
+}
+/* Below md the header keeps one row (logo · EN · 日本語); the GitHub link stays in the footer's link row. */
+@media (min-width: 48rem) {
+  .lp-github {
+    display: inline-flex;
+  }
+}
+
+/* ---- main column ---- */
+.lp-main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--table-max-w);
+  margin: 0 auto;
+  padding: var(--s-6) var(--s-4) var(--s-16);
+}
+@media (min-width: 48rem) {
+  .lp-main {
+    padding-top: var(--s-8);
+  }
+}
+
+/* ---- hero ----
+   Below md, one column in the ui-spec mobile order H1 -> demo -> CTA (L-01), with the age line moved just above the
+   CTAs so it is on the first screen at 375 x 667 (w5-r4-design-pre §1.5, AC-22) and the subtitle after meta. Only
+   text moves: the two focusable things (the demo control, then the CTAs) keep their DOM order, so focus order and
+   visual order agree (WCAG 2.4.3). From md the DOM order; from lg two columns 5:7 with the demo on the right. */
+.lp-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lp-hero > .lp-demo {
+  order: 1;
+}
+.lp-hero > .lp-age {
+  order: 2;
+}
+.lp-hero > .lp-ctas {
+  order: 3;
+}
+.lp-hero > .lp-meta {
+  order: 4;
+}
+.lp-hero > .lp-sub {
+  order: 5;
+}
+.lp-h1 {
+  margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-h1);
+  font-size: var(--fs-title);
   font-weight: var(--fw-heavy);
-  margin: 0 0 var(--s-4);
+  line-height: var(--lh-heading);
 }
-.landing .sub {
+@media (min-width: 48rem) {
+  .lp-hero > * {
+    order: 0;
+  }
+  .lp-h1 {
+    font-size: var(--fs-h1);
+  }
+}
+/* The display face has no Japanese glyphs: ja headings use the UI face at 800 (ui-spec L-01, tokens.css :lang(ja)). */
+:lang(ja) .lp-h1,
+:lang(ja) .lp-legal-h1 {
+  font-family: var(--font-ui);
+}
+.lp-sub {
+  margin: var(--s-4) 0 0;
   color: var(--text-muted);
   font-size: var(--fs-title-sm);
+  line-height: var(--lh-ui);
 }
-.landing .meta {
+.lp-demo {
+  margin: var(--s-4) 0 0;
+}
+@media (min-width: 48rem) {
+  .lp-demo {
+    margin-top: var(--s-6);
+  }
+}
+/* The 16:10 box the poster fills and the live demo layers over; its size never depends on what is inside. */
+.lp-demo-stage {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--felt-edge);
+  box-shadow: var(--e-2);
+}
+.lp-poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lp-demo-layer,
+.lp-demo-live {
+  position: absolute;
+  inset: 0;
+}
+.lp-demo-live {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--ink-950);
+}
+/* The live stage is the review screen's ReplayStage, whose felt is sized from the viewport (theme.css .table-felt).
+   Here it is laid out on a fixed 16:10 canvas instead and scaled to the box (DemoReplay measures the box before paint
+   and sets --lp-demo-scale), so the demo looks the same at every width and never spills out of the poster's box.
+   The canvas: the felt at its smallest budget (--felt-a-min-h / --felt-b-min-w, the viewport terms cancelled out) plus
+   ReplayStage's seat padding above and below and one thought line — 50 x 31.25 rem from md (layout A, felt 544 x 272),
+   39 x 24.375 rem below it (layout B, felt 280 x 187). */
+.lp-demo-canvas {
+  --felt-a-chrome: 100dvh;
+  --felt-a-max-h: var(--felt-a-min-h);
+  --felt-b-chrome: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: none;
+  width: 39rem;
+  height: 24.375rem;
+  transform: scale(var(--lp-demo-scale, 1));
+  transform-origin: center;
+}
+@media (min-width: 48rem) {
+  .lp-demo-canvas {
+    width: 50rem;
+    height: 31.25rem;
+  }
+}
+.lp-demo-reveal {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: var(--s-4);
+  background: var(--ink-900);
+}
+.lp-demo-cta {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  background: color-mix(in srgb, var(--ink-950) 82%, transparent);
+}
+/* Caption + the demo control. The bar keeps the control's height before the script adds it (no shift). */
+.lp-demo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+  min-height: var(--tap-min);
+  margin-top: var(--s-2);
   color: var(--text-muted);
   font-size: var(--fs-small);
 }
-.landing .cta {
+.lp-demo-toggle {
+  min-height: var(--tap-min);
+  padding: 0 var(--s-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--ink-800);
+  color: var(--text);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+}
+.lp-demo-toggle:hover {
+  background: var(--ink-700);
+}
+.lp-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin: var(--s-6) 0 0;
+}
+/* Buttons-as-links: one accent per screen (components 1.1) — Practice and the demo's end links are secondary. */
+.lp-cta {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: var(--btn-h-lg);
-  padding: 0 var(--s-6);
+  padding: var(--s-2) var(--s-6);
+  border: 1px solid transparent;
   border-radius: var(--r-md);
   background: var(--accent);
   color: var(--text-on-accent);
   font-weight: var(--fw-bold);
+  text-align: center;
   text-decoration: none;
 }
-.landing .cta:hover {
+.lp-cta:hover {
   background: var(--accent-hover);
 }
-.landing .ctas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-3);
-}
-/* The second CTA: one accent button per screen (components 1.1); Practice uses the secondary look. */
-.landing .cta-secondary {
+.lp-cta-secondary,
+.lp-demo-cta .lp-cta {
+  border-color: var(--line-strong);
   background: var(--ink-800);
   color: var(--text);
-  border: 1px solid var(--line-strong);
 }
-.landing .cta-secondary:hover {
+.lp-cta-secondary:hover,
+.lp-demo-cta .lp-cta:hover {
   background: var(--ink-700);
 }
-.landing-footer {
+.lp-demo-cta .lp-cta-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+.lp-meta,
+.lp-age {
+  margin: var(--s-3) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+@media (min-width: 48rem) {
+  .lp-age {
+    margin-top: var(--s-1);
+  }
+}
+@media (min-width: 64rem) {
+  .lp-hero {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas:
+      'h1 demo'
+      'sub demo'
+      'ctas demo'
+      'meta demo'
+      'age demo';
+    column-gap: var(--s-10);
+    align-items: start;
+  }
+  .lp-h1 {
+    grid-area: h1;
+    font-size: var(--fs-display-xl);
+    line-height: var(--lh-tight);
+  }
+  :lang(ja) .lp-h1 {
+    font-size: var(--fs-display);
+    line-height: var(--lh-heading);
+  }
+  .lp-sub {
+    grid-area: sub;
+  }
+  .lp-demo {
+    grid-area: demo;
+    margin: 0;
+  }
+  .lp-ctas {
+    grid-area: ctas;
+  }
+  .lp-meta {
+    grid-area: meta;
+  }
+  .lp-age {
+    grid-area: age;
+  }
+}
+
+/* ---- sections ---- */
+.lp-band {
   max-width: var(--measure);
-  margin: 0 auto;
-  padding: var(--s-6) var(--s-4) var(--s-10);
+  margin-top: var(--s-16);
+}
+.lp-band h2 {
+  margin: 0 0 var(--s-4);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+}
+.lp-band p {
+  margin: 0 0 var(--s-3);
+}
+.lp-points {
+  display: grid;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-points li {
+  padding-left: var(--s-4);
+  border-left: 2px solid var(--line-strong);
+}
+.lp-badge {
+  display: inline-block;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xs);
+  color: var(--text);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+  vertical-align: middle;
+}
+.lp-u3 {
+  max-width: none;
+}
+.lp-u3 p {
+  max-width: var(--measure);
+}
+.lp-u3-shot {
+  display: block;
+  width: 100%;
+  max-width: var(--container-app);
+  height: auto;
+  margin-top: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.lp-steps {
+  display: grid;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: lp-step;
+}
+.lp-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  font-weight: var(--fw-semibold);
+  counter-increment: lp-step;
+}
+.lp-steps li::before {
+  content: counter(lp-step);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--s-8);
+  height: var(--s-8);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--ink-800);
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 48rem) {
+  .lp-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.lp-faq details {
+  border-top: 1px solid var(--line);
+  padding: var(--s-1) 0;
+}
+.lp-faq details:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.lp-faq summary {
+  padding: var(--s-3) 0;
+  cursor: pointer;
+  font-weight: var(--fw-semibold);
+}
+.lp-faq details p {
+  margin: 0 0 var(--s-3);
+  color: var(--text-muted);
+}
+
+/* ---- footer: disclosure, region, chat rules, contact, links (design-pre §1.7) ---- */
+.lp-footer {
   border-top: 1px solid var(--line);
   color: var(--text-muted);
   font-size: var(--fs-small);
 }
-.landing-footer a {
-  color: var(--info);
+.lp-footer-inner {
+  max-width: var(--table-max-w);
+  margin: 0 auto;
+  padding: var(--s-8) var(--s-4) var(--s-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.lp-footer p {
+  max-width: var(--measure);
+  margin: 0;
+}
+.lp-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-4);
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-footer-links > li > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+}
+.lp-footer .lp-langs a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.lp-footer .lp-langs a[aria-current='page'] {
+  color: var(--text);
+}
+
+/* ---- legal pages (LG-01, LG-02): text column 65ch, h1 -> h2 sections ---- */
+.lp-legal {
+  padding-inline: var(--s-4);
+}
+.lp-legal > * {
+  max-width: var(--measure);
+}
+@media (min-width: 48rem) {
+  .lp-legal {
+    padding-inline: var(--s-6);
+  }
+}
+.lp-legal-h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-heavy);
+  line-height: var(--lh-heading);
+}
+.lp-updated {
+  margin: var(--s-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+.lp-legal p {
+  margin: var(--s-3) 0 0;
+}
+.lp-legal section {
+  scroll-margin-top: calc(var(--s-16) + var(--s-4));
+}
+.lp-legal h2 {
+  margin: var(--s-8) 0 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+}
+.lp-glance {
+  margin-top: var(--s-6);
+  padding: var(--s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--ink-900);
+}
+.lp-glance h2 {
+  margin-top: 0;
+}
+.lp-glance ul {
+  margin: var(--s-3) 0 0;
+  padding-left: var(--s-5);
+  list-style: disc;
+}
+/* The storage table scrolls inside its own box; the page never scrolls sideways (320 px, 200 %). */
+.lp-table-wrap {
+  overflow-x: auto;
+  margin-top: var(--s-4);
+}
+.lp-table-wrap table {
+  min-width: var(--container-dialog);
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+}
+.lp-table-wrap th,
+.lp-table-wrap td {
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.lp-table-wrap th {
+  color: var(--text-muted);
+  font-weight: var(--fw-semibold);
+}
+.lp-table-wrap code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+}
+
+/* ---- 404 (X-01): en and ja blocks ---- */
+.lp-not-found {
+  display: grid;
+  gap: var(--s-10);
+  align-content: start;
+}
+.lp-not-found h1 {
+  margin: 0 0 var(--s-4);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+}
+.lp-not-found p {
+  margin: 0;
 }

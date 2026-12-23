@@ -159,13 +159,13 @@ export default function ReplayScreen() {
           <Link to="/app" aria-label={t('brand.name')} className="inline-flex min-h-11 items-center rounded-sm">
             <Logo variant="lockup" height={24} />
           </Link>
-          {/* 36 px drawn like Button sm, plus a ::before hit extension: >= 44 px to press inside the 48 / 56 px header
-              (accessibility.md §5, w5-r3-design-pre §12.1 ⑥). 6 px, not Button sm's 4: the ::before is laid out from the
-              padding box, inside this link's 1 px border, so 4 px gave 34 + 8 = 42 (measured in Chrome); 34 + 12 = 46.
-              FS-RPL-6: H-01 offers both host and join. */}
+          {/* 36 px drawn like Button sm, plus a ::before hit extension to 44 px inside the 48 / 56 px header
+              (accessibility.md §5, w5-r3-design-pre §12.1 ⑥). The same rule as Button sm (w5-r4-design-pre §3.3): 4 px
+              past the visible border box. The ::before is laid out from the padding box, inside this link's 1 px border,
+              so the extension is 5 px: 34 + 10 = 44. FS-RPL-6: H-01 offers both host and join. */}
           <Link
             to="/app"
-            className="relative inline-flex min-h-9 items-center rounded-md border border-border-strong px-3 text-small font-semibold text-foreground before:absolute before:inset-x-0 before:-inset-y-1.5"
+            className="relative inline-flex min-h-9 items-center rounded-md border border-border-strong px-3 text-small font-semibold text-foreground before:absolute before:inset-x-0 before:-inset-y-1.25"
             data-testid="SH-02.topFriends"
           >
             {t('replay.end.friends')}

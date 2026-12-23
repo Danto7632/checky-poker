@@ -1,28 +1,6 @@
 <!doctype html>
-<!-- Temporary static landing (en) until the full L-01 page (5-3). No JavaScript (AF-31). No indexing meta tag here:
-     the pre-launch noindex is a response header in public/_headers (2-3, ADR-0013). Copy comes from
-     ui-spec L-01 (land.* keys): land.cta.friends -> /app (H-01, where a room is opened or a code entered — 2-3), and
-     land.cta.practice -> /practice. -->
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="They trash-talk, they bluff, and after every hand they show you what they were thinking. Free · No sign-up · Nothing to install" />
-    <meta name="theme-color" content="#0B1012" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="stylesheet" href="/src/styles/landing.css" />
-    <title>Checky Poker — Free poker with friends and AI bots</title>
-  </head>
-  <body>
-    <main class="landing">
-      <h1>Poker night with your friends — and GPT, Claude and Gemini at the table.</h1>
-      <p class="sub">They trash-talk, they bluff, and after every hand they show you what they were thinking.</p>
-      <p class="ctas"><a class="cta" href="/app">Play with friends</a> <a class="cta cta-secondary" href="/practice">Practice</a></p>
-      <p class="meta">Free · No sign-up · Nothing to install</p>
-    </main>
-    <footer class="landing-footer">
-      <p>Chips are play money with no cash value and can't be bought, sold or exchanged. This is not gambling. For adults 18+.</p>
-      <p><a href="https://github.com/Danto7632/checky-poker" rel="noopener noreferrer">Source on GitHub (MIT)</a></p>
-    </footer>
-  </body>
-</html>
+<!-- checky:static-page -->
+<!-- L-01 landing (en), path "/". A Vite entry only: vite.config.ts (checky-static-pages) replaces this whole file with the document that
+     src/app/landing/pages.ts generates from the copy tables, in `vite` and `vite build` alike (ADR-0013 B). Edit the
+     tables or pages.ts, not this file. -->
+<html lang="en"><head><meta charset="UTF-8" /><title>Checky Poker</title></head><body></body></html>

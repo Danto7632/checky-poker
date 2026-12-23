@@ -284,9 +284,28 @@ describe('G-01 notice', () => {
   });
 
   it.each([
-    ['en', ['For adults 18 and over.', "Chips are play money. They have no cash value and can't be bought, sold, exchanged or given to anyone.", 'Never bet real money on a game here.', "This is not gambling. It's a free game to play with friends."]],
-    ['ja', ['18歳以上の方が対象です。', 'チップは遊び用です。現金としての価値はなく、購入・販売・換金・譲渡はできません。', 'ここでのゲームに実際のお金を賭けないでください。', 'これはギャンブルではありません。友達と遊ぶための無料ゲームです。']],
-  ] as const)('lists all four statements in %s (US1 AC4)', (lang, items) => {
+    // Story 5-3 (D31 P3, P5): the age statement names the local age of majority, and the official regions are the second.
+    [
+      'en',
+      [
+        'For adults only: 18 or older, or the age of majority where you live if that is higher.',
+        "Officially offered only in Japan, the United States and Canada. Elsewhere it isn't officially supported, and in some countries it isn't offered at all. Check your local laws.",
+        "Chips are play money. They have no cash value and can't be bought, sold, exchanged or given to anyone.",
+        'Never bet real money on a game here.',
+        "This is not gambling. It's a free game to play with friends.",
+      ],
+    ],
+    [
+      'ja',
+      [
+        '成人の方が対象です。18歳以上、またはお住まいの地域の成年年齢が18歳より高い場合は、その年齢以上の方に限ります。',
+        '正式な提供地域は日本・アメリカ合衆国・カナダだけです。それ以外の地域は正式なサポート対象外で、提供していない国もあります。お住まいの地域の法律を確認してください。',
+        'チップは遊び用です。現金としての価値はなく、購入・販売・換金・譲渡はできません。',
+        'ここでのゲームに実際のお金を賭けないでください。',
+        'これはギャンブルではありません。友達と遊ぶための無料ゲームです。',
+      ],
+    ],
+  ] as const)('lists all five statements in %s (US1 AC4, D31 P3 / P5)', (lang, items) => {
     renderRoutes(gateRoutes(), '/app', { consented: false, lang });
     for (const text of items) expect(screen.getByText(text)).toBeTruthy();
   });

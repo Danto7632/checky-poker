@@ -1,5 +1,5 @@
 {
-  "_doc": "Rules and reasoned allow-lists for scan-dist.mjs (ADR-0012 scan scope S1-S7, patterns section 11; S9 practice_flow from lead review 2 R0-L12). Every allow entry needs a reason. Read by scan-dist.mjs, app/__tests__/guardrails.test.tsx and app/practice/warmup.test.tsx.",
+  "_doc": "Rules and reasoned allow-lists for scan-dist.mjs (ADR-0012 scan scope S1-S7, patterns section 11; S9 practice_flow from lead review 2 R0-L12; S4 hangul_allowed and S7 e2e_pair from story 5-3 — D31 P11, Q-004). Every allow entry needs a reason. Read by scan-dist.mjs, app/__tests__/guardrails.test.tsx, app/__tests__/scan-dist.rules.test.ts and app/practice/warmup.test.tsx.",
   "dormant_markers": ["Dummy Missions", "PRO BUNDLE", "Players Left", "AIPOT", "Make Public", "Quick Play", "quick-play", "Monthly Pass", "Buy Chips", "createFakeClient"],
   "dormant_routes": ["/store", "/lobby", "/loading", "/play", "/review"],
   "hotlinks": ["dicebear", "transparenttextures", "fonts.googleapis.com", "fonts.gstatic.com", "cdn.jsdelivr.net", "unpkg.com"],
@@ -11,6 +11,7 @@
     { "prefix": "http://www.w3.org/1999/xlink", "why": "XLink namespace constant (React DOM); never fetched" },
     { "prefix": "http://www.w3.org/1998/Math/MathML", "why": "MathML namespace constant (React DOM); never fetched" },
     { "prefix": "http://www.w3.org/XML/1998/namespace", "why": "XML namespace constant (React DOM); never fetched" },
+    { "prefix": "http://www.sitemaps.org/schemas/sitemap/0.9", "why": "sitemap.xml's XML namespace (sitemaps.org protocol); never fetched" },
     { "prefix": "https://reactjs.org/docs/error-decoder.html", "why": "text of React's minified production error messages; never fetched" },
     { "prefix": "https://reactrouter.com/", "why": "text of react-router invariant messages; never fetched" },
     { "prefix": "https://radix-ui.com/primitives/docs/", "why": "text of Radix accessibility warnings; never fetched" },
@@ -20,19 +21,24 @@
     { "prefix": "https://feross.org/opensource", "why": "licence banner of safe-buffer, bundled inside Trystero's net runtime chunk; comment text, never fetched" },
     { "prefix": "https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE", "why": "licence banner of @babel/runtime helpers, bundled inside Trystero's net runtime chunk; comment text, never fetched" }
   ],
-  "currency": "[$₩¥€£]\\s?\\d|\\d\\s?[$₩¥€£]",
-  "banned_everywhere": ["GTO", "optimal", "guaranteed", "unbeatable", "hack-proof", "jackpot", "prize", "reward", "free coins", "最適", "必勝", "賞金", "buy", "purchase", "shop", "ショップ", "top up"],
-  "banned_store": "\\bstore\\b",
+  "currency": "[$₩¥€£￥＄￡]\\s?[0-9０-９{]|[0-9０-９}]\\s?[$₩¥€£￥＄￡]|[0-9０-９十百千万億}]\\s?(?:円|ドル)",
+  "currency_why": "Symbols (half- and full-width ￥ ＄ ￡ — lead R4-L11) on either side of a number, and 円/ドル count after a number (ASCII or full-width digits, 十百千万億, or a {placeholder}) — Japanese writes amounts this way more often than with ¥; フレンドルーム, ハンドル and 円形 must pass (w5-r4-design-pre §10.5). A {placeholder} counts as a number because the dictionaries hold {n}, not digits. Bundle JS is not scanned (regex `$1`)",
+  "banned_everywhere": ["GTO", "optimal", "guaranteed", "unbeatable", "hack-proof", "jackpot", "prize", "reward", "free coins", "最適", "必勝", "賞金", "buy", "purchase", "shop", "ショップ", "top up", "leaderboard", "quest", "リーダーボード", "solver", "game theory", "ソルバー", "ゲーム理論", "shopping", "optimally", "top-up"],
+  "banned_everywhere_why": "patterns section 11 table + story 5-3 scan table G-5 (leaderboard, quest — accessibility.md C3 dormant entries) + lead R4-L11 (solver, game theory, ソルバー, ゲーム理論 — the GTO family US45 keeps off every screen). A Latin word matches from a word start, case-insensitively, as itself or with the suffix s, es, ed, ing, er or ers (on an e-final word also after its e: prizes, purchased), and then a word end (lead R4-L11): request, question(s), storage and restore pass. Forms the suffixes do not derive are listed as words of their own: shopping, optimally, top-up (Thomas 5-3 m-1) No Japanese 'quest' (クエスト is inside リクエスト, request)",
+  "banned_store": "\\bstore(?:s|es|ed|ing|er|ers)?\\b",
+  "banned_store_why": "The shop noun and its plural (lead R4-L11 suffixes, without dropping the e): stored and storing are the verb 'keep', which the privacy copy uses ('Stored only in this browser'), and storage / restore have no word boundary at 'store'",
   "banned_pro": "\\bPRO\\b",
   "disclosure_only": {
     "words": ["cash", "現金", "購入", "換金", "bought"],
     "keys": ["footer.disclosure", "gate.item.chips", "closed.noCash", "menu.noCash", "help.gambling.body", "land.faq.gambling", "land.footer.disclosure"],
-    "why": "G-2 disclosure sentences say chips have NO cash value and can't be bought (patterns section 11 contextual rule)",
-    "html_sentences": [
-      { "text": "Chips are play money with no cash value and can't be bought, sold or exchanged. This is not gambling. For adults 18+.", "why": "land.footer.disclosure (en) on the temporary landing" }
-    ]
+    "why": "G-2 disclosure sentences say chips have NO cash value and can't be bought (patterns section 11 contextual rule). In HTML the allowed sentences are the en/ja values of these keys, read from the dictionaries at scan time — the static pages are built from the same values (story 5-3)"
   },
+  "hangul_allowed": [
+    { "text": "대한민국: 이 서비스는 대한민국을 배포·제공 대상으로 하지 않으며 공식 지원하지 않습니다.", "why": "D31 P4: the one Korean sentence of a release build (G-01, browser language ko only) — byte-equal to the root README line and app/gate/ko-notice.ts KO_NOTICE (gate/ko-notice.test.ts)" }
+  ],
   "e2e_names": ["__CHECKY_E2E__", "__CHECKY_E2E_CAPTURE__", "__CHECKY_E2E_TAP__", "checky-dev-tap"],
+  "e2e_pair": ["__CHECKY_E2E__", "checky-dev-tap", "__CHECKY_E2E_TAP__"],
+  "e2e_pair_why": "Q-004: an --e2e scan of a VITE_E2E=true build must find each of these at least once (config/e2e.ts, session dev-tap.ts DEV_TAP_MARK, session/e2e-tap.ts), so the release scan's 0 means stripped, not absent. __CHECKY_E2E_CAPTURE__ is counted and printed, not required (ai/testing mock capture, reached only with an LLM mock seeded)",
   "practice_flow": {
     "_doc": "S9: once the shell warm-up has run after the gate (any gated screen, or X-01 for a tab that passed the gate before), Practice -> Deal me in -> Leave, again and again, must fetch nothing. Every chunk reached lazily (import() or a Worker script) from app.html is listed here: preloaded by that warm-up (practice/warmup.ts PracticeWarmup, once per tab; warmup.test.tsx and GateRoute.test.tsx assert one trigger per entry), a static import of a preloaded chunk (it loads with it: e.g. KeysSection, which S-01 imports lazily and PracticeScreen statically), or outside the practice flow, with the reason. Names are Vite chunk names ([name]-[hash].js).",
     "entry": "app.html",

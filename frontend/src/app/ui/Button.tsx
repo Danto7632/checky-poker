@@ -2,7 +2,11 @@
 //
 // Disabled buttons use aria-disabled instead of the native attribute so they stay focusable and screen readers
 // can reach the reason text next to them; clicks are swallowed here. `loading` keeps the label and width and adds a
-// spinner (aria-busy). The sm size (36 px) gets an invisible 44 px hit area (WCAG 2.5.8, tokens --tap-min).
+// spinner (aria-busy). The sm size (36 px) gets an invisible 44 px hit area (tokens --tap-min, accessibility.md §5 —
+// above WCAG 2.5.8's 24): a ::before 4 px above and below the visible border box, in every variant (lead R3-L22,
+// w5-r4-design-pre §3.3). An absolute ::before is laid out from the padding box, so the bordered `secondary` extends
+// 5 px (1 px border + 4) where the others extend 4 — 36 + 8 = 44 for all. Neighbouring sm buttons stacked vertically
+// need a gap >= 8 px (--s-2) so their hit areas do not overlap.
 // Sizes are minimum heights and labels may wrap: a long ja label at 320 px / 200 % zoom grows the button instead of
 // overflowing it (design-handoff section 9.3).
 import { forwardRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
@@ -28,8 +32,17 @@ const VARIANT: Record<ButtonVariant, string> = {
   link: 'bg-transparent text-info underline underline-offset-2 px-0',
 };
 
+/** The sm hit extension per variant: 4 px past the visible border box (see the header). */
+const SM_HIT: Record<ButtonVariant, string> = {
+  primary: 'before:-inset-y-1',
+  secondary: 'before:-inset-y-1.25',
+  ghost: 'before:-inset-y-1',
+  danger: 'before:-inset-y-1',
+  link: 'before:-inset-y-1',
+};
+
 const SIZE: Record<ButtonSize, string> = {
-  sm: 'min-h-9 px-3 py-1 text-small font-semibold before:absolute before:inset-x-0 before:-inset-y-1',
+  sm: 'min-h-9 px-3 py-1 text-small font-semibold before:absolute before:inset-x-0',
   md: 'min-h-11 px-4 py-2 text-body font-semibold',
   lg: 'min-h-13 px-5 py-2 text-body font-semibold',
   xl: 'min-h-15 px-6 py-2 text-body font-bold',
@@ -59,6 +72,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         'relative inline-flex select-none items-center justify-center gap-2 text-center rounded-md transition-colors motion-transition active:translate-y-px aria-disabled:opacity-45 aria-disabled:active:translate-y-0',
         VARIANT[variant],
         SIZE[size],
+        size === 'sm' ? SM_HIT[variant] : null,
         className,
       )}
       data-motion="move"

@@ -22,6 +22,17 @@ export function myDecisions(record: Pick<HandRecordV1, 'me' | 'actions'>): Actio
   return seat === null ? [] : record.actions.filter((a) => a.seat === seat && !isBlind(a));
 }
 
+/**
+ * V-02's line when the record has no decision of the recording seat (w5-r4-design-pre §3.6): my own record says "You
+ * didn't act", a hand shared to me with Hero at the table says "Hero didn't act", and a shared hand without a Hero (an
+ * arena hand, me.seat null) says nothing — there is nobody to speak of. null too when there are decisions.
+ */
+export function noDecisionLine(record: Pick<HandRecordV1, 'me' | 'actions' | 'mode'>): 'review.noDecision' | 'replay.noDecision' | null {
+  if (myDecisions(record).length > 0) return null;
+  if (record.mode !== 'shared') return 'review.noDecision';
+  return record.me.seat === null ? null : 'replay.noDecision';
+}
+
 /** Index of the frame that shows the table right after actions[i]; -1 when absent. */
 export function frameOfAction(frames: readonly ReplayFrame[], actionIndex: number): number {
   return frames.findIndex((f) => f.action !== null && f.action.i === actionIndex);

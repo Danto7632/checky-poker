@@ -1,7 +1,7 @@
 // Story 4-3 AC-3 (US33, FS-HIS-3) and the V-02 screen around it (AC-2 opening point, AC-5 entry rule):
 //   CalcGrid      exact -> value only, no badge · mc -> "≈" + "Estimate ±2.4%" (hw 0.0237 rounded up) + samples tooltip ·
 //                 hw null -> "Estimate" · SPR null -> "Not shown before the flop" · "vs 1 random hand" (O-2)
-//   VerdictTag    call_ok good · call_short critical · null -> "No verdict when you bet or raise", no tag
+//   VerdictTag    call_ok good · call_short critical · null -> "No verdict on bets or raises", no tag (w5-r4-design-pre §3.6)
 //   numbers       computeMetricsAt once per decision, memoized when the user comes back; AbortError (superseded) is
 //                 not an error; any other rejection hides the numbers (lead R0 S-m2)
 //   V-02          opens paused on my first decision; arena record -> "You didn't act in this hand." + bot reveals;
@@ -93,11 +93,11 @@ describe('DecisionPanel', () => {
     expect(tag.className).toContain(`text-${tone}`);
   });
 
-  it('verdict null: "No verdict when you bet or raise" as text, no tag; How is this calculated? names the opponents', async () => {
+  it('verdict null: "No verdict on bets or raises" as text, no tag; How is this calculated? names the opponents', async () => {
     const r = { ...record, id: `${record.id}-null` };
     renderI18n(<DecisionPanel record={r} decision={decision} heading="review.decision" compute={() => Promise.resolve(MC)} screen="V-02" />);
     expect((await screen.findByTestId('V-02.verdict')).tagName).toBe('P');
-    expect(screen.getByText('No verdict when you bet or raise')).toBeTruthy();
+    expect(screen.getByText('No verdict on bets or raises')).toBeTruthy();
     fireEvent.click(screen.getByText('How is this calculated?'));
     expect(screen.getByTestId('V-02.calcHow').textContent).toContain('your cards against 3 random hands');
   });

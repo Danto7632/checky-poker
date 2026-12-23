@@ -26,10 +26,11 @@
 // A pause line never swallows the rest of its snapshot (fix 4 review O-16): Keep playing answered in the same view
 //   that hands me the turn reads "Pause cancelled" and then the turn lines, in one update.
 // Focus never moves on my turn (a half-typed chat message must not be stolen).
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlayerView } from '@checky/engine/protocol';
 import { useCardLabel } from '../cards/PlayingCard';
 import { useI18n, type MessageKey } from '../i18n/useT';
+import { useLiveRegion } from '../ui/useLiveRegion';
 import { formatChips, pauseState, type TurnClock } from './format';
 import { secondsOf, useCountdown } from './useCountdown';
 
@@ -43,50 +44,7 @@ const ACTION_KEY: Readonly<Record<string, MessageKey>> = {
   allin: 'action.allIn',
 };
 const THROTTLE_MS = 1000;
-/**
- * How long a region stays empty before lines it already showed go back in. Clearing and refilling in the same frame
- * is not enough for every browser + screen reader pair (Angular CDK's LiveAnnouncer clears and waits 100 ms for the
- * same reason: NVDA and JAWS on Chrome skip an identical message otherwise).
- * ponytail: fixed 100 ms from that precedent, not measured here with a screen reader; raise it if NVDA, JAWS or
- * VoiceOver testing (W6 a11y pass) finds a refill that is still skipped.
- */
-const REFILL_MS = 100;
 const NONE: readonly string[] = [];
-
-/**
- * One live region's lines. announce(lines) shows them at once when none of them is on screen; when any is, the region
- * is emptied now and filled REFILL_MS later, so the repeat is a real removal + insertion. A newer announce() replaces
- * a refill still waiting (newest wins, like the action throttle). announce([]) empties the region.
- */
-function useLiveRegion(): [readonly string[], (lines: readonly string[]) => void] {
-  const [lines, setLines] = useState(NONE);
-  // What the DOM holds: updated after commit, so two announce() calls in one effect pass compare with the screen.
-  const shown = useRef(NONE);
-  const refill = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    shown.current = lines;
-  }, [lines]);
-  const announce = useCallback((next: readonly string[]) => {
-    if (refill.current !== null) clearTimeout(refill.current);
-    refill.current = null;
-    if (next.some((line) => shown.current.includes(line))) {
-      setLines(NONE);
-      refill.current = setTimeout(() => {
-        refill.current = null;
-        setLines(next);
-      }, REFILL_MS);
-    } else {
-      setLines(next.length === 0 ? NONE : next);
-    }
-  }, []);
-  useEffect(
-    () => () => {
-      if (refill.current !== null) clearTimeout(refill.current);
-    },
-    [],
-  );
-  return [lines, announce];
-}
 
 /**
  * The pause line for the change from `before` to `view`, or null (ui-spec T-01 pause table, "read" column).

@@ -174,7 +174,14 @@ describe('another tab deleted everything (R3-L8)', () => {
 
   it('no BroadcastChannel, or a constructor that throws: renders, does nothing', () => {
     const reload = vi.fn();
-    expect(() => render(<WipeListener reload={reload} Channel={undefined} />)).not.toThrow();
+    // Thomas 4-3 r2 N-4: `Channel={undefined}` would fall back to the default parameter (the real constructor); the
+    // browser without one is a page whose global is missing.
+    vi.stubGlobal('BroadcastChannel', undefined);
+    try {
+      expect(() => render(<WipeListener reload={reload} />)).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
     const Throwing = function () {
       throw new Error('blocked');
     } as unknown as typeof BroadcastChannel;

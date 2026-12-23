@@ -7,11 +7,14 @@
 //      reset() (stay); closing the room also stays on /host so the host sees the summary (R-07) — the move the host
 //      tried is not replayed, because a room closing "after this hand" is still running.
 // Both are released as soon as the room is no longer open: closed (RoomSummary arrived) or failed (Worker gone, relay
-// registration failed). The hook reads that from the client itself — the contract signature (api.app.v1
+// registration failed). The beforeunload question also stands down when "Delete everything" (any tab) sends this tab
+// to /app (shell/leaving.ts — contract wipe_rule); the router blocker is not involved there, that move is a document
+// navigation. The hook reads that from the client itself — the contract signature (api.app.v1
 // `useHostUnloadGuard(client: HostTableClient)`), so a caller cannot guard a room that already ended.
 import { useEffect } from 'react';
 import { useBlocker } from 'react-router';
 import type { HostTableClient } from '@/session';
+import { leavingWithoutAsking } from '../shell/leaving';
 import { useTableClient } from '../table/useTableClient';
 
 export interface UnloadGuard {
@@ -27,6 +30,7 @@ export function useHostUnloadGuard(client: HostTableClient): UnloadGuard {
   useEffect(() => {
     if (!open) return undefined;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (leavingWithoutAsking()) return; // everything was deleted: leave without the question
       e.preventDefault();
       e.returnValue = true; // legacy browsers need it set
     };

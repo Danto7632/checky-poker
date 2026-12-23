@@ -9,7 +9,8 @@
 // label = the model's picker label (or the typed id), cut to 24 code points (BotSpec.label <= 24; it is also the
 // shared-hand bot name). The command's Ack: ok -> close (the seat shows from the next snapshot); E-ROOM-SEATS-FULL ->
 // toast "All seats are taken."; any other add refusal -> toast addBot.err.refused (R3-L5 — the sheet used to close in
-// silence); other update / style refusals -> close, silent (outside R3-L5, design-pre §12.3 → @Paul).
+// silence); an update / style refusal, whatever its code -> toast addBot.err.changeRefused (lead R3-L23 ①,
+// w5-r4-design-pre §3.4): the reducer refused the command, so the seat keeps its bot as it was, which the toast says.
 // Every refusal also leaves one diagnostic line with the code only. The sheet never computes seats: the reducer
 // decides (capacity_rule).
 // "Other model…" (lead R3-L5, SEC-R3-04): the typed id reaches every seat's view, the records, exports and share links,
@@ -96,8 +97,9 @@ function Fields({ mode, ai, onSubmit, onNeedKey, close }: Omit<AddBotSheetProps,
       close();
       if (ack.ok) return;
       debugLog(ack.code, { seat: mode.seat ?? -1 });
-      if (ack.code === 'E-ROOM-SEATS-FULL') showToast(t('err.seatsFull'));
-      else if (mode.kind === 'add') showToast(t('addBot.err.refused'));
+      if (mode.kind !== 'add') showToast(t('addBot.err.changeRefused'));
+      else if (ack.code === 'E-ROOM-SEATS-FULL') showToast(t('err.seatsFull'));
+      else showToast(t('addBot.err.refused'));
     });
   };
 

@@ -6,7 +6,8 @@
      this head. No inline script or style (CSP script-src 'self'; ADR-0014 plans to drop style-src 'unsafe-inline').
      Link previews (US39 AC4, story 4-3 AC-10): one shared Open Graph / Twitter card for every app URL, shared hands
      included — the hand lives in the fragment, which no crawler sees, so there is no per-hand preview. The image file
-     itself (/og/og-en.png) arrives with story 5-3. noindex stays: a preview card is not an index entry. The words are
+     itself is public/og/og-en.png (story 5-3). noindex stays: a preview card is not an index entry. Icons as on the
+     static pages (story 5-3 AC-11): the SVG first, the ICO (16 + 32) for browsers without SVG icons, Apple's 180 px. The words are
      the landing's SEO strings (ui-spec L-01 SEO: the en <title> and meta description = land.sub + land.meta), as on
      index.html. -->
 <html lang="en">
@@ -16,6 +17,9 @@
     <meta name="robots" content="noindex" />
     <meta name="theme-color" content="#0B1012" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
     <title>Checky Poker</title>
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Checky Poker" />

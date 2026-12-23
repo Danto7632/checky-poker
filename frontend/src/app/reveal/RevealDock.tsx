@@ -1,4 +1,4 @@
-// The < 1024 reveal sheet (ui-spec T-02: "바텀시트 반 열림", components 5.1). It covers my area and the bottom slot, so its
+// The < 1024 reveal sheet (ui-spec T-02: "bottom sheet, half open", components 5.1). It covers my area and the bottom slot, so its
 // top block takes the hand result and the slot's next step (countdown or pause pill, or the T-06 / sit-out card) —
 // the slot renders that content INTO `topRef` through a portal while the sheet is up, so it exists in one place
 // only — and the RevealPanel follows. Half height (45dvh, the scroll is inside).

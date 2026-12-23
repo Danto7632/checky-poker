@@ -10,8 +10,9 @@
 // below 1024): crossing 1024 (a tablet turned) must not remount CoachPanel, or a coaching on screen — or one still
 // being asked — falls back to "Explain with …" and invites a second paid call (Thomas 4-3 m-1, US34 AC5).
 // A record shared TO me (mode 'shared') names its decisions as Hero's, like SH-02: the viewer is not Hero (m-2). A
-// shared hand where Hero never acted shows only the bots' panel — review.noDecision says "You", and the sentence for
-// a shared record is Jonnathan's to write.
+// shared hand where Hero sat but never acted says replay.noDecision ("Hero didn't act…", w5-r4-design-pre §3.6) in the
+// place of review.noDecision; one with no Hero at all (an arena hand, me.seat null) says nothing — it has no Hero to
+// speak of — and shows only the bots' panel.
 // The favourite star: the record carries no favourite flag (it is on the storage row), so it is read from the
 // favourites list once. ponytail: a linear walk over favourite pages (50 a page, a handful in practice) — add a
 // storage call that returns one row's flag if favourites ever number in the thousands.
@@ -37,7 +38,7 @@ import { ActionTimeline } from './ActionTimeline';
 import { CoachPanel } from './CoachPanel';
 import { DecisionPanel } from './DecisionPanel';
 import { loadReviewServices } from './load';
-import { decisionAt, frameOfAction, myDecisions, startFrame } from './record';
+import { decisionAt, frameOfAction, myDecisions, noDecisionLine, startFrame } from './record';
 import { ReplayControls } from './ReplayControls';
 import { ReplayStage } from './ReplayStage';
 import type { ReviewServices } from './services';
@@ -108,6 +109,7 @@ function Review({ record, frames }: { record: HandRecordV1; frames: ReplayFrame[
 
   const services = review === 'failed' ? null : review;
   const shared = record.mode === 'shared';
+  const noLine = noDecisionLine(record);
   const reveals = record.botReveals.length > 0 ? <RevealPanel reveals={record.botReveals} outcomes={outcomesFromRecord(record)} handLabel={record.no !== null ? t('reveal.hand', { no: new Intl.NumberFormat(lang).format(record.no) }) : null} /> : null;
   const side = (
     <div className="flex flex-col gap-4">
@@ -115,9 +117,9 @@ function Review({ record, frames }: { record: HandRecordV1; frames: ReplayFrame[
         <DecisionPanel record={record} decision={decision} heading={shared ? 'replay.decision' : 'review.decision'} compute={review === 'failed' ? failedCompute : (services?.computeMetricsAt ?? null)} screen="V-02">
           {review !== 'failed' ? <CoachPanel record={record} services={services} onCoached={onCoached} screen="V-02" /> : null}
         </DecisionPanel>
-      ) : !shared ? (
+      ) : noLine !== null ? (
         <p className="text-body text-muted-foreground" data-testid="V-02.noDecision">
-          {t('review.noDecision')}
+          {t(noLine)}
         </p>
       ) : null}
       {reveals}

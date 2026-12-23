@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
+  <title id="t">Checky Poker — option A "Knock" symbol</title>
+  <!-- A lowercase c whose mouth holds two knock marks: the double tap that means "check" at a live table, which also reads as a closing quote (the bots talk). No chips, no suits, no checkmark. -->
+  <path d="M36.23 20.19A17 17 0 1 0 36.23 43.81" fill="none" stroke="#EEF3F2" stroke-width="9.5" stroke-linecap="round"/>
+  <path d="M50 23L46 35M58.5 23L54.5 35" fill="none" stroke="#FF5C9E" stroke-width="6.5" stroke-linecap="round"/>
+</svg>

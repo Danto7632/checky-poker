@@ -255,6 +255,39 @@ describe('AC-11 remove and change a bot (host Popover)', () => {
     expect(calls(client, 'updateBot').map((c) => c.args)).toEqual([[5, { engine: 'llm', style: 'aggressive', provider: 'openai', model: 'gpt-5-mini', label: 'GPT-5 mini' }]]);
   });
 
+  // Lead R3-L23 ① (w5-r4-design-pre §3.4): a refused update or style change is no longer silent. The toast says the bot
+  // kept its model and style; the app changes nothing on the seat by itself (it only shows views), and the engine
+  // refuses before it writes (table/reduce.ts UPDATE_BOT: every no() precedes the first assignment).
+  it.each([
+    ['en', "Couldn't change the bot. It keeps its current model and style — check the model and try again."],
+    ['ja', 'ボットを変更できませんでした。モデルとスタイルは元のままです。モデルを確認して、もう一度お試しください。'],
+  ] as const)('update refused (any code): the toast "%s", the sheet closes, the seat shows the same bot, the log has the code', async (lang, text) => {
+    const client = createFakeClient('my-turn');
+    client.updateBot = () => Promise.resolve({ ok: false, code: 'E-ENG-INVALID-INIT' });
+    host(fakeAi({ openai: 'sk-TEST-aaaaaaaaaaaaaaaa' }), client, 'host', lang);
+    const seat = () => screen.getByTestId('T-01.seatButton5').textContent;
+    const before = seat();
+    fireEvent.click(screen.getByTestId('T-01.seatButton5'));
+    fireEvent.click(screen.getByTestId('T-01.botChange5'));
+    fireEvent.click(await screen.findByTestId('T-04.styleAggressive'));
+    await act(async () => fireEvent.click(screen.getByTestId('T-04.seatBot')));
+    await waitFor(() => expect(toasts()).toEqual([text]));
+    expect(screen.queryByTestId('T-04.sheet')).toBeNull();
+    expect(seat()).toBe(before);
+    expect(getDebugLog().at(-1)?.code).toBe('E-ENG-INVALID-INIT');
+  });
+
+  it('house bot style refused (E-ROOM-SEATS-FULL is an add-only sentence): the change toast, not "All seats are taken."', async () => {
+    const client = createFakeClient('my-turn');
+    client.updateBot = () => Promise.resolve({ ok: false, code: 'E-ROOM-SEATS-FULL' });
+    host(fakeAi(), client);
+    fireEvent.click(screen.getByTestId('T-01.seatButton3'));
+    fireEvent.click(screen.getByTestId('T-01.botChange3'));
+    fireEvent.click(await screen.findByTestId('T-04.styleTight'));
+    await act(async () => fireEvent.click(screen.getByTestId('T-04.seatBot')));
+    await waitFor(() => expect(toasts()).toEqual(["Couldn't change the bot. It keeps its current model and style — check the model and try again."]));
+  });
+
   it('house bot: "Change style" -> a style-only sheet -> updateBot(seat, rule spec with the same name)', async () => {
     const client = createFakeClient('my-turn');
     host(fakeAi(), client);

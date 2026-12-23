@@ -34,18 +34,21 @@ export const en = {
   'gate.dest.replay': "You're opening a shared hand",
   'gate.dest.practice': "You're starting a practice game",
   'gate.dest.arena': "You're about to watch bots play",
-  'gate.item.age': 'For adults 18 and over.',
+  'gate.item.age': 'For adults only: 18 or older, or the age of majority where you live if that is higher.', // w5-r4-design-pre §1.5
+  'gate.item.region':
+    "Officially offered only in Japan, the United States and Canada. Elsewhere it isn't officially supported, and in some countries it isn't offered at all. Check your local laws.", // w5-r4-design-pre §1.3 (also the landing footer)
   'gate.item.chips':
     "Chips are play money. They have no cash value and can't be bought, sold, exchanged or given to anyone.",
   'gate.item.noMoney': 'Never bet real money on a game here.',
   'gate.item.notGambling': "This is not gambling. It's a free game to play with friends.",
-  'gate.cta.adult': "I'm 18 or older — continue",
-  'gate.cta.minor': "I'm under 18",
+  'gate.cta.adult': 'I meet the age requirement — continue', // w5-r4-design-pre §1.5
+  'gate.cta.minor': "I don't meet the age requirement",
+  'gate.legal': "By continuing, you agree to the {terms} and confirm you've read the {privacy}.", // w5-r4-design-pre §1.7 ({terms}/{privacy} = links)
   'gate.storageWarn':
     "This browser isn't letting Checky Poker save everything (private mode or storage turned off), so next time we may ask again and your hand history and settings may not be kept.",
   'gate.minor.title': 'Checky Poker is for adults',
   'gate.minor.body':
-    'You need to be 18 or older to play. Nothing was saved — if you chose this by mistake, reload the page.',
+    'You need to be 18 or older, or the age of majority where you live if that is higher. Nothing was saved — if you chose this by mistake, reload the page.',
   'gate.minor.reload': 'Reload',
   'gate.adult.title': 'One more step',
   'gate.adult.continue': 'Continue',
@@ -60,6 +63,7 @@ export const en = {
   'profile.err.empty': 'Enter a nickname.',
   'profile.err.spaces': "A nickname can't be only spaces.",
   'profile.err.long': 'Use 16 characters or fewer.',
+  'profile.cleaned': 'Hidden characters were removed. Your nickname will look like this.', // w5-r4-design-pre §3.1 (R3-L19)
 
   // ---- home (H-01) -----------------------------------------------------------------------------------------
   'home.hi': 'Hi, {name}',
@@ -264,9 +268,9 @@ export const en = {
   'refill.missed': "You're sitting out until you get chips.",
 
   // ---- engine invariant (X-01) — wording per contract MA-R1-06 / p1 change note section 3 (Jonnathan follow-up) --
-  'invariant.title': 'Something went wrong, so we voided this hand',
+  'invariant.title': 'Something went wrong, so we cancelled this hand', // ui-spec X-01 (W5 R0 canonical wording)
   'invariant.body':
-    'Chips are back to where they were at the start of the hand and the game is paused. You can resume. If you can, report it on GitHub with the diagnostics.',
+    "Chips are back to where they were when the hand started, and the game is paused. Resume when you're ready. If you can, report the problem on GitHub with the diagnostics.",
 
   // ---- notices.v1 (13) -------------------------------------------------------------------------------------
   'notice.N-BLINDS-NEXT': 'Blinds {sb}/{bb} from the next hand',
@@ -297,7 +301,7 @@ export const en = {
   'err.E-CHAT-TOO-LONG': 'Messages can be up to 200 characters.', // chat.err.long
   'err.E-COACH-FILTERED': "Some sentences had numbers that didn't match the calculation, so we removed them.", // coach.filtered
   'err.E-COACH-MOSTLY-FILTERED': "The explanation didn't match the numbers, so we hid it. Try again.", // coach.mostly
-  'err.E-ENG-INVARIANT': 'Something went wrong, so we voided this hand', // invariant.title
+  'err.E-ENG-INVARIANT': 'Something went wrong, so we cancelled this hand', // invariant.title
   'err.E-GATE-UNDERAGE': 'Checky Poker is for adults', // gate.minor.title
   'err.E-JOIN-CODE-FORMAT': "That code has a character we don't use. Codes use 2–9 and letters except I, L and O.", // home.code.err.chars
   'err.E-JOIN-FULL': 'This room is full', // R-05 full
@@ -497,7 +501,9 @@ export const en = {
   'help.gambling.title': 'Is this gambling?',
   'help.gambling.body': "No. Chips are play money with no cash value. They can't be bought, sold, exchanged or given away, and you can get more for free any time.",
   'help.connect.title': 'Connection tips',
-  'help.connect.body': "Checky Poker connects browsers directly. If joining fails: try another Wi-Fi or your phone's hotspot, turn off VPNs and ad blockers for this site, and make sure the host's tab stays open and in front. Some networks block direct connections completely — Checky Poker doesn't relay games through servers of its own, so it can't connect on those networks.",
+  'help.connect.body': "Checky Poker connects browsers directly. If joining fails: try another Wi-Fi or your phone's hotspot, turn off VPNs and ad blockers for this site, and make sure the host's tab stays open and in front. Some networks block direct connections; on those, Checky Poker relays the encrypted game data through Cloudflare when it can. If that relay isn't available either, it can't connect on those networks.", // w5-r3-design-pre §6 (AC-24)
+  'help.contact.title': 'Rules and reports', // w5-r4-design-pre §1.6 (S-03 sixth section)
+  'help.contact.host': 'A host can remove a player: open the player\'s seat and choose "Remove from room…".',
   'settings.help': 'Help', // S-03 section heading (w5-r1-design-pre 9.7)
   'loadFail.title': "This screen didn't load",
   'loadFail.body': "The connection may have dropped, or Checky Poker was updated after you opened this tab. Try again. If it still doesn't load, reload the page to get the latest version.",
@@ -571,6 +577,7 @@ export const en = {
   'addBot.noKeyProvider': 'No key · Add key',
   'addBot.err.keyLike': 'This looks like an AI key. Model names are shown to everyone at the table, so enter only the model name.', // w5-r3-design-pre §12.3
   'addBot.err.refused': "Couldn't seat the bot. Check the model and try again.", // w5-r3-design-pre §12.3
+  'addBot.err.changeRefused': "Couldn't change the bot. It keeps its current model and style — check the model and try again.", // w5-r4-design-pre §3.4
   'bot.remove': 'Remove bot',
   'bot.change': 'Change model or style',
   'bot.changeStyle': 'Change style', // design-pre §11.1 (house-bot Popover item)
@@ -699,7 +706,7 @@ export const en = {
   'calc.spr.pre': 'Not shown before the flop',
   'verdict.ok': 'Mathematically worth calling',
   'verdict.short': 'Mathematically short',
-  'verdict.none': 'No verdict when you bet or raise',
+  'verdict.none': 'No verdict on bets or raises', // w5-r4-design-pre §3.6
   'calc.how': 'How is this calculated?',
   'calc.how.body':
     'Win chance: your cards against {n} random hands — counted over every remaining board, or estimated from a large random sample of boards (estimates are marked ≈ and "Estimate" with their margin of error). Pot odds: the pot before your call : your call. Needed to call: call ÷ (pot + call). SPR: effective stack ÷ pot at the flop.',
@@ -733,6 +740,7 @@ export const en = {
   // SH-02, SH-03 (titles are the canonical err.E-SHR-* strings)
   'replay.badge': 'Shared hand · seen by Hero',
   'replay.decision': "Hero's decision: {action} on the {street}",
+  'replay.noDecision': "Hero didn't act in this hand.", // w5-r4-design-pre §3.6
   'replay.end.friends': 'Play with friends',
   'replay.end.practice': 'Practice',
   'replay.end.verdict': 'Get an AI verdict',
@@ -750,6 +758,7 @@ export const en = {
   'data.export.sub': 'One file with your profile, settings and hand history. AI keys are never included.',
   'data.export.skipped': "{n} damaged hands were left out of the file. They're still in this browser's history.", // w5-r3-design-pre §12.2
   'data.export.skipped.one': "{n} damaged hand was left out of the file. It's still in this browser's history.",
+  'data.export.err': "Couldn't make the export file. Nothing was changed, and your data is still in this browser. Reload the page and try again.", // w5-r4-design-pre §3.2 (a failure without a storage code)
   'data.import': 'Import…',
   'data.import.withProfile': 'Also import profile and settings',
   'data.import.ok': 'Hands imported: {added}. Already in this browser and skipped: {skipped}.',
@@ -760,10 +769,63 @@ export const en = {
   'data.wipe': 'Delete everything on this browser…',
   'wipe.title': 'Delete everything on this browser?',
   'wipe.items': 'Profile and nickname · Hand history · Settings · AI keys',
-  'wipe.body': "This can't be undone. You'll see the welcome notice again.",
+  'wipe.body':
+    "This can't be undone. Every open Checky Poker tab starts over from the welcome notice: a room you're hosting closes, and you leave any room you've joined.", // w5-r4-design-pre §3.5
   'wipe.exportFirst': 'Export first',
   'wipe.cta': 'Delete everything',
   'wipe.err': "Some data couldn't be deleted. Close other Checky Poker tabs and try again.", // alias of err.E-STO-WIPE-FAILED (also shown for E-STO-BLOCKED, PH-20)
+
+  // ---- landing (L-01 static page, ui-spec-settings-landing L-01; built into index.html by app/landing/pages.ts) ----
+  // A ui-spec row "Q → A" is two keys here: `<key>.q` (the summary) and `<key>` (the answer), so the G-2 allow-listed
+  // key land.faq.gambling still holds the disclosure sentence (scan-allow.json).
+  'land.seo.title': 'Checky Poker — Free poker with friends and AI bots', // §D (ui-spec L-01 SEO <title>)
+  'land.h1': 'Poker night with your friends — and GPT, Claude and Gemini at the table.',
+  'land.sub': 'They trash-talk, they bluff, and after every hand they show you what they were thinking.',
+  'land.cta.friends': 'Play with friends',
+  'land.cta.practice': 'Practice',
+  'land.meta': 'Free · No sign-up · Nothing to install',
+  'land.age': 'Adults only: 18+, or the age of majority where you live if higher.', // w5-r4-design-pre §1.5
+  'land.demo.caption': 'A real hand played by bots in Checky Poker.',
+  'land.demo.play': 'Play demo',
+  'land.demo.replay': 'Watch again',
+  'land.demo.pause': 'Pause',
+  'land.demo.alt': 'Poker table before the flop: four house bots, every card face up, and a pot of 150 from the blinds.', // w5-r4-design-pre §10.6 (the poster's scene; re-check it whenever the poster is captured again)
+  'land.u1.title': 'Bots that talk — and tell',
+  'land.u1.p1': 'They needle you in table chat while they play.',
+  'land.u1.p2': 'After every hand they show their cards — even folded ones — and what they were thinking.',
+  'land.u1.p3': 'Only the host needs an AI key. Everyone else just plays.',
+  'land.u2.title': 'No servers. No limits. No paywall.',
+  'land.u2.body':
+    'Games run between your browsers, so there are no running costs to pass on to you. Your key, your model. The code is MIT — anyone can host it.',
+  'land.u3.title': 'The numbers are calculated, not made up.',
+  'land.u3.body':
+    "Win chance and pot odds are computed, with or without a key. The AI only explains them — and sentences with numbers that don't match are removed.",
+  'land.u3.alt': 'Review screen: win chance 87.4% (exact) against 1 random hand, pot odds 3.0 : 1, and 25.0% needed to call.', // fixed to the real capture public/landing/u3-en.webp (ui-spec L-01 U3 note; W2-R3 ja list)
+  'land.how.title': 'How it works',
+  'land.how.1': 'Open a room',
+  'land.how.2': 'Send the link',
+  'land.how.3': 'Seat a bot (optional)',
+  'land.faq.title': 'Questions', // w5-r4-design-pre §10.2 (the FAQ band's h2)
+  'land.faq.gambling.q': 'Is this gambling?',
+  'land.faq.gambling': "No. Chips are play money with no cash value and can't be bought or cashed out.",
+  'land.faq.keys.q': 'Do my friends need accounts or AI keys?',
+  'land.faq.keys': 'No. Nobody signs up, and only the host needs a key to add AI bots.',
+  'land.faq.fair.q': 'Is it fair?',
+  'land.faq.fair': 'Other players never receive your cards. Play with people you trust.',
+  'land.faq.data.q': 'Where is my data?',
+  'land.faq.data': 'In your browser only. Export it any time.',
+  'land.footer.disclosure':
+    "Chips are play money with no cash value and can't be bought, sold or exchanged. This is not gambling. For adults 18+, or the age of majority where you live if that is higher.", // w5-r4-design-pre §1.5
+  'land.footer.github': 'Source on GitHub (MIT)',
+
+  // ---- legal links and contact (w5-r4-design-pre §1.0, §1.6) — the app screens and the static pages share these --
+  // {email} is filled with a mailto link by the caller; the line is not drawn while OPERATOR_CONTACT.email is null.
+  'legal.link.terms': 'Terms of use',
+  'legal.link.privacy': 'Privacy notice',
+  'legal.newTab': '(opens in a new tab)',
+  'legal.chatRules':
+    "Chat rules: no harassment, threats, hate, sexual content or other people's personal information. Links in chat can't be clicked.",
+  'legal.contact.email': 'For questions, and to report abuse, illegal content or a security problem, email {email}.',
 };
 
 export type MessageKey = keyof typeof en;

@@ -13,10 +13,13 @@
 // marked below in the same commit.
 // TURN (U-R1-7, ADR-0006) needs no CSP change: the credential fetch is same-origin POST /api/turn ('self'), and the
 // TURN servers themselves are ICE servers of an RTCPeerConnection, which connect-src does not govern.
-// _routes.json (third block) keeps Pages Functions on /api/* only (routes.v1 functions.routes_json).
+// _routes.json (third block) keeps Pages Functions on /api/* only (routes.v1 functions.routes_json), or on every path
+// while 5-1's dormant Korea block is on (routes_json_kr_on — the expectation follows its KR_BLOCK switch, lead R4-L6 ②,
+// so turning the block on changes the switch and _routes.json, and no line here).
 import { describe, expect, it } from 'vitest';
 import { PROVIDER_HOSTS } from '@/ai';
 import { relayOrigins } from '@/session';
+import { KR_BLOCK } from '../../../functions/_middleware';
 import { readRepoFile } from '../testing/node-fs';
 
 /** `_headers` -> path -> header lines (name + value), comments and blank lines dropped. */
@@ -147,6 +150,14 @@ describe('C10 _headers: CSP connect-src = relays + providers + analytics + self 
     expect(header('X-Robots-Tag')).toEqual(['noindex']);
   });
 
+  // Cloudflare Pages _headers limits (ADR-0014; story 5-3 AC-8): at most 100 rules, a line at most 2,000 characters
+  // (the CSP line is the long one — it grows with every relay or provider).
+  it('within the Pages limits: <= 100 rules, every line <= 2,000 characters', () => {
+    const text = readRepoFile('frontend/public/_headers');
+    expect(headers.size).toBeLessThanOrEqual(100);
+    for (const line of text.split('\n')) expect(line.length, line.slice(0, 60)).toBeLessThanOrEqual(2000);
+  });
+
   it('hashed assets are cached for a year, immutable', () => {
     expect(headers.get('/assets/*')).toEqual([['Cache-Control', 'public, max-age=31536000, immutable']]);
     expect([...headers.keys()]).toEqual(['/*', '/assets/*']);
@@ -168,9 +179,12 @@ describe('_redirects: the app routes rewrite to the app shell (ADR-0013)', () =>
 
 // Without this file wrangler generates one from functions/ (and a root _middleware, 5-1, would make that "/*"), and a
 // wider include turns every static request into a Functions invocation: ADR-0013's "flag off = 0 invocations" breaks
-// and the Workers Free 100,000/day budget is spent on pages. scan-dist S10 checks the built copy in dist.
+// and the Workers Free 100,000/day budget is spent on pages. scan-dist S10 checks the built copy in dist with the
+// same KR_BLOCK rule. The Korea block, when a Korean authority asks for it (D31 O4), is the one build that pays that
+// price on purpose: it must see every request, so its include is "/*".
 describe('_routes.json: Pages Functions run on /api/* only (routes.v1 functions.routes_json, ADR-0006)', () => {
-  it('is the contract line, byte for byte', () => {
-    expect(readRepoFile('frontend/public/_routes.json')).toBe('{"version": 1, "include": ["/api/*"], "exclude": []}\n');
+  it('is the contract line for the shipped KR_BLOCK, byte for byte (off: routes_json, on: routes_json_kr_on)', () => {
+    const line = KR_BLOCK ? '{"version": 1, "include": ["/*"], "exclude": []}\n' : '{"version": 1, "include": ["/api/*"], "exclude": []}\n';
+    expect(readRepoFile('frontend/public/_routes.json')).toBe(line);
   });
 });

@@ -267,6 +267,13 @@ describe('a long hand: "…covers only the first {n} decisions" (R3-L6)', () => 
     expect((await screen.findByTestId('V-02.coachCapped')).textContent).toContain('first 40 decisions');
   });
 
+  // Thomas 4-3 r2 N-5: the reopened count comes from the stored items, not from a cap — 23 of 30 says 23.
+  it('reopening a stored coaching that covered fewer than 40 (23 of 30): "first 23", read from the record', () => {
+    const rec: HandRecordV1 = { ...long(30), coaching: { lang: 'en', provider: 'openai', model: 'gpt-5-mini', createdAt: '2026-12-19T00:00:00.000Z', items: items(23) } };
+    renderI18n(<CoachPanel record={rec} services={svc({ items: [], hiddenAll: false })} screen="V-02" />);
+    expect(screen.getByTestId('V-02.coachCapped').textContent).toBe('This hand is long, so the explanation covers only the first 23 decisions.');
+  });
+
   it('a stored coaching that explains every decision: no line', () => {
     const rec: HandRecordV1 = { ...long(40), coaching: { lang: 'en', provider: 'openai', model: 'gpt-5-mini', createdAt: '2026-12-19T00:00:00.000Z', items: items(40) } };
     renderI18n(<CoachPanel record={rec} services={svc({ items: [], hiddenAll: false })} screen="V-02" />);

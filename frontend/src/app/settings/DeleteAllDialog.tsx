@@ -16,7 +16,7 @@ import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import { useI18n } from '../i18n/useT';
 import { Button } from '../ui/Button';
 import { useReturnFocus } from '../ui/return-focus';
-import { ExportSkipped, useExport, type ExportFailure } from './useExport';
+import { ExportFailed, ExportSkipped, useExport } from './useExport';
 
 export interface DeleteAllDialogProps {
   open: boolean;
@@ -32,21 +32,18 @@ export interface DeleteAllDialogProps {
 }
 
 export function DeleteAllDialog({ open, onOpenChange, wipeKeys, wipeAll, onExport, reload }: DeleteAllDialogProps) {
-  const { t, td } = useI18n();
+  const { t } = useI18n();
   const focus = useReturnFocus();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  // The last "Export first" refusal with a storage code (shown on the alert line), cleared by the next press.
-  const [exportFailed, setExportFailed] = useState<ExportFailure>(null);
-  const exp = useExport(onExport, setExportFailed);
-  const exportFirst = () => {
-    setExportFailed(null);
-    exp.start();
-  };
+  // "Export first": its left-out count and its failure banner sit in the body, above the alert line of the deletion
+  // (w5-r4-design-pre §3.2). A failed backup leaves "Delete everything" enabled — the user sees there is no backup and
+  // decides; only an export still running holds the deletion back (N-1).
+  const exp = useExport(onExport);
+  const exportFirst = () => exp.start();
   const confirm = () => {
     setBusy(true);
     setFailed(false);
-    setExportFailed(null);
     wipeKeys()
       .then(wipeAll)
       .then(
@@ -63,7 +60,6 @@ export function DeleteAllDialog({ open, onOpenChange, wipeKeys, wipeAll, onExpor
       onOpenChange={(o) => {
         if (busy) return; // no closing while the deletion runs
         setFailed(false);
-        setExportFailed(null);
         if (!o) exp.reset();
         onOpenChange(o);
       }}
@@ -83,11 +79,12 @@ export function DeleteAllDialog({ open, onOpenChange, wipeKeys, wipeAll, onExpor
               <p>{t('wipe.body')}</p>
             </div>
           </AlertDialog.Description>
-          <div className="mt-3 empty:hidden">
+          <div className="mt-3 flex flex-col gap-2 empty:hidden">
             <ExportSkipped count={exp.skipped} testId="S-02.wipeExportSkipped" />
+            <ExportFailed failure={exp.failure} testId="S-02.wipeExportErr" />
           </div>
           <p role="alert" className="mt-3 text-small text-critical" data-testid="S-02.wipeError">
-            {failed ? t('wipe.err') : exportFailed !== null ? td(`err.${exportFailed}`) : null}
+            {failed ? t('wipe.err') : null}
           </p>
           <div className="mt-6 flex flex-col-reverse gap-2 md:flex-row md:justify-end">
             <AlertDialog.Cancel asChild>
@@ -98,7 +95,8 @@ export function DeleteAllDialog({ open, onOpenChange, wipeKeys, wipeAll, onExpor
             <Button onClick={exportFirst} loading={exp.exporting} disabled={busy} data-testid="S-02.wipeExport">
               {t('wipe.exportFirst')}
             </Button>
-            <Button variant="danger" onClick={confirm} loading={busy} data-testid="S-02.wipeConfirm">
+            {/* N-1 (Thomas 4-3 r2): not while "Export first" runs — the backup's outcome (left out, failed) is seen first. */}
+            <Button variant="danger" onClick={confirm} loading={busy} disabled={exp.exporting} data-testid="S-02.wipeConfirm">
               {t('wipe.cta')}
             </Button>
           </div>

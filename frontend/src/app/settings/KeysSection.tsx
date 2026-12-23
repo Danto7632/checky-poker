@@ -13,6 +13,7 @@ import type { ProviderId } from '@checky/engine/protocol';
 import { flags } from '@/config';
 import type { AiApi } from '../game-services';
 import { useT } from '../i18n/useT';
+import { LegalLink } from '../legal/LegalLink';
 import { useGameServices } from '../room/useGameServices';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
@@ -42,6 +43,10 @@ function Cards({ ai, onSaved, onShown }: CardsProps & { ai: AiApi }) {
         <li>{t('keys.n.provider')}</li>
         <li>{t('keys.n.billing')}</li>
       </ul>
+      {/* What the notice says about AI keys and providers, in full (w5-r4-design-pre §1.7 — new tab, see LegalLink). */}
+      <p className="text-small" data-testid="K-01.privacy">
+        <LegalLink page="privacy" anchor="ai" />
+      </p>
       {providers.map((p) => (
         <ProviderKeyCard key={p} provider={p} ai={ai} initial={list.find((k) => k.provider === p) ?? null} onSaved={onSaved} />
       ))}

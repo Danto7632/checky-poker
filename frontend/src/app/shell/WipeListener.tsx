@@ -18,12 +18,15 @@
 // session's own clearActiveGuestRoom right before the reload (D-R3C-5), which also catches a guest join that
 // completes in between.
 //
+// A host's tab goes without the "Leave site?" question: the room's unload guard stands down first (shell/leaving.ts,
+// contract A-APP-UNLOAD-GUARD wipe_rule — the room then ends by host loss).
 // Idempotent: the deleting tab hears its own message too and reloads to the same place it is already going.
 // No BroadcastChannel (or a constructor that throws): nothing is heard and the tab notices on its next storage read,
 // as before R3-L8 — the deletion itself has already happened.
 import { useEffect } from 'react';
 import { isWipeMessage, WIPE_CHANNEL } from '@/storage';
 import { startedGameServices } from '../composition';
+import { leaveWithoutAsking } from './leaving';
 
 export interface WipeListenerProps {
   /** location.replace (tests inject a spy). */
@@ -48,6 +51,7 @@ export async function forgetThisTab(reload: (path: string) => void): Promise<voi
       () => undefined, // the chunk never loaded: no room was ever joined through it
     );
   }
+  leaveWithoutAsking();
   reload('/app');
 }
 

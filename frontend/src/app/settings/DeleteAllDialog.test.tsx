@@ -84,7 +84,10 @@ describe('delete everything', () => {
   it('alertdialog: the four items, Cancel focused first, Export first keeps it open', async () => {
     const { dialog } = await openDialog();
     expect(dialog.textContent).toContain('Profile and nickname · Hand history · Settings · AI keys');
-    expect(dialog.textContent).toContain("This can't be undone. You'll see the welcome notice again.");
+    // w5-r4-design-pre §3.5 (lead R3-L23 ②): the body says what happens to the other open tabs and rooms.
+    expect(dialog.textContent).toContain(
+      "This can't be undone. Every open Checky Poker tab starts over from the welcome notice: a room you're hosting closes, and you leave any room you've joined.",
+    );
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('S-02.wipeCancel')));
     const create = vi.fn(() => 'blob:x');
     URL.createObjectURL = create;

@@ -1,7 +1,7 @@
 // S-02 "Your data" (ui-spec S-02, SS24, US35·36·37, FS-DATA-1..3) — settings #data, the danger zone at the bottom.
 //   Export   storage.exportAll() -> checky-poker-export-YYYYMMDD.json (export-download.ts); never carries a key (SC12).
 //            Hands the file left out (damaged — R3-L1 ②) -> a warn banner under data.export.sub; a refusal with a
-//            storage code -> a toast with its sentence (useExport.tsx, Thomas 4-3 m-3)
+//            storage code -> a critical banner with its sentence under the button (useExport.tsx, w5-r4-design-pre §3.2)
 //   Import   "Import…" picks a file (native <input type="file">); "Also import profile and settings" (on by default)
 //            -> storage.importAll(file, {withProfileSettings, onProgress}). Until the first onProgress the bar has no
 //            value and says "Checking your hands…"; then aria-valuenow = checked, aria-valuemax = total and "Checking
@@ -17,16 +17,16 @@ import { useId, useRef, useState } from 'react';
 import { countKey } from '../i18n/plural';
 import { loadGameServices } from '../composition';
 import { useI18n } from '../i18n/useT';
+import { LegalLink } from '../legal/LegalLink';
 import { useServices } from '../shell/ServicesProvider';
 import { formatInt } from '../table/format';
 import { Button } from '../ui/Button';
 import { Progress } from '../ui/Progress';
-import { showToast } from '../ui/Toast';
 import { Toggle } from '../ui/Toggle';
 import { DeleteAllDialog } from './DeleteAllDialog';
 import { downloadExport } from './export-download';
 import { ImportResultDialog, type ImportOutcome } from './ImportResultDialog';
-import { ExportSkipped, useExport } from './useExport';
+import { ExportFailed, ExportSkipped, useExport } from './useExport';
 
 export interface DataSectionProps {
   /** location.replace after a full wipe (tests inject a spy). */
@@ -34,7 +34,7 @@ export interface DataSectionProps {
 }
 
 export function DataSection({ reload = (p) => window.location.replace(p) }: DataSectionProps) {
-  const { t, td, lang } = useI18n();
+  const { t, lang } = useI18n();
   const { services, reloadProfile } = useServices();
   const storage = services.storage;
   const [withProfile, setWithProfile] = useState(true);
@@ -46,7 +46,7 @@ export function DataSection({ reload = (p) => window.location.replace(p) }: Data
 
   const exportNow = () => downloadExport(() => storage.exportAll());
   // S-01 has no storage banner (StorageBanner is H-01's and V-01's), so a refused export says why right here.
-  const exp = useExport(exportNow, (code) => code !== null && showToast(td(`err.${code}`)));
+  const exp = useExport(exportNow);
   const onFile = (picked: File | undefined) => {
     if (picked === undefined) return;
     setProgress('started');
@@ -70,6 +70,10 @@ export function DataSection({ reload = (p) => window.location.replace(p) }: Data
   return (
     <>
       <p className="text-small text-muted-foreground">{t('data.intro')}</p>
+      {/* What is kept on this device and for how long (w5-r4-design-pre §1.7 — new tab, see LegalLink). */}
+      <p className="text-small" data-testid="S-02.privacy">
+        <LegalLink page="privacy" anchor="on-device" />
+      </p>
       <div className="flex flex-col gap-1">
         <Button onClick={exp.start} loading={exp.exporting} className="self-start" aria-describedby={`${statusId}-x`} data-testid="S-02.export">
           {t('data.export')}
@@ -78,6 +82,7 @@ export function DataSection({ reload = (p) => window.location.replace(p) }: Data
           {t('data.export.sub')}
         </p>
         <ExportSkipped count={exp.skipped} testId="S-02.exportSkipped" />
+        <ExportFailed failure={exp.failure} testId="S-02.exportErr" />
       </div>
       <div className="flex flex-col gap-2">
         <Toggle label={t('data.import.withProfile')} checked={withProfile} onCheckedChange={setWithProfile} disabled={progress !== null} testId="S-02.withProfile" />

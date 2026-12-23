@@ -7,7 +7,8 @@
 //   filter name is never put into a sentence, D-43-6) · storage issue -> the banner above (F-JN-S1 rule in
 //   StorageBanner) · a row -> V-02. The star changes that one row only, and rolls back if storage refuses.
 // Export: hands the file left out (R3-L1 ②) -> a warn banner under the title block, above the filters; a refusal with
-// a storage code -> a toast with its sentence (useExport.tsx) — the storage banner only carries storage.issue().
+// a failure -> a critical banner with its sentence under the title block (useExport.tsx, w5-r4-design-pre §3.2) — the
+// storage banner only carries storage.issue().
 // A query result that arrives after the filter changed again is dropped (a request token), so a slow first page
 // can never overwrite the chosen filter's rows.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -16,12 +17,11 @@ import type { HandListItem as HandListItemData } from '@/storage';
 import { StorageBanner } from '../home/StorageBanner';
 import { useI18n } from '../i18n/useT';
 import { downloadExport } from '../settings/export-download';
-import { ExportSkipped, useExport } from '../settings/useExport';
+import { ExportFailed, ExportSkipped, useExport } from '../settings/useExport';
 import { useServices } from '../shell/ServicesProvider';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
-import { showToast } from '../ui/Toast';
 import { groupByDay } from './format';
 import { HandListItem } from './HandListItem';
 import { filterQuery, HistoryFilters, type HistoryFilter } from './HistoryFilters';
@@ -44,7 +44,7 @@ interface ListState {
 }
 
 export function HistoryScreen() {
-  const { t, td, lang } = useI18n();
+  const { t, lang } = useI18n();
   const { services } = useServices();
   const hands = services.storage.hands;
   const [filter, setFilter] = useState<HistoryFilter>('all');
@@ -87,10 +87,7 @@ export function HistoryScreen() {
     flip(on);
     hands.setFavorite(id, on).catch(() => flip(!on));
   };
-  const exp = useExport(
-    () => downloadExport(() => services.storage.exportAll()),
-    (code) => code !== null && showToast(td(`err.${code}`)),
-  );
+  const exp = useExport(() => downloadExport(() => services.storage.exportAll()));
 
   let body;
   if (list.loading) {
@@ -163,6 +160,7 @@ export function HistoryScreen() {
         </p>
       </div>
       <ExportSkipped count={exp.skipped} testId="V-01.exportSkipped" />
+      <ExportFailed failure={exp.failure} testId="V-01.exportErr" />
       <HistoryFilters value={filter} onChange={setFilter} />
       {body}
     </>

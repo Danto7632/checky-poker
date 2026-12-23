@@ -17,7 +17,8 @@ import { fakeAi } from '../testing/fake-ai';
 import { realStorage, recordSet, renderWithStorage } from '../testing/review-fixtures';
 import { MC } from '../testing/screens';
 import { installDomShims } from '../testing/setup-dom';
-import { myDecisions } from './record';
+import { myDecisions, noDecisionLine } from './record';
+import { translate } from '../i18n/useT';
 import type { CoachResult, ReviewServices } from './services';
 
 const review = vi.hoisted(() => ({ current: null as unknown }));
@@ -168,6 +169,26 @@ describe('a hand shared to me (Thomas m-2)', () => {
     expect(await screen.findByTestId('T-02.revealPanel')).toBeTruthy();
     expect(screen.queryByTestId('V-02.noDecision')).toBeNull();
     expect(document.body.textContent).not.toContain("You didn't act");
+  });
+
+  // w5-r4-design-pre §3.6 (lead R3-L23 ③): the line for a hand without the recording seat's decision. No fixture hand has
+  // Hero seated without a decision (that needs a walk to Hero's big blind), so the rule is checked on the function the
+  // screen draws from, with the three record shapes; the arena and own-record cases also run through the screen above.
+  it('noDecisionLine: own -> "You didn\'t act" · shared with Hero -> "Hero didn\'t act" · shared without Hero -> nothing', () => {
+    const blindsOnly = [
+      { i: 0, seat: 0, street: 'PREFLOP', type: 'post_sb', to: 50 },
+      { i: 1, seat: 1, street: 'PREFLOP', type: 'post_bb', to: 100 },
+      { i: 2, seat: 1, street: 'PREFLOP', type: 'fold', to: 100 },
+    ] as unknown as HandRecordV1['actions'];
+    expect(noDecisionLine({ mode: 'practice', me: { seat: 0 }, actions: blindsOnly } as HandRecordV1)).toBe('review.noDecision');
+    expect(noDecisionLine({ mode: 'shared', me: { seat: 0 }, actions: blindsOnly } as HandRecordV1)).toBe('replay.noDecision');
+    expect(noDecisionLine({ mode: 'shared', me: { seat: null }, actions: blindsOnly } as unknown as HandRecordV1)).toBeNull();
+    const withCall = [...blindsOnly, { i: 3, seat: 0, street: 'FLOP', type: 'call', to: 100 }] as unknown as HandRecordV1['actions'];
+    expect(noDecisionLine({ mode: 'shared', me: { seat: 0 }, actions: withCall } as HandRecordV1)).toBeNull();
+    expect(translate('en', 'replay.noDecision')).toBe("Hero didn't act in this hand.");
+    expect(translate('ja', 'replay.noDecision')).toBe('Heroはこのハンドでアクションしていません。');
+    // verdict.none is neutral now in both languages (no "you"), for one's own and shared hands alike.
+    expect(translate('en', 'verdict.none')).toBe('No verdict on bets or raises');
   });
 
   it('my own records keep "Your decision" and "You didn\'t act in this hand."', async () => {
