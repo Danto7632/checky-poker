@@ -1,6 +1,8 @@
 // Story 2-1 AC-7 (MS-R1-3 / SC13 reconnect, SS11-AC1, US14 AC1-3/5/6): a guest refreshes, loses its link for 2 s
 // with the tab open, misses its own turn while away, and opens a second tab with the same device key. Plus the
 // re-admission after the host already forgot the conn (> 5 s without its frames), both ways and uplink only.
+// Tests that step many seconds of fake time carry a 60 s limit: every step runs real event-loop turns, so their run time
+// measures the machine (2 to 4.7 s here, more on a CI runner) and not the product.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Envelope } from '@checky/engine/protocol';
 import { createInProcessHostPort } from '@/host/testing';
@@ -247,7 +249,7 @@ describe('AC-22 ② this tab frozen for 5 s or more (design-pre W5 R2 §2.3)', (
     expect(stages.map((s) => s.stage)).toEqual(['reconnecting', 'host_lost']);
     expect(stages[1]!.at - stages[0]!.at).toBeGreaterThanOrEqual(3_500);
     expect(stages[1]!.at - stages[0]!.at).toBeLessThanOrEqual(3_505);
-  });
+  }, 60_000);
 
   it('④ a stall shorter than 5 s is not a freeze: the late tick is a G.HB and the guest stays ready', async () => {
     const t = await table();
@@ -281,7 +283,7 @@ describe('AC-22 ② this tab frozen for 5 s or more (design-pre W5 R2 §2.3)', (
     await settle(2_000);
     expect(stages.map((s) => s.stage)).toEqual(expected);
     expect(t.g.client.getSnapshot().conn.stage).toBe('ready');
-  });
+  }, 60_000);
 
   it('⑤ the host left (peer-leave) and came back 6 s later: one re-admission and no false freeze after it — the ticks count while no host is pinned', async () => {
     const t = await table();

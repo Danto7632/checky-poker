@@ -1,6 +1,8 @@
 // Story 2-1 AC-9 (SS13-AC1, US17, DV19 v1.2 — fake timers): the guest's connection failures and their timing, the
 // onJoinError rule (PH-01), and the host's relay registration failure. Every failure leaves the room and logs
 // numbers only (elapsed ms, relays open / total).
+// Tests that step many seconds of fake time carry a 60 s limit: every step runs real event-loop turns, so their run time
+// measures the machine (2 to 4.7 s here, more on a CI runner) and not the product.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CheckyError } from '@checky/engine/util';
 import { encodeEnvelope, type Envelope } from '@checky/engine/protocol';
@@ -53,7 +55,7 @@ describe('AC-9 guest connection failures', () => {
     await settle(300);
     expect(g.client.getSnapshot().conn).toMatchObject({ stage: 'failed', error: 'E-NET-HOST-NOT-FOUND' });
     expect(g.failAt.ms).toBeGreaterThanOrEqual(20_000);
-  });
+  }, 60_000);
 
   it('③ the only candidate peer fails after SDP: E-NET-ICE-FAILED at once (not after 20 s)', async () => {
     const net = createLoopbackNetwork();
@@ -77,7 +79,7 @@ describe('AC-9 guest connection failures', () => {
     expect(g.deps.logged.map((l) => l.code)).toContain('E-NET-ICE-FAILED');
     await settle(19_000);
     expect(g.client.getSnapshot().conn.error).toBe('E-NET-HOST-NOT-FOUND');
-  });
+  }, 60_000);
 
   it('④ proof ok but no answer to G.HELLO: one resend at 2.5 s, E-NET-SEAT-TIMEOUT 5 s after the proof', async () => {
     const net = createLoopbackNetwork();

@@ -3,6 +3,8 @@
 // (DV19 join timers, the fixed 30 s void), and `ready` comes only from H.WELCOME (or, in host_lost, a host frame
 // that passes the order check — review R1-2 N2).
 // Real guest / host clients over Loopback; only navigator.onLine and the window events are injected.
+// Tests that step many seconds of fake time carry a 60 s limit: every step runs real event-loop turns, so their run time
+// measures the machine (2 to 4.7 s here, more on a CI runner) and not the product.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeEnvelope, type Envelope } from '@checky/engine/protocol';
 import { createInProcessHostPort } from '@/host/testing';
@@ -73,7 +75,7 @@ describe('M1 offline while joining: the join stage and its DV19 deadline survive
     expect(g.getSnapshot().conn.error).toBe('E-NET-HOST-NOT-FOUND');
     expect(Date.now() - t0).toBeGreaterThanOrEqual(20_000);
     expect(Date.now() - t0).toBeLessThan(20_100);
-  });
+  }, 60_000);
 
   it('still offline at T0 + 20 s: the deadline is not paused — E-NET-HOST-NOT-FOUND then, never `ready`', async () => {
     const net = createLoopbackNetwork();
@@ -86,7 +88,7 @@ describe('M1 offline while joining: the join stage and its DV19 deadline survive
     await settle(19_200);
     expect(g.getSnapshot().conn).toMatchObject({ stage: 'failed', error: 'E-NET-HOST-NOT-FOUND' });
     expect(stages.has('ready')).toBe(false);
-  });
+  }, 60_000);
 
   it('taking_seat (proof ok, no H.WELCOME), 500 ms offline: back to taking_seat with the HELLO sent again, then E-NET-SEAT-TIMEOUT 5 s after the proof', async () => {
     const net = createLoopbackNetwork();
@@ -181,7 +183,7 @@ describe('M1 offline while seated: `ready` only from H.WELCOME', () => {
     await settle(200);
     expect(t.g.getSnapshot().conn).toMatchObject({ stage: 'closed', error: 'E-NET-HOST-GONE', hostLost: null });
     expect(t.g.getSnapshot().closed?.reason).toBe('host_lost');
-  });
+  }, 60_000);
 
   it('a lost H.VIEW after a re-admission is still recovered by G.RESYNC (H.HB.vs counts from the new H.WELCOME — m2)', async () => {
     const t = await seatedTable();
@@ -219,7 +221,7 @@ describe('the local void with no view (welcomed, the first H.VIEW never came)', 
     await settle(30_100);
     expect(g.getSnapshot()).toMatchObject({ conn: { stage: 'failed', error: 'E-NET-HOST-GONE' }, closed: null });
     expect(getActiveGuestRoom()).toBeNull();
-  });
+  }, 60_000);
 });
 
 describe('host_lost ends only on a host frame taken in order (review R1-2 N2)', () => {
