@@ -17,11 +17,13 @@ The same fonts are used to render `public/og/*.png` (`scripts/brand-assets.mjs`)
 ## Code
 
 npm dependencies (React, Radix UI, Lucide, Trystero and the others in `package.json`) are bundled under their own
-licences, which ship with each package. No copied third-party UI code is in the build: the unused shadcn/ui kit under
-`src/app/components/` (MIT, from the earlier prototype) is not imported by any screen and is excluded from the CSS scan.
+licences, which ship with each package. No copied third-party UI code is in the build.
 
 ## Removed
 
 The sound effects (`public/sound/*`) and the two large images (`public/main.png`, `public/main2.png`) inherited from the
 earlier prototype had no recorded source or licence, so they were removed from the release (story 5-3, D-53-3). Sound
 effects stay off until assets with a known licence are added here.
+
+The unused shadcn/ui kit (`src/app/components/`, MIT) from the same prototype was never part of the build and was removed
+as well.

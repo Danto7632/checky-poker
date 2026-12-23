@@ -1,9 +1,9 @@
 // Token compliance (design-handoff section 9, AC-11): no arbitrary colour, numeric, shadow or radius classes and no
-// hex colours in app sources (legacy and the unused shadcn kit excluded). Values come from tokens.css via theme.css.
+// hex colours in app sources (legacy excluded). Values come from tokens.css via theme.css.
 import { describe, expect, it } from 'vitest';
 import { readRepoFile } from '../testing/node-fs';
 
-const sources = import.meta.glob(['../**/*.{ts,tsx}', '!../legacy/**', '!../components/**', '!../__tests__/**', '!../**/*.test.{ts,tsx}'], {
+const sources = import.meta.glob(['../**/*.{ts,tsx}', '!../legacy/**', '!../__tests__/**', '!../**/*.test.{ts,tsx}'], {
   eager: true,
   query: '?raw',
   import: 'default',
