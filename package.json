@@ -15,17 +15,17 @@
     "check:owners": "node scripts/check-owners.mjs"
   },
   "overrides": {
-    "vite": "6.4.5"
+    "vite": "6.4.6"
   },
   "devDependencies": {
     "@types/react": "18.3.31",
     "@types/react-dom": "18.3.7",
-    "eslint": "10.14.0",
+    "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "fake-indexeddb": "6.2.7",
     "happy-dom": "21.0.4",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.1",
+    "typescript-eslint": "8.77.0",
     "vitest": "5.0.5",
     "yaml": "2.9.1"
   }
