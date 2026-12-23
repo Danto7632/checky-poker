@@ -9,7 +9,7 @@
 //   3 a secret / variable missing or malformed   -> 503 'not_configured'
 //   4 this UTC month's TURN egress unknown       -> 503 'usage_unknown'. Fail-closed: no figure, no credential.
 //     (the whole account: every TURN key on it)
-//   5 egress >= 800 GB                           -> 503 'cap_reached'
+//   5 egress >= 500 GB                           -> 503 'cap_reached'
 //   6 issuing failed, or no TURN URL left        -> 503 'upstream_error'
 //   7 otherwise                                  -> 200 {iceServers: [{urls, username, credential}]}, TURN only
 // Every body is {iceServers: [...], reason?}. Anything but 200 means "STUN only" to the client. `reason` is for the
@@ -22,15 +22,19 @@
 // client IP. Logs one line on 503 only, with no request headers, tokens, IDs, credentials or upstream bodies. No
 // @cloudflare/workers-types: the two Pages types this file needs are declared below.
 //
-// Revoke sweep (ADR-0006 ladder step 1.5, contract functions.api_turn.revoke_sweep, 1.0.4-p8): a credential already
-// issued stays valid for its 12 h TTL, so the cap alone cannot stop an abuser who fetched credentials before it closed.
+// Revoke sweep (ADR-0006 ladder step 1.5, contract functions.api_turn.revoke_sweep, 1.0.4-p9): a credential already
+// issued stays valid for its 6 h TTL, so the cap alone cannot stop an abuser who fetched credentials before it closed.
 // Each time a request reads the usage afresh (a cache miss that got a figure), it also hands one sweep to waitUntil:
 // this key's top 40 usernames by egress over yesterday and today (UTC), then a revoke for each one over 1 GB, or for
 // every one with egress at all once the cap is reached. Nothing is stored, so the sweep cannot know what it revoked
-// before; a revoked username can be picked again (revoking is idempotent). The sweep never changes the response, the
-// cap decision, the issue or the usage cache, never rejects, and logs at most one line ({turn: 'revoke', n, ok}) only
-// when it revoked, skipped a row or could not read the top list — never a username or a token. Its subrequests: top
-// query 1 + revokes <= 40, so one invocation makes <= 43 (usage 1 + top 1 + issue <= 1 + 40) of the 50 allowed.
+// before; a revoked username can be picked again (harmless: Cloudflare answers 404, so ok < n in the log is normal
+// after abuse). The sweep never changes the response, the cap decision, the issue or the usage cache, never rejects,
+// and logs at most one line ({turn: 'revoke', n, ok}) only when it revoked, skipped a row or could not read the top
+// list — never a username or a token. Its subrequests: top query 1 + revokes <= 40, so one invocation makes <= 43
+// (usage 1 + top 1 + issue <= 1 + 40) of the 50 allowed.
+// What a revoke does, measured 2026-12-23 (U-3): it cuts the credential's open relays after 2-4 min, but Cloudflare
+// still accepted the same credential for new ones 30 min later (31 of 31 tries). So the sweep interrupts a heavy user
+// and does not lock one out. The hard limits are the TTL (an expired credential is refused) and the cap.
 
 /** Pages environment (dashboard, Preview and Production). Values only reach a deployment made after they are set. */
 export interface Env {
@@ -79,17 +83,18 @@ type Usage = Detail & { bytes: number | null };
 
 // Free tier is 1,000 GB a month per account, shared with the SFU; Cloudflare has no spend cap. The figure is every
 // TURN key on the account (USAGE_QUERY has no keyId filter), so replacing the key or giving Preview and Production
-// keys of their own does not reopen the cap. Headroom covers the ~30 s analytics lag, the 60 s cache and honest
-// sessions still relaying. It does not bound credentials already issued to an abuser (ADR-0006 abuse 3).
+// keys of their own does not reopen the cap. The 500 GB of headroom covers the ~30 s analytics lag, the 60 s cache,
+// honest sessions still relaying and one abusive allocation at full rate for a whole TTL (45 GB/h x 6 h = 270 GB). It
+// does not bound many allocations on credentials issued before the cap closed (ADR-0006 abuse 3).
 // ponytail: UTC calendar month + account-wide TURN only; switch the range to the billing period if the first invoice
 // shows a non-calendar cycle, and lower the cap if the SFU is ever used on this account
-const CAP_BYTES = 800_000_000_000;
-// 12 h: one session (one transport) reuses its credential for every peer connection and in-session recovery, and an
-// expired credential drops the relay at the next Refresh (TURN FAQ). 48 h is the maximum, but post-cap abuse
-// exposure grows with the TTL.
-// ponytail: a relayed session longer than 12 h drops and must reopen the link, add setConfiguration() refresh after
-// the first such report.
-const TTL_SECONDS = 43_200;
+const CAP_BYTES = 500_000_000_000;
+// 6 h: one session (one transport) reuses its credential for every peer connection and in-session recovery, and an
+// expired credential drops the relay about a minute later (measured 2026-12-23; TURN FAQ). 48 h is the maximum, but
+// expiry is the one thing that ends an abuser's credential for good (see the header), so exposure grows with the TTL.
+// ponytail: a relayed session longer than 6 h drops and must reopen the link (same seat), add a setConfiguration()
+// refresh after the first such report.
+const TTL_SECONDS = 21_600;
 const ISSUE_TIMEOUT_MS = 1_000;
 const USAGE_TIMEOUT_MS = 1_200;
 const USAGE_CACHE_SECONDS = 60;
@@ -118,16 +123,17 @@ const USAGE_GROUPS = 100;
 const USAGE_QUERY = `query TurnEgress($accountTag: string, $dateFrom: Date, $dateTo: Date) { viewer { accounts(filter: {accountTag: $accountTag}) { callsTurnUsageAdaptiveGroups(limit: ${USAGE_GROUPS}, filter: {date_geq: $dateFrom, date_leq: $dateTo}) { dimensions { keyId } sum { egressBytes } } } } }`;
 
 // The sweep's top list: this key only (a revoke works with this key's token alone), one row per username summed over
-// yesterday and today (a 12 h credential's use fits in two UTC dates), biggest first. A full page of TOP_USERS rows is
+// yesterday and today (a 6 h credential's use fits in two UTC dates), biggest first. A full page of TOP_USERS rows is
 // the normal answer here (cutting the list is the point); a longer one does not match the query and is refused.
 const TOP_USERS = 40;
 const TOP_QUERY = `query TurnTopUsers($accountTag: string, $keyId: string, $dateFrom: Date, $dateTo: Date) { viewer { accounts(filter: {accountTag: $accountTag}) { callsTurnUsageAdaptiveGroups(limit: ${TOP_USERS}, filter: {keyId: $keyId, date_geq: $dateFrom, date_leq: $dateTo}, orderBy: [sum_egressBytes_DESC]) { dimensions { username } sum { egressBytes } } } } }`;
-// Over 1 GB in two dates: 8x what an honest relayed player uses in 12 h (4-10 MB/h), reached by one abusive allocation
+// Over 1 GB in two dates: 16x what an honest relayed player uses in 6 h (4-10 MB/h), reached by one abusive allocation
 // (50-100 Mbps) in about 80-160 s.
 const OVER_BYTES = 1_000_000_000;
-// A username goes into the revoke URL path as it is, so it must be a plain identifier: '/', '.', '?', '#', '%' or a
-// space would retarget the call (another path, another key). Cloudflare's documented usernames are 96 hex chars.
-const USERNAME = /^[A-Za-z0-9_-]{1,256}$/;
+// A username goes into the revoke URL path as it is, so it must be one plain path segment: '/', '?', '#', '%', a space,
+// or the whole name being '.' or '..' (dot segments, which URL parsing resolves away) would retarget the call (another
+// path, another key). Cloudflare calls it an opaque string; the real ones are 82 chars with one '.' (2026-12-23, U-3).
+const USERNAME = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,256}$/;
 // One deadline shared by every revoke of a sweep, not one per call: workerd queues fetches beyond 6 open connections
 // per invocation, and a per-call 1 s timeout would spend itself in that queue, so the last revokes of a big list (the
 // abuse case) would never start. 40 revokes / 4 free connections (6 - issue - cache put) x 1 s = 10 s, and with the top
@@ -380,7 +386,7 @@ interface SweepResult {
 // response (delete the TURN key), and move the top query to a recent time window if the dataset offers a minute-level
 // datetime filter
 // ponytail: request-driven, no /api/turn traffic means no sweep, so credentials fetched in one burst live until the
-// next request (worst case the 12 h TTL); add a 1-minute Cron Trigger Worker running the same sweep (SC5 exception,
+// next request (worst case the 6 h TTL); add a 1-minute Cron Trigger Worker running the same sweep (SC5 exception,
 // user decision) if dashboard egress grows with no revoke lines
 async function sweep(config: Config, deps: TurnDeps, today: string, mode: SweepMode): Promise<void> {
   try {

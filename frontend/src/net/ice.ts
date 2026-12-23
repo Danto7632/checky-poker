@@ -12,7 +12,7 @@
 // result is STUN only too: Trystero creates its peers outside a try, so a list the browser rejects would otherwise
 // fail every connection, direct ones included. The one trace is turnState() in the diagnostics copy. Never throws or
 // rejects, and never logs anything (credentials included).
-// One call per transport = one credential set (12 h TTL), reused by in-session recovery; a new session (refresh,
+// One call per transport = one credential set (6 h TTL), reused by in-session recovery; a new session (refresh,
 // Try again, new room) creates a new transport and so calls again.
 // The same two STUN servers back diagnose()'s NAT check.
 import { flags } from '@/config';

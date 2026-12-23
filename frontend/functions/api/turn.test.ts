@@ -31,7 +31,7 @@ const revokeUrl = (username: string): string => `https://rtc.live.cloudflare.com
 const CLIENT_IP = '203.0.113.9';
 const CRED = { username: 'cred-user-SECRET', credential: 'cred-pass-SECRET' };
 const NOW = Date.UTC(2026, 10, 3, 12, 0, 0); // 2026-11-03T12:00:00Z
-const CAP = 800_000_000_000;
+const CAP = 500_000_000_000;
 
 // The 201 example from Cloudflare "Generate Credentials" (2026-09-25), plus the port-53 URL its note warns about.
 const DOC_TURN_URLS = [
@@ -175,14 +175,14 @@ describe('200: issue path', () => {
     expect(warn).not.toHaveBeenCalled(); // no log on 200
   });
 
-  it('issue request: key ID in the path, Bearer TURN token, JSON body {ttl: 43200}, a timeout signal', async () => {
+  it('issue request: key ID in the path, Bearer TURN token, JSON body {ttl: 21600}, a timeout signal', async () => {
     const w = world();
     await run(w);
     const [call] = w.issueCalls();
     expect(call?.url).toBe(`https://rtc.live.cloudflare.com/v1/turn/keys/${ENV.TURN_KEY_ID}/credentials/generate-ice-servers`);
     expect(call?.init.method).toBe('POST');
     expect(call?.init.headers).toEqual({ Authorization: `Bearer ${ENV.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' });
-    expect(JSON.parse(call?.init.body as string)).toEqual({ ttl: 43200 });
+    expect(JSON.parse(call?.init.body as string)).toEqual({ ttl: 21600 });
     expect(call?.init.signal).toBeInstanceOf(AbortSignal);
   });
 
@@ -426,11 +426,11 @@ describe("503 usage_unknown: fail-closed, no issue call, the 'unknown' marker ca
   });
 });
 
-describe('cap: 800,000,000,000 bytes this UTC month, every TURN key on the account', () => {
+describe('cap: 500,000,000,000 bytes this UTC month, every TURN key on the account', () => {
   // groupsByKey answers a per-key query with that key's group only, so these two fail on a query that filters on
   // TURN_KEY_ID even if the exact-string check in "usage query: request shape" were loosened (R1-L31).
-  it('two keys are summed: an old key at 500 GB and a new one at 300 GB close the cap together', async () => {
-    const w = world({ usage: groupsByKey({ 'old-key': 500_000_000_000, [ENV.TURN_KEY_ID]: '300000000000' }) });
+  it('two keys are summed: an old key at 300 GB and a new one at 200 GB close the cap together', async () => {
+    const w = world({ usage: groupsByKey({ 'old-key': 300_000_000_000, [ENV.TURN_KEY_ID]: '200000000000' }) });
     const { body } = await run(w);
     expect(body).toEqual({ iceServers: [], reason: 'cap_reached' });
     expect(w.issueCalls()).toHaveLength(0);
@@ -460,12 +460,12 @@ describe('cap: 800,000,000,000 bytes this UTC month, every TURN key on the accou
   });
 
   it.each([
-    ['799,999,999,999', [CAP - 1], 200],
-    ['exactly 800e9', [CAP], 503],
+    ['499,999,999,999', [CAP - 1], 200],
+    ['exactly 500e9', [CAP], 503],
     ['above', [CAP + 1], 503],
-    ["the digit string '800000000000'", ['800000000000'], 503],
-    ["the digit string '799999999999'", ['799999999999'], 200],
-    ['two groups summing to 800e9', [400_000_000_000, 400_000_000_000], 503],
+    ["the digit string '500000000000'", ['500000000000'], 503],
+    ["the digit string '499999999999'", ['499999999999'], 200],
+    ['two groups summing to 500e9', [250_000_000_000, 250_000_000_000], 503],
     ['empty group array = 0 bytes (no use yet this month)', [], 200],
     ['99 groups (one short of a full page) are summed', [...Array<number>(98).fill(1), CAP - 99], 200],
     ['99 groups reaching the cap', [...Array<number>(98).fill(1), CAP - 98], 503],
@@ -949,13 +949,15 @@ describe('onRequest (the Pages entry)', () => {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Ladder step 1.5: the revoke sweep (contract routes.v1 functions.api_turn.revoke_sweep, 1.0.4-p8; story 5-1 AC-11).
-// Every Cloudflare answer is a fake; the usernames below are made up (Cloudflare's own are 96 hex chars).
+// Every Cloudflare answer is a fake; the usernames below are made up. REAL_SHAPE has the shape of
+// Cloudflare's own, as measured on 2026-12-23 (U-3): 82 chars of [A-Za-z0-9_-] with one '.' in between.
 // ---------------------------------------------------------------------------------------------------------------
 // The exact contract string (revoke_sweep.top_graphql = ADR-0006 ladder step 1.5).
 const TOP_QUERY =
   'query TurnTopUsers($accountTag: string, $keyId: string, $dateFrom: Date, $dateTo: Date) { viewer { accounts(filter: {accountTag: $accountTag}) { callsTurnUsageAdaptiveGroups(limit: 40, filter: {keyId: $keyId, date_geq: $dateFrom, date_leq: $dateTo}, orderBy: [sum_egressBytes_DESC]) { dimensions { username } sum { egressBytes } } } } }';
 const GB = 1_000_000_000;
 const user = (i: number): string => `u${String(i).padStart(3, '0')}-SECRETUSER`;
+const REAL_SHAPE = `${'aB3_'.repeat(10)}.${'x-9Z'.repeat(10)}q`;
 const topAnswer = (...rows: [unknown, unknown][]): Upstream => () => Promise.resolve(answer(200, topBody(...rows)));
 const usageAt = (bytes: number): Upstream => () => Promise.resolve(answer(200, usageBody(bytes)));
 /** Runs one request and waits for everything it handed to waitUntil (lookup, sweep, cache put). */
@@ -1052,13 +1054,31 @@ describe('revoke sweep: targets (AC-11 ② ③)', () => {
 });
 
 describe('revoke sweep: the username check (AC-11 ④)', () => {
-  it('a username that is not 1-256 of [A-Za-z0-9_-] is never put in a URL; it is skipped and counted, the valid rows are revoked', async () => {
-    const bad: unknown[] = ['a/b', '..', 'a.b', 'x?y', '%2F', 'a b', '', 'x'.repeat(257), null, 42, 'é', 'a#b', `${'a'}\n`];
-    const good = ['z', 'Z'.repeat(256), `A_b-9`];
+  it('a username that is not 1-256 of [A-Za-z0-9._-], or is a dot segment, is never put in a URL; it is skipped and counted, the valid rows are revoked', async () => {
+    const bad: unknown[] = ['a/b', '.', '..', '../x', 'a./b', 'x?y', '%2F', 'a b', '', 'x'.repeat(257), null, 42, 'é', 'a#b', `${'a'}\n`];
+    const good = ['z', 'Z'.repeat(256), `A_b-9`, 'a.b', '...', REAL_SHAPE];
     const w = world({ top: topAnswer(...bad.map((u): [unknown, unknown] => [u, 9 * GB]), ...good.map((u): [unknown, unknown] => [u, 9 * GB])) });
     await runAll(w);
     expect(w.revokeCalls().map((c) => c.url)).toEqual(good.map(revokeUrl));
     expect(sweepLines()).toEqual([{ turn: 'revoke', n: good.length, ok: good.length, skipped: bad.length }]);
+  });
+
+  it("U-3 regression: a username of Cloudflare's real shape (82 chars with a '.') is revoked, not skipped, in both modes", async () => {
+    expect(REAL_SHAPE).toHaveLength(82);
+    for (const usage of [CAP - 1, CAP]) {
+      warn.mockClear();
+      const w = world({ usage: usageAt(usage), top: topAnswer([REAL_SHAPE, 9 * GB]) });
+      await runAll(w);
+      expect(w.revokeCalls().map((c) => c.url)).toEqual([revokeUrl(REAL_SHAPE)]);
+      expect(sweepLines()).toEqual([{ turn: 'revoke', n: 1, ok: 1 }]);
+    }
+  });
+
+  it('no accepted username changes the path once the URL is parsed (dot segments, separators)', async () => {
+    const w = world({ top: topAnswer(...['.', '..', '...', 'a..b', '.a', 'a.', REAL_SHAPE].map((u): [unknown, unknown] => [u, 9 * GB])) });
+    await runAll(w);
+    expect(revokedUsers(w)).toEqual(['...', 'a..b', '.a', 'a.', REAL_SHAPE]);
+    for (const c of w.revokeCalls()) expect(new URL(c.url).href).toBe(c.url);
   });
 
   it('a row with no dimensions, no username or not an object is skipped too', async () => {
