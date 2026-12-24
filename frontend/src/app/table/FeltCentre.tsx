@@ -9,8 +9,7 @@
 // amounts are in HandResult), and a leftover "POT" met the badges of a top seat whose cards were revealed (O2).
 // FeltCentreFrame is the same placement from plain values: the replay (V-02, SH-02) decides "hand in play" from the
 // frame's street instead of a room phase (w5-r3-design-pre §7.3) and passes pot = null on its COMPLETE frame.
-// ponytail: the pot disappears the moment the hand ends; M-WIN (chips fly to the winner, then a 140 ms fade) is not
-// built in R0 — add the exit fade together with M-WIN (motion-spec; reduced motion keeps it immediate).
+// The pot leaves the view the moment the hand ends; M-WIN (TableMotion) shows its last moments with a silent copy.
 import type { Card, PlayerView } from '@checky/engine/protocol';
 import { Board } from './Board';
 import { handInPlay, potTotal } from './format';

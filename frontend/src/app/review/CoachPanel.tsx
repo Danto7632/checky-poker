@@ -24,6 +24,7 @@ import type { HandRecordV1 } from '@checky/engine/record';
 import { firstAiChoice, providerName, type AiChoice } from '../bots/provider';
 import { useI18n } from '../i18n/useT';
 import { decisionText, streetLabel } from '../reveal/format';
+import { useChipFormat } from '../table/chips';
 import type { KeysSheetProps } from '../settings/KeysSection';
 import { loadKeysCards } from '../settings/load';
 import { Banner } from '../ui/Banner';
@@ -57,6 +58,7 @@ export interface CoachPanelProps {
 
 function Items({ record, items, lang }: { record: HandRecordV1; items: readonly CoachItem[]; lang: string }) {
   const { t, lang: ui } = useI18n();
+  const chips = useChipFormat();
   return (
     <ol className="flex flex-col gap-3" lang={lang}>
       {items.map((item) => {
@@ -65,7 +67,7 @@ function Items({ record, items, lang }: { record: HandRecordV1; items: readonly 
           <li key={item.actionIndex} className="flex flex-col gap-1">
             {a !== undefined ? (
               <p className="num text-micro text-muted-foreground" lang={ui}>
-                {streetLabel(a.street, t)} · {decisionText(a.type, a.to, t, ui)}
+                {streetLabel(a.street, t)} · {decisionText(a.type, a.to, t, chips)}
               </p>
             ) : null}
             <p className="text-small break-words whitespace-pre-wrap text-foreground">{item.text}</p>

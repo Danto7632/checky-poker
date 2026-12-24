@@ -6,9 +6,9 @@
 import type { Street } from '@checky/engine/protocol';
 import type { ActionLogEntry, HandRecordV1 } from '@checky/engine/record';
 import { clsx } from 'clsx';
-import { useI18n } from '../i18n/useT';
+import { useT } from '../i18n/useT';
 import { decisionText, streetLabel } from '../reveal/format';
-import { formatChips } from '../table/format';
+import { useChipFormat } from '../table/chips';
 import { useMinWidth } from '../ui/useMinWidth';
 import { isBlind } from './record';
 
@@ -19,11 +19,12 @@ const STREETS: readonly Street[] = ['PREFLOP', 'FLOP', 'TURN', 'RIVER'];
  * disclosure keeps one name while autoplay moves the frame; where the replay is, the progress bar says.
  */
 export function ActionTimeline({ record, current, onSelect, title }: { record: HandRecordV1; current: number | null; onSelect: (actionIndex: number) => void; title: string }) {
-  const { t, lang } = useI18n();
+  const t = useT();
+  const chips = useChipFormat();
   const wide = useMinWidth(1024);
   const nameOf = (seat: number) => record.seats.find((s) => s.seat === seat)?.name ?? '';
   const mine = (a: ActionLogEntry) => record.me.seat !== null && a.seat === record.me.seat && !isBlind(a);
-  const text = (a: ActionLogEntry) => (isBlind(a) ? `${a.type === 'post_sb' ? 'SB' : 'BB'} ${formatChips(a.to, lang)}` : decisionText(a.type, a.to, t, lang));
+  const text = (a: ActionLogEntry) => (isBlind(a) ? `${a.type === 'post_sb' ? 'SB' : 'BB'} ${chips.format(a.to)}` : decisionText(a.type, a.to, t, chips));
   return (
     // key: the open default follows the breakpoint the screen opened at; the user's own toggle is kept afterwards.
     <details key={String(wide)} open={wide} className="w-full rounded-md border border-border" data-testid="V-02.timeline">

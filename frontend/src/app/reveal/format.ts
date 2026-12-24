@@ -5,7 +5,7 @@
 import type { ActionLogEntry, ActionType, HandResult, Lang, SeatIndex, Street } from '@checky/engine/protocol';
 import type { HandRecordV1 } from '@checky/engine/record';
 import type { MessageKey, TFunction } from '../i18n/useT';
-import { formatChips } from '../table/format';
+import type { ChipFormat } from '../table/format';
 
 export interface RevealOutcome {
   kind: 'won' | 'split' | 'lost' | 'folded';
@@ -61,8 +61,8 @@ export function streetLabel(street: Street, t: TFunction): string | null {
 }
 
 /** The result chip: "Won 2,400", "Folded before the flop", "Folded on the turn", "Lost at showdown". */
-export function outcomeText(o: RevealOutcome, t: TFunction, lang: Lang): string {
-  if (o.kind === 'won' || o.kind === 'split') return t('reveal.won', { n: formatChips(o.amount ?? 0, lang) });
+export function outcomeText(o: RevealOutcome, t: TFunction, lang: Lang, chips: ChipFormat): string {
+  if (o.kind === 'won' || o.kind === 'split') return t('reveal.won', { n: chips.format(o.amount ?? 0) });
   if (o.kind === 'lost') return t('reveal.lost');
   if (o.foldedOn === undefined || o.foldedOn === 'PREFLOP') return t('reveal.foldedPre');
   // The street name sits mid-sentence ("Folded on the flop"); ja has no case, so lowercasing changes nothing there.
@@ -83,7 +83,7 @@ const ACTION_KEY: Partial<Record<ActionType, MessageKey>> = {
  * "Raised to 1,200" for one decision. `amount` is BotReveal's decision amount, the street total the action reached
  * (the action log's `to`), so a call reads as the total called to.
  */
-export function decisionText(action: ActionType, amount: number, t: TFunction, lang: Lang): string {
+export function decisionText(action: ActionType, amount: number, t: TFunction, chips: ChipFormat): string {
   const key = ACTION_KEY[action];
-  return key === undefined ? '' : t(key, { n: formatChips(amount, lang) });
+  return key === undefined ? '' : t(key, { n: chips.format(amount) });
 }

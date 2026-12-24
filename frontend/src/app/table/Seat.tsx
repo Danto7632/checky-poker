@@ -37,7 +37,8 @@ import { Badge } from '../ui/Badge';
 import { Popover, PopoverClose } from '../ui/Popover';
 import { Tooltip } from '../ui/Tooltip';
 import { flipStyle } from '../reveal/timeline';
-import { formatChips, formatDelta, seatVisualState, type SeatVisualState, type TurnClock } from './format';
+import { useChipFormat } from './chips';
+import { seatVisualState, type SeatVisualState, type TurnClock } from './format';
 import { useTableActions } from './TableActionsContext';
 import { TurnTimer } from './TurnTimer';
 import { secondsOf } from './useCountdown';
@@ -131,8 +132,25 @@ function SeatMenu({ seat, menu }: { seat: number; menu: SeatMenuSpec }) {
   );
 }
 
+/** M-THINK: "Thinking" and three dots that light up in turn; under reduced motion they stand still. In the narrow B line
+ *  the word is cut before the dots are. */
+function Thinking() {
+  const t = useT();
+  return (
+    <span className="flex min-w-0 text-micro text-muted-foreground">
+      <span className="overflow-hidden">{t('seat.thinking').replace(/…$/, '')}</span>
+      <span className="motion-think">
+        <span>.</span>
+        <span>.</span>
+        <span>.</span>
+      </span>
+    </span>
+  );
+}
+
 export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, isButton, isSB, isBB, wonAmount, menu = null, backup = false, leaving = false, reveal = null, cards: cardsOverride }: SeatProps) {
   const { t, lang } = useI18n();
+  const chips = useChipFormat();
   const state = seatVisualState(occupant, isToAct, inPlay);
   const statusKey = STATUS_KEY[state];
   const mineTurn = occupant.isMe && isToAct;
@@ -146,7 +164,7 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
     leaving ? `${sep}${t('bot.removeAfterHand')}` : '',
   ].join('');
   // The plural follows the stack as read: "1 chip" (w5-r3-design-pre section 2; n is the seat number, not a count).
-  const label = t(countKey(lang, 'seat.sr', occupant.stack), { n: String(seat + 1), name: occupant.name, chips: formatChips(occupant.stack, lang), status: tail });
+  const label = t(chips.unit === 'bb' ? 'seat.sr.bb' : countKey(lang, 'seat.sr', occupant.stack), { n: String(seat + 1), name: occupant.name, chips: chips.format(occupant.stack), status: tail });
   const cards = cardsOverride !== undefined ? cardsOverride : (occupant.inHand?.cards ?? null);
   // Only the picture dims (AC-22 ④); the plate's text steps down a tone instead.
   const quiet = state === 'folded' || state === 'sittingOut';
@@ -164,7 +182,9 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
       data-state={state}
       className={clsx('relative flex flex-col items-center gap-1 md:w-28', occupant.isMe ? 'w-24' : 'w-18')}
     >
-      <div className={clsx('relative size-(--avatar) rounded-pill', mineTurn && 'shadow-turn', wonAmount !== null && 'ring-2 ring-good')}>
+      <div className={clsx('relative size-(--avatar) rounded-pill', wonAmount !== null && 'ring-2 ring-good')} data-fx="avatar">
+        {/* M-TURN glow: its own box, so it can fade in; a new turn right after my last one fades it in again. */}
+        {mineTurn ? <span key={turnKey} aria-hidden="true" className="motion-fade-in-base pointer-events-none absolute inset-0 rounded-pill shadow-turn motion-reduce:animate-none" /> : null}
         {menu !== null ? (
           <Popover
             trigger={
@@ -182,7 +202,7 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
           <div className="pointer-events-none absolute top-1/2 left-1/2 z-(--z-cards) flex -translate-x-1/2 -translate-y-1/2 gap-0.5" data-testid={`T-01.seatCards${seat}`}>
             {/* The flip lives on an inner box: the outer one carries the centring translate, which an animated
                 transform would replace. */}
-            <div className={clsx('flex gap-0.5', reveal !== null && 'motion-reveal-flip')} data-motion={reveal !== null ? 'flip' : undefined} style={reveal !== null ? flipStyle(reveal.i, reveal.n) : undefined}>
+            <div className={clsx('flex gap-0.5', reveal !== null && 'motion-reveal-flip')} data-fx="cards" data-motion={reveal !== null ? 'flip' : undefined} style={reveal !== null ? flipStyle(reveal.i, reveal.n) : undefined}>
               <PlayingCard card={cards[0]} size="mini" />
               <PlayingCard card={cards[1]} size="mini" />
             </div>
@@ -207,15 +227,15 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
           {occupant.name}
           {occupant.isMe ? ` · ${t('seat.you')}` : ''}
         </span>
-        <span className={clsx('num text-micro leading-ui md:text-small md:leading-normal', quiet ? 'text-subtle' : 'text-muted-foreground')} data-testid={`T-01.seatStack${seat}`}>
-          {formatChips(occupant.stack, lang, true)}
+        <span className={clsx('num text-micro leading-ui md:text-small md:leading-normal', quiet ? 'text-subtle' : 'text-muted-foreground')} data-testid={`T-01.seatStack${seat}`} data-chips={occupant.stack} data-compact="">
+          {chips.format(occupant.stack, { compact: true })}
         </span>
       </div>
       {/* B: one line over the avatar's bottom edge (absolute — the block keeps its height); A: a row under the plate. */}
       <div aria-hidden="true" className="absolute top-[calc(var(--avatar)-var(--s-2))] left-1/2 z-(--z-cards) flex h-4 w-full -translate-x-1/2 items-center justify-center gap-1 overflow-hidden text-ellipsis whitespace-nowrap md:static md:h-auto md:translate-x-0 md:flex-wrap md:overflow-visible md:whitespace-normal">
         {isSB ? <Badge className={clsx(CHIP_B, 'max-md:text-foreground')}>SB</Badge> : null}
         {isBB ? <Badge className={clsx(CHIP_B, 'max-md:text-foreground')}>BB</Badge> : null}
-        {state === 'thinking' ? <span className="text-micro text-muted-foreground">{t('seat.thinking')}</span> : null}
+        {state === 'thinking' ? <Thinking /> : null}
         {statusKey && state !== 'thinking' ? (
           <Badge tone={state === 'reconnecting' ? 'warn' : 'neutral'} caps={false} className={clsx(CHIP_B, state !== 'reconnecting' && 'max-md:text-foreground')}>
             {t(statusKey)}
@@ -241,7 +261,7 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
           </Badge>
         ) : null}
         {wonAmount !== null ? (
-          <span className={clsx('num text-small font-semibold text-good max-md:inline-flex max-md:items-center max-md:px-1.5 max-md:text-micro', CHIP_B)}>{formatDelta(wonAmount, lang)}</span>
+          <span className={clsx('num text-small font-semibold text-good max-md:inline-flex max-md:items-center max-md:px-1.5 max-md:text-micro', CHIP_B)}>{chips.delta(wonAmount)}</span>
         ) : null}
       </div>
     </section>

@@ -2,6 +2,8 @@
 // for a form (`variant="modal"`, R-01 Open a room). Radix Dialog gives
 // role="dialog", aria-modal, focus trap and Esc / outside click to close. A visible close button is the non-drag
 // alternative (WCAG 2.5.7).
+// M-SHEET (theme.css .motion-sheet): in from the bottom below 768 px, from the right above it, the form modal like a
+// dialog. Radix keeps a closing sheet mounted until its exit animation ends.
 // Focus return to the opener (1.8): this sheet is opened from outside (controlled `open`, e.g. TableHud's menu
 // button), so every close — Esc, the close button, a row that closes it (lead review 4 D-R3-2 added Keep playing) —
 // gives focus back to the element that had it when the sheet opened, unless focus already went elsewhere (Leave table
@@ -32,13 +34,15 @@ export function Sheet({ open, onOpenChange, title, closeLabel, children, testId,
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="motion-fade-in fixed inset-0 z-(--z-sheet) bg-background/70" />
+        <Dialog.Overlay className="motion-overlay fixed inset-0 z-(--z-sheet) bg-background/70" />
         <Dialog.Content
           data-testid={testId}
           aria-describedby={undefined}
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
-          className={`motion-fade-in-base fixed inset-x-0 bottom-0 z-(--z-sheet) flex max-h-(--sheet-max-h) flex-col rounded-t-lg bg-surface shadow-e3 ${PLACE[variant]}`}
+          data-motion="move"
+          data-variant={variant}
+          className={`motion-sheet fixed inset-x-0 bottom-0 z-(--z-sheet) flex max-h-(--sheet-max-h) flex-col rounded-t-lg bg-surface shadow-e3 ${PLACE[variant]}`}
         >
           <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
             <Dialog.Title className="text-title-sm font-semibold">{title}</Dialog.Title>

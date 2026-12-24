@@ -10,6 +10,7 @@ import { BotAvatar } from '../bots/BotAvatar';
 import { BotBadge } from '../bots/BotBadge';
 import { PlayingCard } from '../cards/PlayingCard';
 import { useI18n } from '../i18n/useT';
+import { useChipFormat } from '../table/chips';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { outcomeText, type RevealOutcome } from './format';
@@ -28,6 +29,7 @@ const OUTCOME_TONE = { won: 'good', split: 'good', lost: 'neutral', folded: 'neu
 
 export function RevealBotCard({ reveal, outcome, index, count }: RevealBotCardProps) {
   const { t, lang } = useI18n();
+  const chips = useChipFormat();
   const [open, setOpen] = useState(false);
   const listId = useId();
   const last = reveal.decisions.at(-1);
@@ -41,7 +43,7 @@ export function RevealBotCard({ reveal, outcome, index, count }: RevealBotCardPr
             <BotBadge engine={reveal.engine} provider={reveal.provider} />
           </p>
           <Badge tone={OUTCOME_TONE[outcome.kind]} caps={false} className="num self-start" data-testid={`T-02.outcome${reveal.seat}`}>
-            {outcomeText(outcome, t, lang)}
+            {outcomeText(outcome, t, lang, chips)}
           </Badge>
         </div>
         <div className="flex shrink-0 gap-0.5" data-testid={`T-02.cards${reveal.seat}`}>

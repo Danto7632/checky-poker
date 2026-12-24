@@ -31,7 +31,7 @@ import { outcomesFromRecord } from '../reveal/format';
 import { RevealPanel } from '../reveal/RevealPanel';
 import { stepDelay } from '../review/record';
 import { ReplayStage } from '../review/ReplayStage';
-import { prefersReducedMotion } from '../review/useReplay';
+import { prefersReducedMotion } from '../ui/motion';
 import { TooltipProvider } from '../ui/Tooltip';
 
 export type DemoLang = 'en' | 'ja';

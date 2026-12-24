@@ -9,6 +9,7 @@
 // Shown as a centred card like PR-01 (ui-spec draws A-01 as a sheet over nothing — the route has no screen behind it).
 import { useState } from 'react';
 import type { BotSpec } from '@checky/engine/protocol';
+import { SoundButton } from '../audio/SoundButton';
 import { BotAvatar } from '../bots/BotAvatar';
 import { botLabel, distinctLabels, keyedProviders, providerName } from '../bots/provider';
 import type { AiApi } from '../game-services';
@@ -67,9 +68,12 @@ export function ArenaSetup({ ai, busy, error, onStart, onOpenKeys }: ArenaSetupP
   return (
     <main className="motion-fade-in flex min-h-dvh items-start justify-center bg-background px-4 py-8 md:items-center">
       <section aria-labelledby="A-01-title" className="flex w-full max-w-gate flex-col gap-5 rounded-lg bg-surface p-6 shadow-e2" data-testid="A-01.card">
-        <h1 id="A-01-title" className="text-title font-semibold">
-          {t('arena.title')}
-        </h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 id="A-01-title" className="text-title font-semibold">
+            {t('arena.title')}
+          </h1>
+          <SoundButton testId="A-01.sound" />
+        </div>
         <p className="text-body text-muted-foreground">{t('arena.sub')}</p>
         <Segmented label={t('arena.count')} options={COUNTS.map((c) => ({ value: c, label: c, testId: `A-01.count${c}` }))} value={count} onChange={setCount} />
         <ul className="flex flex-col gap-3" data-testid="A-01.seats">

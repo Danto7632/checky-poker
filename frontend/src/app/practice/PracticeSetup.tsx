@@ -17,6 +17,7 @@
 import { useId, useState } from 'react';
 import type { BotSpec, BotStyle, ProviderId, RoomSettings, TurnSeconds } from '@checky/engine/protocol';
 import { defaults } from '@/config';
+import { SoundButton } from '../audio/SoundButton';
 import { botLabel, distinctLabels, firstAiChoice, type AiChoice } from '../bots/provider';
 import type { AiApi } from '../game-services';
 import { useI18n } from '../i18n/useT';
@@ -102,7 +103,10 @@ export function PracticeSetup({ initial, busy, offlineReady, onStart, ai = null,
   return (
     <main className="motion-fade-in flex min-h-dvh items-start justify-center bg-background px-4 py-8 md:items-center">
       <section className="flex w-full max-w-gate flex-col gap-5 rounded-lg bg-surface p-6 shadow-e2" data-testid="PR-01.card">
-        <h1 className="text-title font-semibold">{t('practice.title')}</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-title font-semibold">{t('practice.title')}</h1>
+          <SoundButton testId="PR-01.sound" />
+        </div>
         <Segmented
           label={t('practice.bots')}
           options={BOT_COUNTS.map((n) => ({ value: n, label: n, testId: `PR-01.bots${n}` }))}

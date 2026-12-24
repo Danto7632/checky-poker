@@ -1,5 +1,5 @@
 // third-party-licenses.mjs — writes dist/THIRD-PARTY-LICENSES.txt: name, version, copyright notices and full license text
-// of everything third-party in a release build. vite.config.ts uses it as a build-only plugin.
+// of everything third-party in a release build, then the credits of the sounds. vite.config.ts uses it as a build-only plugin.
 //
 // The list comes from the bundle itself, not from package.json, so it stays right when dependencies change:
 //   JS     modules Rollup kept in a chunk — the page's and the Workers' (a Worker is a separate Rollup build, so it has
@@ -12,6 +12,7 @@
 // The build FAILS, rather than leaving something out, when a shipped package has no license text, or when a version in
 // licenses/sources.json is not the installed one. That file and the texts beside it cover what node_modules cannot:
 // packages published without a license file, and packages another package ships pre-bundled inside its own file (mqtt).
+// Its `sounds` are the files in public/sound whose license requires a credit: the bundle does not know public/ files.
 // ponytail: pre-bundled code is recognized only by esbuild's "Bundled license information" comment; a package that
 // vendors code without it is not noticed — look for vendored code when adding a runtime dependency.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -114,8 +115,8 @@ export function licenseEntries(found, sources, readText = (f) => readFileSync(pa
   return entries;
 }
 
-/** The document: packages sorted by name; packages with the same text (Radix UI) share one copy of it. */
-export function renderLicenses(entries) {
+/** The document: packages sorted by name; packages with the same text (Radix UI) share one copy of it. Sounds come last. */
+export function renderLicenses(entries, sounds = []) {
   const groups = new Map();
   for (const e of [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     const text = e.text.replace(/\r\n/g, '\n');
@@ -123,9 +124,11 @@ export function renderLicenses(entries) {
     groups.set(text, [...(groups.get(text) ?? []), line]);
   }
   const rule = '='.repeat(80);
-  const head = 'Third-party software and fonts in Checky Poker\n\nChecky Poker includes the packages below. Each keeps its own license, reproduced in full.\n';
+  const head = 'Third-party software, fonts and sounds in Checky Poker\n\nChecky Poker includes the packages below. Each keeps its own license, reproduced in full.\n';
+  const credits = sounds.map((s) => `"${s.title}" by ${s.author}\nFile: ${s.file}\nSource: ${s.source}\nLicense: ${s.license}, ${s.licenseUrl}\nChanges: ${s.changes}\n`);
+  const sound = credits.length === 0 ? '' : `\n${rule}\nSound\n${rule}\n\n${credits.join('\n')}`;
   // The leading byte order mark makes a browser read UTF-8 (names, ©) even from a server that sends no charset.
-  return `\uFEFF${head}${[...groups].map(([text, lines]) => `\n${rule}\n${lines.join('\n')}\n${rule}\n\n${text}\n`).join('')}`;
+  return `\uFEFF${head}${[...groups].map(([text, lines]) => `\n${rule}\n${lines.join('\n')}\n${rule}\n\n${text}\n`).join('')}${sound}`;
 }
 
 /** The two plugins: `main` for the page build (writes the file), `worker` for each Worker build (collects only). */
@@ -169,7 +172,7 @@ export function thirdPartyLicenses() {
             if (out.type === 'asset') for (const f of out.originalFileNames) if (f.includes('node_modules/')) add(path.resolve(HERE, '..', f));
           }
           const entries = [...licenseEntries(found, sources), ...toolEntries(path.join(REPO, 'node_modules'))];
-          this.emitFile({ type: 'asset', fileName: LICENSE_FILE, source: renderLicenses(entries) });
+          this.emitFile({ type: 'asset', fileName: LICENSE_FILE, source: renderLicenses(entries, sources.sounds) });
         },
       },
     },

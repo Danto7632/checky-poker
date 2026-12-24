@@ -3,9 +3,10 @@
 // `role` says who is looking: practice (the player controls the table: pause, resume, setOption), the friend-room
 // host (the same pause table plus Host tools — `host`), or a guest (neither: no pause control, no host tools —
 // hidden, not disabled, ui-spec T-05 "no permission"). pause/resume/setOption do nothing for a guest.
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { EngineAction, SeatIndex } from '@checky/engine/protocol';
 import type { Ack, HostTableClient } from '@/session';
+import { BigBlindProvider } from './chips';
 
 export type TableRole = 'practice' | 'host' | 'guest';
 
@@ -40,6 +41,15 @@ export interface TableActions {
 }
 
 export const TableActionsContext = createContext<TableActions | null>(null);
+
+/** Both contexts of a live table: its commands, and the big blind its amounts convert with (table/chips). */
+export function TableContexts({ actions, bigBlind, children }: { actions: TableActions; bigBlind: number; children: ReactNode }) {
+  return (
+    <TableActionsContext.Provider value={actions}>
+      <BigBlindProvider bigBlind={bigBlind}>{children}</BigBlindProvider>
+    </TableActionsContext.Provider>
+  );
+}
 
 export function useTableActions(): TableActions {
   const value = useContext(TableActionsContext);

@@ -70,6 +70,21 @@ export const ja = {
   'settings.language': '言語',
   'settings.saved': '保存しました',
 
+  // ---- sound and chip unit (S-01, TopBar, table HUD — 1.0.4-p10) ----------------------------------------------
+  'sound.title': 'サウンド',
+  'sound.mute': '音をミュート',
+  'sound.music': '音楽の音量',
+  'sound.effects': '効果音の音量',
+  'settings.table': 'テーブル',
+  'chips.unit': 'チップの表示単位',
+  'chips.unit.chips': 'チップ',
+  'chips.unit.bb': 'ビッグブラインド（BB）',
+  'chips.unit.note': 'BBは、ビッグブラインド何回分かで数える表示です。ブラインドが50/100なら、1,250は12.5 BBになります。',
+  'chips.showBb': 'BBで表示',
+  'seat.sr.bb': '{n}番席、{name}、{chips}{status}',
+  'sizer.amount.bb': '金額（BB）',
+  'sizer.exactChips': '{n}チップ',
+
   // ---- practice setup (PR-01) ------------------------------------------------------------------------------
   'practice.title': 'ひとりで練習',
   'practice.bots': 'ボットの数',
@@ -248,6 +263,8 @@ export const ja = {
   'menu.leave': 'テーブルを離れる',
   'menu.help': 'ヘルプ',
   'menu.shortcuts': 'キーボードショートカット',
+  'menu.shortcuts.keys': 'F フォールド・C チェック／コール・R ベット／レイズ・U チップ／BB切替',
+  'menu.shortcuts.keys.practice': 'F フォールド・C チェック／コール・R ベット／レイズ・U チップ／BB切替・P 一時停止',
 
   // ---- refill (T-06) ---------------------------------------------------------------------------------------
   'refill.title': 'チップがなくなりました',

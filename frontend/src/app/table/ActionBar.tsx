@@ -4,15 +4,16 @@
 // from view.me.legal. Above them: "Your turn · 24s" (only "Your turn" when turn === null — practice No limit) and
 // "To call · Pot". A rejected act() shows an inline critical banner above the bar and changes nothing else (US8 AC3);
 // a rejected promise (Worker gone) only releases the buttons. Shortcuts F / C / B·R / Enter / Esc.
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { EngineAction, LegalActions } from '@checky/engine/protocol';
 import type { Ack } from '@/session';
-import { useI18n, type MessageKey } from '../i18n/useT';
+import { useT, type MessageKey } from '../i18n/useT';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { Kbd } from '../ui/Kbd';
 import { BetSizer } from './BetSizer';
-import { formatChips, separateAllIn, sizerRange, type TurnClock } from './format';
+import { useChipFormat } from './chips';
+import { separateAllIn, sizerRange, type TurnClock } from './format';
 import { secondsOf, useCountdown } from './useCountdown';
 import { useShortcuts } from './useShortcuts';
 
@@ -37,7 +38,8 @@ export interface ActionBarProps {
 }
 
 export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcuts, onAct }: ActionBarProps) {
-  const { t, lang } = useI18n();
+  const t = useT();
+  const chips = useChipFormat();
   // The action type waiting for its Ack (<= 1 s, DV21): every button is blocked, the pressed one shows a spinner.
   const [pending, setPending] = useState<EngineAction['type'] | null>(null);
   const busy = pending !== null;
@@ -46,6 +48,18 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcut
   const left = useCountdown(turn?.remainingMs ?? null, turnKey);
   const range = sizerRange(legal);
   const toCall = legal.call?.amount ?? 0;
+  // M-TURN rises on mount. When my next turn follows my last one directly (the street turned over) the bar is still
+  // here, so its animation is played again; a remount would drop the keyboard focus from the button just pressed.
+  const bar = useRef<HTMLDivElement>(null);
+  const risenFor = useRef(turnKey);
+  useLayoutEffect(() => {
+    if (risenFor.current === turnKey) return;
+    risenFor.current = turnKey;
+    for (const animation of bar.current?.getAnimations?.() ?? []) {
+      animation.cancel();
+      animation.play();
+    }
+  }, [turnKey]);
 
   const send = (action: EngineAction) => {
     if (busy) return;
@@ -69,9 +83,9 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcut
   useShortcuts(shortcuts && !sizing, { f: fold, c: checkOrCall, b: openSizer, r: openSizer });
   useShortcuts(shortcuts && sizing, { Escape: () => setSizing(false) });
 
-  const errorText = error === null ? null : error === 'E-ACT-AMOUNT' && range ? t(range.kind === 'raise' ? 'sizer.err.min' : 'sizer.err.minBet', { n: formatChips(range.min, lang) }) : t(ERROR_KEY[error]);
+  const errorText = error === null ? null : error === 'E-ACT-AMOUNT' && range ? t(range.kind === 'raise' ? 'sizer.err.min' : 'sizer.err.minBet', { n: chips.format(range.min) }) : t(ERROR_KEY[error]);
   return (
-    <div className="motion-fade-in-base flex flex-col gap-2 border-t-2 border-primary bg-surface px-3 pt-3 pb-[max(var(--s-3),env(safe-area-inset-bottom))] md:px-6" data-testid="T-01.actionBar" data-motion="move">
+    <div ref={bar} className="motion-turn flex flex-col gap-2 border-t-2 border-primary bg-surface px-3 pt-3 pb-[max(var(--s-3),env(safe-area-inset-bottom))] md:px-6" data-testid="T-01.actionBar" data-motion="move">
       {errorText ? <Banner tone="critical" testId="T-01.actError">{errorText}</Banner> : null}
       <div className="flex items-center justify-between gap-2 text-small">
         <span className="font-semibold text-primary">
@@ -79,8 +93,8 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcut
           {turn !== null && left !== null ? <span className="num"> · {t('table.secondsLeft', { s: String(secondsOf(left)) })}</span> : null}
         </span>
         <span className="num text-muted-foreground">
-          {toCall > 0 ? `${t('table.toCall', { n: formatChips(toCall, lang) })} · ` : ''}
-          {t('table.pot')} {formatChips(pot, lang)}
+          {toCall > 0 ? `${t('table.toCall', { n: chips.format(toCall) })} · ` : ''}
+          {t('table.pot')} {chips.format(pot)}
         </span>
       </div>
       {sizing && range ? (
@@ -98,7 +112,7 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcut
             </Button>
           ) : legal.call ? (
             <Button size="xl" className="md:min-h-13" disabled={busy && pending !== 'call'} loading={pending === 'call'} onClick={checkOrCall} data-testid="T-01.call">
-              <span className="num">{t('table.call', { n: formatChips(legal.call.amount, lang) })}</span> {shortcuts ? <Kbd>C</Kbd> : null}
+              <span className="num">{t('table.call', { n: chips.format(legal.call.amount) })}</span> {shortcuts ? <Kbd>C</Kbd> : null}
             </Button>
           ) : null}
           {range ? (
@@ -107,7 +121,7 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcut
             </Button>
           ) : separateAllIn(legal, myBet) ? (
             <Button size="xl" className="md:min-h-13" disabled={busy && pending !== 'allin'} loading={pending === 'allin'} onClick={() => send({ seat, type: 'allin', to: legal.allIn.to })} data-testid="T-01.allIn">
-              <span className="num">{t('sizer.allIn', { n: formatChips(legal.allIn.to, lang) })}</span>
+              <span className="num">{t('sizer.allIn', { n: chips.format(legal.allIn.to) })}</span>
             </Button>
           ) : null}
         </div>

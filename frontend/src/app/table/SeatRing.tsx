@@ -90,7 +90,7 @@ export function SeatRing({ view, phase, muted = null, bots = NO_BOTS }: { view: 
         const bet = s.occupant?.inHand?.bet ?? 0;
         const anchor = pillAnchorA(position, count);
         return (
-          <div key={s.seat} className={PLACE} style={pos(a, b)} data-testid={`T-01.place${s.seat}`}>
+          <div key={s.seat} className={PLACE} style={pos(a, b)} data-testid={`T-01.place${s.seat}`} data-fx-seat={s.seat}>
             {bet > 0 ? (
               <>
                 <div className={`absolute left-1/2 z-(--z-bet) flex -translate-x-1/2 md:hidden ${position === 0 ? 'bottom-full mb-1' : 'top-full mt-1'}`}>

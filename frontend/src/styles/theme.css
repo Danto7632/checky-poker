@@ -172,13 +172,91 @@
 }
 
 /* Motion helpers (motion-spec). Durations and easings come from tokens, so reduced motion (tokens.css) shortens them
-   automatically; only opacity animates here, so nothing moves under prefers-reduced-motion either. */
+   automatically; whatever also moves has its own reduced-motion rule, there (data-motion) or here. */
 @layer components {
   .motion-fade-in {
     animation: cp-fade-in var(--dur-fast) var(--ease-out) both;
   }
   .motion-fade-in-base {
     animation: cp-fade-in var(--dur-base) var(--ease-out) both;
+  }
+  /* M-TURN, M-SPEECH, M-DIALOG: their elements carry data-motion, so under reduced motion only the fade is left. */
+  .motion-turn {
+    animation: cp-turn var(--dur-base) var(--ease-out) both;
+  }
+  .motion-speech {
+    animation: cp-pop-96 var(--dur-base) var(--ease-out) both;
+  }
+  .motion-dialog {
+    animation: cp-pop-98 var(--dur-base) var(--ease-out) both;
+  }
+  /* M-SHEET. Open and closed need different animation names: Radix waits for an exit animation only when the name
+     changed. The closing overlay lets clicks through to what is already usable again. */
+  .motion-overlay[data-state='open'] {
+    animation: cp-fade-in var(--dur-slow) var(--ease-out) both;
+  }
+  .motion-overlay[data-state='closed'] {
+    animation: cp-fade-out var(--dur-base) var(--ease-in) both;
+    pointer-events: none;
+  }
+  .motion-sheet[data-state='open'] {
+    animation: cp-sheet-up var(--dur-slow) var(--ease-out) both;
+  }
+  .motion-sheet[data-state='closed'] {
+    animation: cp-sheet-down var(--dur-base) var(--ease-in) both;
+  }
+  @media (min-width: 768px) {
+    .motion-sheet[data-state='open'] {
+      animation-name: cp-sheet-left;
+    }
+    .motion-sheet[data-state='closed'] {
+      animation-name: cp-sheet-right;
+    }
+    .motion-sheet[data-variant='modal'][data-state='open'] {
+      animation: cp-pop-98 var(--dur-base) var(--ease-out) both;
+    }
+    .motion-sheet[data-variant='modal'][data-state='closed'] {
+      animation-name: cp-fade-out;
+    }
+  }
+  /* M-THINK: the one endless animation the spec allows (section 1). */
+  .motion-think > * {
+    animation: cp-think 900ms linear infinite both;
+  }
+  .motion-think > :nth-child(2) {
+    animation-delay: 300ms;
+  }
+  .motion-think > :nth-child(3) {
+    animation-delay: 600ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .motion-sheet[data-state='open'] {
+      animation-name: cp-fade-in !important;
+    }
+    .motion-sheet[data-state='closed'] {
+      animation-name: cp-fade-out !important;
+    }
+    .motion-think > * {
+      animation: none;
+    }
+  }
+  /* M-CHIP-COUNT (table/TableMotion.tsx): the element keeps its final text and its size; while data-count is set that
+     text is not painted and the running number is drawn centred over it. The second `content` leaves the running
+     number out of the accessibility tree where the browser supports it. */
+  [data-count] {
+    position: relative;
+    -webkit-text-fill-color: transparent;
+  }
+  [data-count]::after {
+    content: attr(data-count);
+    content: attr(data-count) / '';
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    -webkit-text-fill-color: currentColor;
   }
   .motion-transition {
     transition-duration: var(--dur-fast);
@@ -239,6 +317,27 @@
   pointer-events: none;
 }
 
+/* M-TOAST: 8 px up and in, out in place. sonner brings its own transitions in a style tag added at run time, hence the
+   extra attributes in these selectors; it removes a toast 200 ms after closing it, so 140 ms fits. */
+:root [data-sonner-toaster] [data-sonner-toast]:not([data-swiping='true']) {
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out);
+}
+:root [data-sonner-toaster] [data-sonner-toast][data-y-position='bottom'][data-mounted='false'] {
+  --y: translateY(var(--s-2));
+}
+:root [data-sonner-toaster] [data-sonner-toast][data-removed='true'][data-front='true'][data-swipe-out='false'] {
+  --y: translateY(0);
+  transition-duration: var(--dur-fast);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root [data-sonner-toaster] [data-sonner-toast] {
+    transform: none !important;
+    transition: opacity var(--dur-fast) !important;
+  }
+}
+
 /* app.html static boot notice (O-R1-14, w5-r2-design-pre section 6): hidden for 5 s, then shown if React has not
    mounted over it yet. 5 s, not 3: the entry chunk takes about 3-3.5 s on a slow-3G-class link, so 3 s flashed the
    notice during normal loads; its sentence ("is starting… if it doesn't open…") stays true however late the app
@@ -296,6 +395,89 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes cp-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes cp-turn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s-4));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cp-pop-96 {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cp-pop-98 {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cp-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes cp-sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes cp-sheet-left {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes cp-sheet-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Each dot lights up in its own third of the cycle, then dims again. */
+@keyframes cp-think {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  33% {
+    opacity: 1;
+  }
+  66% {
+    opacity: 0.3;
   }
 }
 

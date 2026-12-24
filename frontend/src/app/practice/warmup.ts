@@ -67,9 +67,9 @@ const ASCII = Array.from({ length: 0x7f - 0x20 }, (_, i) => String.fromCharCode(
 /**
  * Glyphs written by code, not by the dictionary (· joins in PotDisplay/Seat/ActionBar, — BetSizer and LiveOdds
  * placeholders, − formatDelta's minus, • the saved key's "•••• last4" in the K-01 sheet PR-01 opens — 3-3) and the
- * symbols the lead review names for the table (→ ½ ¾ ≈ ±).
+ * symbols the lead review names for the table (→ ½ ¾ ≈ ±). \u00a0 joins an amount and its "BB" (format.chipFormatter).
  */
-export const CODE_GLYPHS = '·—−→½¾≈±•';
+export const CODE_GLYPHS = '·—−→½¾≈±•\u00a0';
 const FONT_TOKENS = ['--font-ui', '--font-display', '--font-mono'] as const;
 
 /** Every distinct character the practice flow can draw in `lang`, once each. */

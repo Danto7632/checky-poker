@@ -6,7 +6,7 @@
 //            -> storage.importAll(file, {withProfileSettings, onProgress}). Until the first onProgress the bar has no
 //            value and says "Checking your hands…"; then aria-valuenow = checked, aria-valuemax = total and "Checking
 //            {n} hands…" ({n} = total, PH-17). The outcome opens ImportResultDialog. When the file's profile or settings
-//            were applied, the profile and language on screen are read again (the language may have changed).
+//            were applied, the profile, language, sound and chip unit on screen are read again.
 //   Delete   "Delete everything on this browser…" -> DeleteAllDialog (keys first, then storage, then a full reload).
 // The files the user picks are untrusted (kickoff L6): this screen only hands the Blob to storage, which checks size,
 // shape and every record before writing anything (all or nothing) — nothing here parses it.
@@ -18,6 +18,7 @@ import { countKey } from '../i18n/plural';
 import { loadGameServices } from '../composition';
 import { useI18n } from '../i18n/useT';
 import { LegalLink } from '../legal/LegalLink';
+import { usePreferences } from '../shell/preferences';
 import { useServices } from '../shell/ServicesProvider';
 import { formatInt } from '../table/format';
 import { Button } from '../ui/Button';
@@ -36,6 +37,7 @@ export interface DataSectionProps {
 export function DataSection({ reload = (p) => window.location.replace(p) }: DataSectionProps) {
   const { t, lang } = useI18n();
   const { services, reloadProfile } = useServices();
+  const { reload: reloadPreferences } = usePreferences();
   const storage = services.storage;
   const [withProfile, setWithProfile] = useState(true);
   const [progress, setProgress] = useState<{ checked: number; total: number } | null | 'started'>(null);
@@ -56,6 +58,7 @@ export function DataSection({ reload = (p) => window.location.replace(p) }: Data
         (report) => {
           setOutcome({ ok: true, report });
           if (report.profileApplied || report.settingsApplied) void reloadProfile();
+          if (report.settingsApplied) void reloadPreferences();
         },
         (e: unknown) => {
           const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;

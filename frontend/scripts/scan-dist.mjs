@@ -57,7 +57,8 @@
 //      (now or lazily) has no storage, key or P2P code      ja/index.html (SS31 rules 4-6, story AC-6)
 //   S14 THIRD-PARTY-LICENSES.txt (G-01): there, with a      dist (written by scripts/third-party-licenses.mjs; the
 //      JS, a CSS, a font and a pre-bundled package and      completeness check is that build step — this one catches
-//      the license texts that go with them                  a file that is missing or cut short)
+//      the license texts that go with them, and the         a file that is missing or cut short)
+//      sound credit CC BY requires
 // S3's allow list has three sources: scan-allow.json external_urls (namespaces, error-message links, the origin, the
 // source link), the connect-src sources of dist/_headers (relays, BYOK providers, analytics, and local loopback with
 // any port when the local model is built on) and the key screens' external links — "Get a key" and "Ollama docs" — read from
@@ -519,7 +520,7 @@ export function scanLandingChunks(files) {
 }
 
 export const LICENSE_FILE = 'THIRD-PARTY-LICENSES.txt';
-const LICENSE_MARKS = ['react-dom ', 'tailwindcss ', 'pretendard-jp ', ', inside mqtt', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE', 'Apache License'];
+const LICENSE_MARKS = ['react-dom ', 'tailwindcss ', 'pretendard-jp ', ', inside mqtt', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE', 'Apache License', '"Magic Wand Noise" by Mike Koenig'];
 
 /** S14: the license file is in dist and has the marks of each kind of entry. */
 export function scanLicenseFile(files) {

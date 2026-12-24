@@ -38,7 +38,7 @@ export const legalEn = {
   "terms.warranty.body": "Checky Poker is provided as is, without warranty of any kind. It can change, break or stop at any time. Your hand history is kept only in your browser and can be lost — export it to keep a copy. To the extent the law allows, the operator is not liable for any loss or damage from using Checky Poker.",
   "terms.source.title": "Open source",
   "terms.source.body": "The source code is available under the MIT License. The name \"Checky Poker\" and its logo are not covered by that license. These terms and our support cover only the app at checkypoker.pages.dev. If you host your own copy, you are responsible for it where you run it.",
-  "terms.source.thirdParty": "Checky Poker also includes software and fonts made by others, each under its own license: {licenses}.", // §D
+  "terms.source.thirdParty": "Checky Poker also includes software, fonts and sounds made by others, each under its own license: {licenses}.", // §D
   "terms.changes.title": "Changes to these terms",
   "terms.changes.body": "These terms may change. The date at the top shows the current version, and the new terms apply once you keep using Checky Poker after a change.",
   "privacy.title": "Privacy notice",
@@ -125,7 +125,7 @@ export const legalJa: Record<keyof typeof legalEn, string> = {
   "terms.warranty.body": "チェッキーポーカーは現状のまま提供され、いかなる保証もありません。予告なく変更されたり、不具合が起きたり、停止したりすることがあります。ハンド履歴はあなたのブラウザの中だけに保存されるため、失われることがあります。コピーを残すには書き出してください。法律で認められる範囲で、運営者はチェッキーポーカーの利用によって生じた損失や損害について責任を負いません。",
   "terms.source.title": "オープンソース",
   "terms.source.body": "ソースコードはMITライセンスで公開しています。「Checky Poker」という名前とロゴは、このライセンスの対象外です。この規約と私たちのサポートは、checkypoker.pages.dev のアプリだけに適用されます。ご自身でコピーをホストする場合は、運用する地域での責任はご自身にあります。",
-  "terms.source.thirdParty": "チェッキーポーカーには、第三者が作成したソフトウェアとフォントも含まれています。それぞれに個別のライセンスが適用されます：{licenses}。", // §D
+  "terms.source.thirdParty": "チェッキーポーカーには、第三者が作成したソフトウェア、フォント、音源も含まれています。それぞれに個別のライセンスが適用されます：{licenses}。", // §D
   "terms.changes.title": "規約の変更",
   "terms.changes.body": "この規約は変更されることがあります。ページ上部の日付が最新版を示します。変更後もチェッキーポーカーを利用した場合は、新しい規約が適用されます。",
   "privacy.title": "プライバシーに関するお知らせ",

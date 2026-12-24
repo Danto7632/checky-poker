@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { ActionLogEntry, HandResult } from '@checky/engine/protocol';
 import { readRepoFile } from '../testing/node-fs';
 import { translate } from '../i18n/useT';
+import { chipFormatter } from '../table/format';
 import { outcomesFromResult, outcomeText } from './format';
 import { revealTotalMs, type MotionTokens } from './timeline';
 
@@ -42,8 +43,8 @@ describe('outcomeText (en / ja)', () => {
     [{ kind: 'folded', foldedOn: 'PREFLOP' } as const, 'Folded before the flop', 'プリフロップでフォールド'],
     [{ kind: 'folded', foldedOn: 'TURN' } as const, 'Folded on the turn', 'ターンでフォールド'],
   ])('%o', (o, en, ja) => {
-    expect(outcomeText(o, t('en'), 'en')).toBe(en);
-    expect(outcomeText(o, t('ja'), 'ja')).toBe(ja);
+    expect(outcomeText(o, t('en'), 'en', chipFormatter('chips', null, 'en'))).toBe(en);
+    expect(outcomeText(o, t('ja'), 'ja', chipFormatter('chips', null, 'ja'))).toBe(ja);
   });
 });
 

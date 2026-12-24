@@ -5,12 +5,14 @@
 //   pot      design-pre §7.3: settled pots + bets in front while the street is not COMPLETE (review/record.framePot)
 //   result   on the COMPLETE frame, the live HandResult rows from the record (pots, returned, showdown), the rank
 //            sentence from the engine's rankDetail([...cards, ...board]) — no best5 needed, none computed here
+//   motion   the live table's M-BET, M-POT, M-BOARD and M-WIN on a single step forward (TableMotion); any other move is
+//            instant, and there is no sound
 //   thought  a bot's thought for the action this frame shows, as plain text under the felt
 // Seat positions follow the live table: the recording seat at the bottom (screenPosition), the table's seat count for
 // the layout, only the dealt seats drawn. Avatar seeds are the seat numbers (a record carries no avatar seed).
 // "· You" marks the recording seat only on my own records: in a shared hand (mode 'shared') that seat is Hero, the
 // person who shared it, not whoever is watching.
-import type { CSSProperties } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import type { Occupant } from '@checky/engine/protocol';
 import { rankDetail, type HandRecordV1, type ReplayFrame } from '@checky/engine/record';
 import { useI18n } from '../i18n/useT';
@@ -21,7 +23,8 @@ import { rankPartsFromDetail } from '../table/format';
 import { ResultRows, useRankSentence } from '../table/HandResult';
 import { feltCap, screenPosition, seatPlaceB, seatPointA } from '../table/layout';
 import { Seat } from '../table/Seat';
-import { framePot } from './record';
+import { TableMotion } from '../table/TableMotion';
+import { framePot, motionView } from './record';
 
 const PLACE = 'absolute left-(--bx) top-(--by) -translate-x-1/2 translate-y-(--bty) md:left-(--x) md:top-(--y) md:-translate-y-1/2';
 
@@ -58,6 +61,7 @@ export function ReplayStage({ record, frame }: { record: HandRecordV1; frame: Re
     const detail = shown === undefined ? null : rankDetail([...shown.cards, ...record.board]);
     return detail === null ? null : sentence(rankPartsFromDetail(detail));
   };
+  const motion = useMemo(() => motionView(record, frame), [record, frame]);
   const actor = frame.action === null ? null : nameOf(frame.action.seat);
   return (
     <div className="flex w-full flex-col items-center gap-3" data-testid="V-02.stage" data-frame={frame.i}>
@@ -72,7 +76,7 @@ export function ReplayStage({ record, frame }: { record: HandRecordV1; frame: Re
               const b = seatPlaceB(position, count);
               const style = { '--x': `${a.x}%`, '--y': `${a.y}%`, '--bx': b.left, '--by': b.top, '--bty': b.anchor === 'bottom' ? '-100%' : '0%' } as CSSProperties;
               return (
-                <div key={s.seat} className={PLACE} style={style}>
+                <div key={s.seat} className={PLACE} style={style} data-fx-seat={s.seat}>
                   {fs.bet > 0 ? (
                     <div className={`absolute left-1/2 z-(--z-bet) flex -translate-x-1/2 ${position === 0 ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
                       <BetPill amount={fs.bet} />
@@ -97,6 +101,8 @@ export function ReplayStage({ record, frame }: { record: HandRecordV1; frame: Re
               );
             })}
             <FeltCentreFrame board={frame.board} pot={framePot(frame)} />
+            {/* Keyed by hand, so opening another record moves nothing. Silent: motion-spec section 4. */}
+            <TableMotion key={record.handId} view={motion} />
           </Felt>
         </div>
       </div>

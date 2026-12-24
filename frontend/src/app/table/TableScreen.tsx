@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { defaults, flags } from '@/config';
 import type { DevTap, PracticeTableClient, TableClient } from '@/session';
+import { playEffect } from '../audio/sounds';
 import { useBotTable, type TableBots } from '../bots/useBotTable';
 import { chatMemory } from '../chat/chat-memory';
 import { useI18n } from '../i18n/useT';
@@ -26,6 +27,7 @@ import { ConfirmDialog } from '../ui/Dialog';
 import { ActionBar } from './ActionBar';
 import { AlertScreen } from './AlertScreen';
 import { BottomSlot } from './BottomSlot';
+import { useToggleChipUnit } from './chips';
 import { DevPanel } from './DevPanel';
 import { Felt } from './Felt';
 import { FeltCentre } from './FeltCentre';
@@ -34,12 +36,13 @@ import { HoleCards } from './HoleCards';
 import { LiveOdds, type ComputeMetrics } from './LiveOdds';
 import { PreActionToggle, usePreAction } from './PreActionToggle';
 import { SeatRing } from './SeatRing';
-import { TableActionsContext, type TableActions } from './TableActionsContext';
+import { TableContexts, type TableActions } from './TableActionsContext';
 import { TableAnnouncer } from './TableAnnouncer';
 import { TableHud } from './TableHud';
 import { TableLayout } from './TableLayout';
 import { TableLoading } from './TableLoading';
 import { TableMenu } from './TableMenu';
+import { TableMotion } from './TableMotion';
 import { useShortcuts } from './useShortcuts';
 import { useTableClient } from './useTableClient';
 import { useTimeoutToast } from './useTimeoutToast';
@@ -128,10 +131,12 @@ export function TableScreen(props: TableScreenProps) {
   const legal = view?.me.legal ?? null;
   const seat = view?.me.seat ?? 0;
   const turnKey = hand ? `${hand.handId}:${hand.turnSeq}` : 'none';
+  const toggleUnit = useToggleChipUnit();
   const actPre = useCallback((a: Parameters<TableActions['act']>[0]) => void client.act(a), [client]);
   useTimeoutToast(view);
   const [preOn, setPreOn] = usePreAction({ handId: hand?.handId ?? '', legal, turnKey, seat, onAct: actPre });
   useShortcuts(shortcuts && view !== null, {
+    u: toggleUnit, // B is taken: it opens the bet sizer (ActionBar)
     p: () => {
       if (room !== null || view === null || mustRefill(view)) return; // practice only (the host has no P); refill first (R0-L3)
       if (pauseState(view.room.paused, view.room.phase) === 'running') actions.pause();
@@ -155,7 +160,7 @@ export function TableScreen(props: TableScreenProps) {
   const waitingNext = room?.role === 'guest' && view.me.status === 'WAITING_NEXT';
 
   return (
-    <TableActionsContext.Provider value={actions}>
+    <TableContexts actions={actions} bigBlind={view.room.settings.bb}>
       <TableLayout
         seatCards={view.seats.some((s) => (s.occupant?.inHand?.cards ?? null) !== null)}
         seatCount={view.seats.length}
@@ -168,6 +173,7 @@ export function TableScreen(props: TableScreenProps) {
           <Felt>
             <SeatRing view={view} phase={view.room.phase} muted={friend.muted} bots={botTable} />
             <FeltCentre view={view} />
+            <TableMotion view={view} opening={room === null} onEffect={playEffect} />
           </Felt>
         }
         heroCards={view.me.holeCards ? <HoleCards cards={view.me.holeCards} /> : null}
@@ -232,6 +238,6 @@ export function TableScreen(props: TableScreenProps) {
         onConfirm={onLeave}
         testId="T-01.leaveDialog"
       />
-    </TableActionsContext.Provider>
+    </TableContexts>
   );
 }

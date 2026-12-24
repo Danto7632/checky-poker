@@ -29,7 +29,8 @@ export function ConfirmDialog({ open, onOpenChange, title, body, safeLabel, conf
           data-testid={testId}
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
-          className="motion-fade-in-base fixed top-1/2 left-1/2 z-(--z-dialog) w-[calc(100%-var(--s-8))] max-w-dialog -translate-x-1/2 -translate-y-1/2 rounded-lg bg-raised p-6 shadow-e3"
+          data-motion="scale"
+          className="motion-dialog fixed top-1/2 left-1/2 z-(--z-dialog) w-[calc(100%-var(--s-8))] max-w-dialog -translate-x-1/2 -translate-y-1/2 rounded-lg bg-raised p-6 shadow-e3"
         >
           <AlertDialog.Title className="text-title-sm font-semibold">{title}</AlertDialog.Title>
           <AlertDialog.Description asChild>

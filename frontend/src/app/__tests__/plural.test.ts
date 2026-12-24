@@ -11,7 +11,7 @@ import { equityDisplay, halfWidthPoints } from '../table/format';
 
 const PAIRS = ['odds.vs', 'calc.vs', 'calc.how.body', 'odds.sr.mc', 'odds.estimate.tip', 'seat.sr', 'seat.sr.left', 'share.inc.bots', 'data.import.progress', 'data.export.skipped'] as const;
 // Design-pre §2.3: values whose number cannot be 1.
-const NEVER_ONE = ['refill.body', 'refill.done', 'leave.body', 'create.stack.help', 'create.turn.opt.sr', 'table.sr.secondsLeft', 'hostLost.sr', 'notice.N-HOST-ISOLATED', 'usage.warn'];
+const NEVER_ONE = ['refill.body', 'refill.done', 'leave.body', 'create.stack.help', 'create.turn.opt.sr', 'table.sr.secondsLeft', 'hostLost.sr', 'notice.N-HOST-ISOLATED', 'usage.warn', 'sizer.exactChips'];
 
 describe('singular pairs', () => {
   it('exactly the 10 pairs exist, en and ja', () => {

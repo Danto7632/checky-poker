@@ -78,6 +78,21 @@ export const en = {
   'settings.language': 'Language',
   'settings.saved': 'Saved',
 
+  // ---- sound and chip unit (S-01, TopBar, table HUD — 1.0.4-p10) ----------------------------------------------
+  'sound.title': 'Sound',
+  'sound.mute': 'Mute sound',
+  'sound.music': 'Music volume',
+  'sound.effects': 'Effects volume',
+  'settings.table': 'Table',
+  'chips.unit': 'Show amounts in',
+  'chips.unit.chips': 'Chips',
+  'chips.unit.bb': 'Big blinds (BB)',
+  'chips.unit.note': 'BB counts amounts in big blinds. At blinds of 50/100, a stack of 1,250 reads as 12.5 BB.',
+  'chips.showBb': 'Show amounts in BB',
+  'seat.sr.bb': 'Seat {n}, {name}, {chips}{status}',
+  'sizer.amount.bb': 'Amount in BB',
+  'sizer.exactChips': '{n} chips',
+
   // ---- practice setup (PR-01) ------------------------------------------------------------------------------
   'practice.title': 'Practice',
   'practice.bots': 'Bots',
@@ -259,6 +274,8 @@ export const en = {
   'menu.leave': 'Leave table',
   'menu.help': 'Help',
   'menu.shortcuts': 'Keyboard shortcuts',
+  'menu.shortcuts.keys': 'F fold · C check or call · R bet or raise · U chips or BB',
+  'menu.shortcuts.keys.practice': 'F fold · C check or call · R bet or raise · U chips or BB · P pause',
 
   // ---- refill (T-06) ---------------------------------------------------------------------------------------
   'refill.title': 'Out of chips',

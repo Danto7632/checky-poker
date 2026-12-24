@@ -3,13 +3,16 @@
 // Presets are display arithmetic (format.sizerPresets). Typing below the minimum disables confirm with
 // "Minimum raise is X."; at or above the maximum the amount becomes All-in (legal.allIn.to) with a note.
 // The confirm button is the only accent button on the table (D27/D-5).
+// Unit: the amount is held in whole chips and the field shows it in chips or BB; what is sent is always the chips. BB
+// on screen is rounded, so the confirm button then also gives the exact chips ("Raise to 12.3 BB  1,234 chips").
 //
-// Typed text (review M3, ja is a launch language; reading rule fixed by R0-L20), on every keystroke:
+// Typed text (format.readAmount; review M3, ja is a launch language; reading rule fixed by R0-L20), on every keystroke:
 //   1. NFKC — a Japanese IME types full-width digits (２５００) that `\d` does not match; NFKC maps them to ASCII, and
 //      '，' to ',', the ideographic and no-break spaces to ' '.
 //   2. Drop every ASCII ',' and ' ': digit grouping as people type it ("2,500", "2 500", "10,000 "). No grouping check.
 //   3. What is left must be ASCII digits only. Anything else ("2.5", "2.5k", "-1", "2、500", a tab) disables confirm
 //      with "Enter numbers only." instead of being guessed. An empty field reads as 0, i.e. the minimum error.
+//      In BB a decimal point is allowed ("12.5"), and the shown minimum or all-in typed back means exactly that.
 // The field keeps what was typed; the confirm label echoes the amount that would be sent ("2,5" -> "Raise to 25", so
 // a locale decimal comma shows before anything is sent) and says "—" when there is no amount (rules 3 and empty).
 // Enter and Escape are ignored while an IME is composing: the Enter that commits a composition must not also confirm
@@ -19,7 +22,8 @@ import * as Slider from '@radix-ui/react-slider';
 import type { EngineAction, LegalActions } from '@checky/engine/protocol';
 import { useI18n } from '../i18n/useT';
 import { Button } from '../ui/Button';
-import { formatChips, sizerPresets, type SizerRange } from './format';
+import { useChipFormat } from './chips';
+import { formatChips, readAmount, sizerPresets, sizerText, type ChipUnit, type SizerRange } from './format';
 
 export interface BetSizerProps {
   legal: LegalActions;
@@ -35,18 +39,32 @@ export interface BetSizerProps {
 
 export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBack }: BetSizerProps) {
   const { t, lang } = useI18n();
-  const [text, setText] = useState(String(range.min));
-  const typed = text.normalize('NFKC').replace(/[, ]/g, '');
-  const notDigits = !/^\d*$/.test(typed);
-  const empty = typed === '';
+  const chips = useChipFormat();
+  const { unit } = chips;
+  // The last readable amount, and the text being typed. Text belongs to the unit it was typed in: after a unit switch
+  // the field shows the amount again, in the new unit. Presets and the slider also drop the text.
+  const [picked, setPicked] = useState(range.min);
+  const [typing, setTyping] = useState<{ text: string; unit: ChipUnit } | null>(null);
+  const text = typing !== null && typing.unit === unit ? typing.text : null;
+  const read = text === null ? picked : readAmount(text, unit, bb, range);
+  const notDigits = read === 'bad';
+  const empty = read === 'empty';
   // '' reads as 0, i.e. below the minimum (same message as a small amount).
-  const value = notDigits || empty ? 0 : Number.parseInt(typed, 10);
+  const value = typeof read === 'number' ? read : 0;
   const allIn = !notDigits && value >= range.max;
   const tooSmall = !notDigits && !allIn && value < range.min;
   const blocked = notDigits || tooSmall;
   const toCall = legal.call?.amount ?? 0;
   const presets = sizerPresets(range, pot, myBet, toCall);
-  const set = (n: number) => setText(String(Math.min(n, range.max)));
+  const set = (n: number) => {
+    setTyping(null);
+    setPicked(Math.min(n, range.max));
+  };
+  const type = (next: string) => {
+    setTyping({ text: next, unit });
+    const amount = readAmount(next, unit, bb, range);
+    if (typeof amount === 'number') setPicked(amount);
+  };
 
   const confirm = () => {
     if (busy || blocked) return;
@@ -55,7 +73,8 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
   };
 
   // No readable amount: the (disabled) confirm says "Raise to —" rather than a number the user never typed.
-  const amount = notDigits || empty ? '—' : formatChips(allIn ? legal.allIn.to : value, lang);
+  const sent = notDigits || empty ? null : allIn ? legal.allIn.to : value;
+  const amount = sent === null ? '—' : chips.format(sent);
   const confirmLabel = allIn ? t('sizer.confirm.allIn', { n: amount }) : t(range.kind === 'raise' ? 'sizer.confirm.raise' : 'sizer.confirm.bet', { n: amount });
   const errorId = 'betsizer-error';
   return (
@@ -63,11 +82,11 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
       <div className="flex flex-wrap gap-2">
         {presets.map((p) => (
           <Button key={p.id} size="sm" onClick={() => set(p.to)} data-testid={`T-01.preset${p.id[0]!.toUpperCase()}${p.id.slice(1)}`}>
-            {p.id === 'min' ? t('sizer.min', { n: formatChips(p.to, lang) }) : t(p.id === 'half' ? 'sizer.halfPot' : p.id === 'pot' ? 'sizer.pot' : 'sizer.threeQuarterPot')}
+            {p.id === 'min' ? t('sizer.min', { n: chips.format(p.to) }) : t(p.id === 'half' ? 'sizer.halfPot' : p.id === 'pot' ? 'sizer.pot' : 'sizer.threeQuarterPot')}
           </Button>
         ))}
         <Button size="sm" onClick={() => set(range.max)} data-testid="T-01.presetAllIn">
-          {t('sizer.allIn', { n: formatChips(legal.allIn.to, lang) })}
+          {t('sizer.allIn', { n: chips.format(legal.allIn.to) })}
         </Button>
       </div>
       <div className="flex items-center gap-3">
@@ -82,14 +101,14 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
           <Slider.Track className="relative h-1 flex-1 rounded-pill bg-input">
             <Slider.Range className="absolute h-full rounded-pill bg-foreground" />
           </Slider.Track>
-          <Slider.Thumb aria-label={t('sizer.amount')} className="block size-6 rounded-pill bg-foreground shadow-e1" />
+          <Slider.Thumb aria-label={t('sizer.amount')} aria-valuetext={chips.format(Math.min(Math.max(value, range.min), range.max))} className="block size-6 rounded-pill bg-foreground shadow-e1" />
         </Slider.Root>
         <input
-          inputMode="numeric"
-          aria-label={t('sizer.amount')}
-          placeholder={t('sizer.amount')}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
+          inputMode={unit === 'bb' ? 'decimal' : 'numeric'}
+          aria-label={t(unit === 'bb' ? 'sizer.amount.bb' : 'sizer.amount')}
+          placeholder={t(unit === 'bb' ? 'sizer.amount.bb' : 'sizer.amount')}
+          value={text ?? sizerText(picked, unit, bb)}
+          onChange={(e) => type(e.target.value)}
           onKeyDown={(e) => {
             // keyCode 229 = "IME is processing" (Safari/Chrome send it with the committing Enter).
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -108,7 +127,7 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
         </p>
       ) : tooSmall ? (
         <p id={errorId} className="text-small text-critical" role="alert">
-          {t(range.kind === 'raise' ? 'sizer.err.min' : 'sizer.err.minBet', { n: formatChips(range.min, lang) })}
+          {t(range.kind === 'raise' ? 'sizer.err.min' : 'sizer.err.minBet', { n: chips.format(range.min) })}
         </p>
       ) : allIn && value > range.max ? (
         <p id={errorId} className="text-small text-muted-foreground">
@@ -121,6 +140,11 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
         </Button>
         <Button variant="primary" size="lg" className="flex-1" disabled={blocked} loading={busy} onClick={confirm} data-testid="T-01.sizerConfirm">
           {confirmLabel}
+          {unit === 'bb' && sent !== null ? (
+            <span className="num text-small font-normal" data-testid="T-01.sizerExact">
+              {t('sizer.exactChips', { n: formatChips(sent, lang) })}
+            </span>
+          ) : null}
         </Button>
       </div>
     </div>

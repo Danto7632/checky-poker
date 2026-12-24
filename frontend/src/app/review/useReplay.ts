@@ -7,11 +7,8 @@
 //   - Any manual move pauses autoplay, so a step the user takes is not overwritten a moment later.
 import { useCallback, useEffect, useState } from 'react';
 import type { ReplayFrame } from '@checky/engine/record';
+import { prefersReducedMotion } from '../ui/motion';
 import { nextStreetFrame, prevStreetFrame, stepDelay } from './record';
-
-export function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 export interface Replay {
   i: number;

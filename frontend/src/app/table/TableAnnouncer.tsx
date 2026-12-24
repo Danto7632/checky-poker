@@ -31,7 +31,8 @@ import type { PlayerView } from '@checky/engine/protocol';
 import { useCardLabel } from '../cards/PlayingCard';
 import { useI18n, type MessageKey } from '../i18n/useT';
 import { useLiveRegion } from '../ui/useLiveRegion';
-import { formatChips, pauseState, type TurnClock } from './format';
+import { useChipFormat } from './chips';
+import { pauseState, type TurnClock } from './format';
 import { secondsOf, useCountdown } from './useCountdown';
 
 // ui-spec T-02 action.* (past tense): call announces the chips added, bet/raise/all-in the street total.
@@ -71,7 +72,8 @@ function pauseLineOf(before: PlayerView, view: PlayerView): MessageKey | null {
 }
 
 export function TableAnnouncer({ view, myTurn }: { view: PlayerView; myTurn: TurnClock | null }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
+  const chips = useChipFormat();
   const cardLabel = useCardLabel();
   const [polite, announcePolite] = useLiveRegion();
   const [assertive, announceAssertive] = useLiveRegion();
@@ -104,18 +106,18 @@ export function TableAnnouncer({ view, myTurn }: { view: PlayerView; myTurn: Tur
       const pot = view.result.pots[0];
       const winner = pot?.winners[0];
       // The hand ended first, then the booked pause stopped the room: result, then "Paused".
-      if (pot && winner !== undefined) return say(t('result.wins', { name: nameOf(winner), n: formatChips(pot.shares[0] ?? pot.amount, lang) }), ...pause);
+      if (pot && winner !== undefined) return say(t('result.wins', { name: nameOf(winner), n: chips.format(pot.shares[0] ?? pot.amount) }), ...pause);
     }
     const sameHand = h !== null && bh !== null && h.handId === bh.handId;
     // The newest action of another seat in this snapshot (blinds and my own actions are never read).
     const a = sameHand && h.actions.length > bh.actions.length ? h.actions[h.actions.length - 1] : undefined;
     const key = a && a.seat !== view.me.seat && a.type !== 'post_sb' && a.type !== 'post_bb' ? ACTION_KEY[a.type] : undefined;
-    const actionLine = a && key ? t('table.sr.action', { name: nameOf(a.seat), action: t(key, { n: formatChips(a.type === 'call' ? a.added : a.to, lang) }) }) : null;
+    const actionLine = a && key ? t('table.sr.action', { name: nameOf(a.seat), action: t(key, { n: chips.format(a.type === 'call' ? a.added : a.to) }) }) : null;
     const boardLine = sameHand && h.board.length > bh.board.length ? t('board.label', { cards: h.board.map(cardLabel).join(t('common.listSep')) }) : null;
     const mine = view.me.legal !== null && h !== null && h.toAct === view.me.seat;
     if (mine && (bh === null || h.turnSeq !== bh.turnSeq || h.handId !== bh.handId)) {
       const toCall = view.me.legal?.call?.amount ?? 0;
-      const turnLine = toCall > 0 ? t('table.sr.turn', { n: formatChips(toCall, lang) }) : t('table.yourTurn');
+      const turnLine = toCall > 0 ? t('table.sr.turn', { n: chips.format(toCall) }) : t('table.yourTurn');
       // R0-L21: what handed me the turn comes first, the turn line last — all in this one polite update. A pause
       // change in the same view (my Keep playing, answered with the turn) is read before them (O-16).
       return say(...pause, ...[actionLine, boardLine, turnLine].filter((line): line is string => line !== null));
@@ -128,7 +130,7 @@ export function TableAnnouncer({ view, myTurn }: { view: PlayerView; myTurn: Tur
       cancelTrailing(); // a newer action replaces the one waiting
       trailing.current = setTimeout(() => say(actionLine), wait);
     }
-  }, [view, t, lang, cardLabel, announcePolite]);
+  }, [view, t, chips, cardLabel, announcePolite]);
   useEffect(() => cancelTrailing, []);
 
   // Each turn starts with an empty assertive region (R0-L26). Declared before the warning so that, in the one pass

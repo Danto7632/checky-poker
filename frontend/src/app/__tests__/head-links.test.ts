@@ -52,7 +52,17 @@ describe('icon and image files', () => {
     for (const src of tiles) expect(repoFileExists(`${PUBLIC}${src}`), src).toBe(true);
   });
 
-  it('D-53-3: the assets without a known source are gone (sound/*, main*.png)', () => {
-    for (const f of ['sound/bgm.mp3', 'sound/victory.mp3', 'sound/card-slide.ogg', 'sound/card-place.ogg', 'main.png', 'main2.png']) expect(repoFileExists(`${PUBLIC}/${f}`), f).toBe(false);
+  it('D-53-3: the images without a known source stay gone', () => {
+    for (const f of ['main.png', 'main2.png']) expect(repoFileExists(`${PUBLIC}/${f}`), f).toBe(false);
+  });
+
+  // 1.0.4-p10: the owner asked for the old sounds back, which reverses D-53-3 for these four files.
+  it('the four sound files ship in formats every browser plays, and ATTRIBUTIONS.md says what is known of each', () => {
+    const attributions = readRepoFile('frontend/ATTRIBUTIONS.md');
+    for (const f of ['bgm.mp3', 'card-place.m4a', 'card-slide.m4a', 'victory.mp3']) {
+      expect(repoFileExists(`${PUBLIC}/sound/${f}`), f).toBe(true);
+      expect(attributions, f).toContain(`public/sound/${f}`);
+    }
+    for (const f of ['card-place.ogg', 'card-slide.ogg']) expect(repoFileExists(`${PUBLIC}/sound/${f}`), f).toBe(false);
   });
 });

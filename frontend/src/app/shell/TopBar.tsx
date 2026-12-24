@@ -1,9 +1,10 @@
 // TopBar for screens outside the table (ui-spec 0.1): logo -> /app on the left; History (V-01, story 4-3 M3A-09),
-// Settings and the language switch on the right (the language moves into Settings below 768; the two links keep their
-// icon and show their word from 768). The gap between logo and menu is a spacing token (W2-R5). The bar belongs to no
-// single screen ID, so E2E selects it by accessible name only (no data-testid).
+// Settings, the mute button and the language switch on the right (the language moves into Settings below 768; the two
+// links keep their icon and show their word from 768). The gap between logo and menu is a spacing token (W2-R5). The
+// bar belongs to no single screen ID, so E2E selects it by accessible name only (no data-testid).
 import { History, Settings } from 'lucide-react';
 import { Link } from 'react-router';
+import { SoundButton } from '../audio/SoundButton';
 import { Logo } from '../brand/Logo';
 import { useT } from '../i18n/useT';
 import { LanguageSwitch } from './LanguageSwitch';
@@ -28,6 +29,7 @@ export function TopBar() {
             <Settings aria-hidden="true" width={20} height={20} />
             <span className="sr-only md:not-sr-only">{t('settings.title')}</span>
           </Link>
+          <SoundButton />
           <div className="hidden md:block">
             <LanguageSwitch />
           </div>

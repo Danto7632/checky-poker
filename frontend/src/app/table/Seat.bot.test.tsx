@@ -39,7 +39,7 @@ describe('AC-8 bot seat display', () => {
     renderWithActions(<Seat {...p} />);
     const seat = screen.getByTestId('T-01.seat0');
     expect(seat.getAttribute('data-state')).toBe('thinking');
-    expect(within(seat).getByText('Thinking…')).toBeTruthy();
+    expect(within(seat).getByText('Thinking').parentElement!.textContent).toBe('Thinking...');
     expect(screen.getByTestId('T-01.turnTimer')).toBeTruthy();
     const avatar = seat.querySelector('.rounded-md[aria-hidden="true"]')!;
     expect(avatar.textContent).toBe('CAI'); // "C" (anthropic) + the AI mini tag
@@ -57,7 +57,7 @@ describe('AC-8 bot seat display', () => {
     expect(seatTurnClock(rule, hand, v.room.settings, defaults)).toBeNull();
     renderWithActions(<Seat {...props(rule.seat, { isToAct: true, turn: seatTurnClock(rule, hand, v.room.settings, defaults) })} />);
     expect(screen.queryByTestId('T-01.turnTimer')).toBeNull();
-    expect(screen.getByText('Thinking…')).toBeTruthy();
+    expect(screen.getByText('Thinking').parentElement!.textContent).toBe('Thinking...');
   });
 
   it('BotBadge: house "House", AI "AI · GPT" (tooltip "Runs on the host\'s AI key"), provider-less "AI"', () => {

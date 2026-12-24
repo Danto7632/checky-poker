@@ -100,7 +100,7 @@ export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners
             heading, so a confirmation whose opener is gone gives focus back here (ui/return-focus.ts, components 1.9). */}
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {banners}
-          <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-4 pt-20 pb-2 md:pt-22" data-testid="T-01.scroll" data-seat-cards={seatCards}>
+          <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-4 pt-20 pb-2 md:pt-22" data-testid="T-01.scroll" data-fx="scope" data-seat-cards={seatCards}>
             <div ref={row} className="relative mt-auto flex w-full justify-center pb-18 md:pb-22" style={{ '--felt-cap': feltCap(seatCount) } as CSSProperties} data-testid="T-01.feltRow">
               {felt}
               {/* The wrapper only centres the card over the felt; it is transparent and covers the whole felt row, so it

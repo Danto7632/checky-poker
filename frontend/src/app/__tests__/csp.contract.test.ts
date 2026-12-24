@@ -160,7 +160,12 @@ describe('C10 _headers: CSP connect-src = relays + providers + analytics + self 
 
   it('hashed assets are cached for a year, immutable', () => {
     expect(headers.get('/assets/*')).toEqual([['Cache-Control', 'public, max-age=31536000, immutable']]);
-    expect([...headers.keys()]).toEqual(['/*', '/assets/*']);
+    expect([...headers.keys()]).toEqual(['/*', '/assets/*', '/sound/*']);
+  });
+
+  it('sound files (no hash in the name) are cached for a week, and media may load from this origin only', () => {
+    expect(headers.get('/sound/*')).toEqual([['Cache-Control', 'public, max-age=604800']]);
+    expect(header('Content-Security-Policy')[0]).toContain("media-src 'self';");
   });
 });
 

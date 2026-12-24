@@ -140,6 +140,19 @@ describe('import (AC-12)', () => {
     expect(await screen.findByText('Hands imported: 1. Already in this browser and skipped: 0.')).toBeTruthy();
   });
 
+  it('a file whose settings are applied: sound and chip unit on the screen follow without a reload', async () => {
+    const { storage: other } = await realStorage();
+    await other.settings.patch({ musicVolume: 15, muted: true, chipUnit: 'bb' });
+    const { storage } = await realStorage();
+    renderWithStorage([{ path: '/settings', element: <SettingsScreen /> }], '/settings', storage, 'en');
+    await screen.findByTestId('S-02.file');
+    expect((screen.getByTestId('S-01.musicVolume') as HTMLInputElement).value).toBe('40');
+    pick(asFile(await exported(other)));
+    await waitFor(() => expect((screen.getByTestId('S-01.musicVolume') as HTMLInputElement).value).toBe('15'));
+    expect(screen.getByTestId('S-01.mute').getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('S-01.unitBb').getAttribute('aria-checked')).toBe('true');
+  });
+
   it('a file whose profile is applied: the screen reads profile and language again (ja here)', async () => {
     const { storage } = await realStorage();
     await storage.profile.save({ nickname: 'Yuki', avatarSeed: 3, lang: 'ja' });

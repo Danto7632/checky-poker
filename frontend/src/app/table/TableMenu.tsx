@@ -287,7 +287,7 @@ export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, shor
             </Button>
           </>
         ) : null}
-        <Toggle label={t('menu.shortcuts')} checked={shortcuts} onCheckedChange={onShortcuts} testId="T-05.shortcuts" />
+        <Toggle label={t('menu.shortcuts')} description={t(friend ? 'menu.shortcuts.keys' : 'menu.shortcuts.keys.practice')} checked={shortcuts} onCheckedChange={onShortcuts} testId="T-05.shortcuts" />
         {dev}
       </div>
     </Sheet>

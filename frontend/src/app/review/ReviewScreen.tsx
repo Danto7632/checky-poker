@@ -29,6 +29,7 @@ import { outcomesFromRecord } from '../reveal/format';
 import { RevealPanel } from '../reveal/RevealPanel';
 import { ShareSheet } from '../share/ShareSheet';
 import { useServices } from '../shell/ServicesProvider';
+import { BigBlindProvider } from '../table/chips';
 import { Button } from '../ui/Button';
 import { ErrorState } from '../ui/ErrorState';
 import { IconButton } from '../ui/IconButton';
@@ -221,5 +222,9 @@ export function ReviewScreen({ id }: { id: string }) {
       />
     );
   }
-  return <Review key={state.record.id} record={state.record} frames={state.frames} />;
+  return (
+    <BigBlindProvider bigBlind={state.record.table.bb}>
+      <Review key={state.record.id} record={state.record} frames={state.frames} />
+    </BigBlindProvider>
+  );
 }

@@ -3,7 +3,7 @@
 // real build finds in the bundle is checked by the build itself and by scan-dist S14.
 import { expect, it, vi } from 'vitest';
 import sources from '../../../scripts/licenses/sources.json';
-import { readRepoFile, repoFileExists } from '../testing/node-fs';
+import { readRepoBytes, readRepoFile, repoFileExists } from '../testing/node-fs';
 
 interface Entry {
   name: string;
@@ -12,11 +12,21 @@ interface Entry {
   text: string;
   inside?: string;
 }
+interface Sound {
+  file: string;
+  sha256: string;
+  title: string;
+  author: string;
+  source: string;
+  license: string;
+  licenseUrl: string;
+  changes: string;
+}
 type Sources = { missing: { file: string; packages: Record<string, string> }[]; embedded: Record<string, { version: string; packages: { name: string; version: string; license: string; file: string }[] }> };
 interface Module {
   packageOf(id: string, repo?: string): { name: string; dir: string } | null;
   licenseEntries(found: Map<string, string>, sources: Sources): Entry[];
-  renderLicenses(entries: Entry[]): string;
+  renderLicenses(entries: Entry[], sounds?: Sound[]): string;
 }
 const { packageOf, licenseEntries, renderLicenses } = await vi.importActual<Module>('../../../scripts/third-party-licenses.mjs');
 const { cwd } = await vi.importActual<{ cwd(): string }>('node:process'); // the repository root (see node-fs.ts)
@@ -56,6 +66,22 @@ it('mqtt brings the packages inside it; the list is for that exact version', () 
 it('every stored text is there and says it is a license', () => {
   const files = [...sources.missing.map((m) => m.file), ...sources.embedded.mqtt.packages.map((p) => p.file)];
   for (const f of new Set(files)) expect(readRepoFile(`frontend/scripts/licenses/${f}`), f).toMatch(/Copyright[\s\S]*(?:WITHOUT WARRANTY|AS IS|DISCLAIMS ALL WARRANTIES)/i);
+});
+
+it('the sound under CC BY is credited after the packages: title, author, source, license and changes', () => {
+  const text = renderLicenses([{ name: 'a', version: '1', license: 'MIT', text: 'T' }], sources.sounds);
+  const sound = text.slice(text.indexOf('\nSound\n'));
+  expect(text.indexOf('\nSound\n')).toBeGreaterThan(text.indexOf('\nT\n'));
+  for (const part of ['"Magic Wand Noise" by Mike Koenig', 'sound/victory.mp3', 'https://soundbible.com/474-Magic-Wand-Noise.html', 'CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/', 'Changes: none']) {
+    expect(sound).toContain(part);
+  }
+});
+
+it('a credited sound is the very file the credit was checked for', async () => {
+  for (const s of sources.sounds) {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(readRepoBytes(`frontend/public/${s.file}`))));
+    expect([...digest].map((b) => b.toString(16).padStart(2, '0')).join(''), s.file).toBe(s.sha256);
+  }
 });
 
 it('packages with the same text share one copy of it', () => {

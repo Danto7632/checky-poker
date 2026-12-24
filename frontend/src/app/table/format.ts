@@ -51,6 +51,41 @@ export function formatDelta(n: number, lang: Lang): string {
   return formatInt(0, lang);
 }
 
+/** The unit chip amounts are shown in (AppSettings.chipUnit). */
+export type ChipUnit = 'chips' | 'bb';
+
+export interface ChipFormat {
+  unit: ChipUnit;
+  /** `compact` shortens large chip counts (formatChips); BB amounts are short already, so it changes nothing there. */
+  format(n: number, opts?: { compact?: boolean }): string;
+  /** With its sign: +2,400 / \u22121,200 / 0, or the same in BB. */
+  delta(n: number): string;
+}
+
+/**
+ * The size of an amount in big blinds: at most one decimal, ".0" dropped, then a no-break space and "BB".
+ * Rounds to tenths from whole chips (115 at 100 -> 11.5 -> 12 tenths), so halves round up without float drift.
+ *   1250 at 100 -> "12.5 BB" · 1200 -> "12 BB" · 3 -> "<0.1 BB" (never "0 BB" for chips that exist) · 0 -> "0 BB"
+ */
+function bbSize(size: number, bigBlind: number, lang: Lang): string {
+  const tenths = Math.round((size * 10) / bigBlind);
+  if (tenths === 0 && size > 0) return `<${nf(lang).format(0.1)}\u00a0BB`;
+  return `${nf(lang, { maximumFractionDigits: 1 }).format(tenths / 10)}\u00a0BB`;
+}
+
+/** Amounts in `unit`; chips when the big blind is unknown or not a positive number. */
+export function chipFormatter(unit: ChipUnit, bigBlind: number | null, lang: Lang): ChipFormat {
+  if (unit === 'chips' || bigBlind === null || !(bigBlind > 0)) {
+    return { unit: 'chips', format: (n, opts) => formatChips(n, lang, opts?.compact ?? false), delta: (n) => formatDelta(n, lang) };
+  }
+  const size = (n: number) => bbSize(Math.abs(n), bigBlind, lang);
+  return {
+    unit: 'bb',
+    format: (n) => (n < 0 ? `\u2212${size(n)}` : size(n)),
+    delta: (n) => (n > 0 ? `+${size(n)}` : n < 0 ? `\u2212${size(n)}` : size(0)),
+  };
+}
+
 /** A 0..1 ratio as a percent number with exactly one decimal, no "%" (the i18n template adds it). */
 export function formatPercent1(ratio: number, lang: Lang): string {
   return nf(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ratio * 100);
@@ -365,4 +400,33 @@ export function sizerPresets(range: SizerRange, pot: number, myBet: number, toCa
     if (to > range.min && to < range.max) out.push({ id, to });
   }
   return out;
+}
+
+/** What the bet sizer's field says: whole chips, nothing yet, or not a number. */
+export type TypedAmount = number | 'empty' | 'bad';
+
+/**
+ * Typed text -> whole chips, read in the unit on screen. Grouping (',' and spaces) is dropped after NFKC, as people
+ * type it; in BB a decimal point is allowed.
+ * BB on screen is rounded to a tenth, so someone who types the minimum or the all-in exactly as shown would land a few
+ * chips off it. Text with at most one decimal that reads the same as such a limit therefore means the limit:
+ *   BB 100, minimum 1,234 (shown "12.3 BB"): "12.3" -> 1234 · "12.2" -> 1220 (too small, the sizer refuses it)
+ *   BB 100, all-in 9,712 (shown "97.1 BB"): "97.1" -> 9712 · "97.08" -> 9708
+ */
+export function readAmount(text: string, unit: ChipUnit, bigBlind: number, range: SizerRange): TypedAmount {
+  const typed = text.normalize('NFKC').replace(/[, ]/g, '');
+  if (typed === '') return 'empty';
+  if (unit === 'chips') return /^\d+$/.test(typed) ? Number.parseInt(typed, 10) : 'bad';
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(typed)) return 'bad';
+  const chips = Math.round(Number(typed) * bigBlind);
+  if (/\.\d{2}/.test(typed)) return chips;
+  const readsAs = (limit: number) => sizerText(limit, 'bb', bigBlind) === String(Number(typed));
+  if (readsAs(range.max)) return range.max;
+  if (chips < range.min && readsAs(range.min)) return range.min;
+  return chips;
+}
+
+/** An amount as the sizer's field shows it: no grouping, no unit ("12500", or "12.3" in BB). */
+export function sizerText(n: number, unit: ChipUnit, bigBlind: number): string {
+  return unit === 'chips' ? String(n) : String(Math.round((n * 10) / bigBlind) / 10);
 }

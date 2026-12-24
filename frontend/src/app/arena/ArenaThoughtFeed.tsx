@@ -16,7 +16,7 @@ import { BotAvatar } from '../bots/BotAvatar';
 import { useI18n, type TFunction } from '../i18n/useT';
 import { CalcChips } from '../reveal/CalcChips';
 import { streetLabel } from '../reveal/format';
-import { formatChips } from '../table/format';
+import { useChipFormat } from '../table/chips';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { handThoughts } from './thoughts';
@@ -25,7 +25,7 @@ const MAX = 200;
 
 export type FeedEntry =
   | { key: string; kind: 'thought'; seat: number; name: string; street: string | null; text: string; fallback: boolean; metrics: MetricsLite | null; engine: BotEngine; provider: ProviderId | null }
-  | { key: string; kind: 'divider'; text: string };
+  | { key: string; kind: 'divider'; label: string; won: { name: string; amount: number } | null };
 
 function newEntries(view: PlayerView, known: ReadonlySet<string>, t: TFunction, lang: PlayerView['room']['lang']): FeedEntry[] {
   const out: FeedEntry[] = [];
@@ -41,7 +41,8 @@ function newEntries(view: PlayerView, known: ReadonlySet<string>, t: TFunction, 
     const name = view.seats.find((s) => s.seat === winner)?.occupant?.name;
     const won = main?.shares[0] ?? 0;
     const label = t('reveal.hand', { no: new Intl.NumberFormat(lang).format(hand.no) });
-    out.push({ key: `end:${result.handId}`, kind: 'divider', text: name === undefined ? label : `${label} — ${t('result.wins', { name, n: formatChips(won, lang) })}` });
+    // The amount stays a number until it is drawn, so switching chips / BB also changes the hands already listed.
+    out.push({ key: `end:${result.handId}`, kind: 'divider', label, won: name === undefined ? null : { name, amount: won } });
   }
   return out;
 }
@@ -69,6 +70,7 @@ export interface FeedShare {
 
 export function ArenaThoughtFeed({ entries, share = null }: { entries: readonly FeedEntry[]; share?: FeedShare | null }) {
   const { t } = useI18n();
+  const chips = useChipFormat();
   return (
     <section aria-labelledby="A-02-feed" className="flex min-h-0 flex-1 flex-col" data-testid="A-02.thoughtFeed">
       <header className="flex flex-col gap-2 border-b border-border px-4 py-3">
@@ -80,7 +82,7 @@ export function ArenaThoughtFeed({ entries, share = null }: { entries: readonly 
         {entries.map((e) =>
           e.kind === 'divider' ? (
             <li key={e.key} className="flex flex-col gap-2 border-t border-border pt-2">
-              <p className="num text-small font-semibold text-muted-foreground">{e.text}</p>
+              <p className="num text-small font-semibold text-muted-foreground">{e.won === null ? e.label : `${e.label} — ${t('result.wins', { name: e.won.name, n: chips.format(e.won.amount) })}`}</p>
               {share !== null && e.key === `end:${share.handId}` ? (
                 <div className="flex flex-col gap-1">
                   <Button size="sm" onClick={share.onShare} disabled={share.note !== null} aria-describedby={share.note !== null ? 'A-02-share-note' : undefined} data-testid="A-02.share">

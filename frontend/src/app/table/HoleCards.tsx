@@ -6,7 +6,7 @@ import { PlayingCard } from '../cards/PlayingCard';
 
 export function HoleCards({ cards }: { cards: readonly [Card, Card] }) {
   return (
-    <div className="flex gap-1" data-testid="T-01.holeCards">
+    <div className="flex gap-1" data-testid="T-01.holeCards" data-fx="hole">
       <PlayingCard card={cards[0]} size="hole" className="-rotate-4 motion-reduce:rotate-0" />
       <PlayingCard card={cards[1]} size="hole" className="rotate-4 motion-reduce:rotate-0" />
     </div>

@@ -8,7 +8,8 @@
 import type { PlayerView, ShowdownEntry } from '@checky/engine/protocol';
 import { useI18n, type MessageKey } from '../i18n/useT';
 import { Badge } from '../ui/Badge';
-import { formatChips, rankParts, rankVarKeys, type RankParts } from './format';
+import { useChipFormat } from './chips';
+import { rankParts, rankVarKeys, type RankParts } from './format';
 
 /** rank.<key> with its rank names filled in ("Full house, kings over sevens"). */
 export function useRankSentence(): (parts: RankParts) => string {
@@ -39,20 +40,21 @@ export interface ResultRowsProps {
 }
 
 export function ResultRows({ pots, returned, showdown, nameOf, rankOf, screen }: ResultRowsProps) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
+  const chips = useChipFormat();
   const sep = t('common.listSep');
   return (
     <section className="motion-fade-in-base flex w-full max-w-sm flex-col gap-2 rounded-lg bg-raised/95 p-4 text-small shadow-e2" data-testid={`${screen}.result`}>
       {pots.map((pot, i) => {
         const split = pot.winners.length > 1;
         const winners = pot.winners
-          .map((w, j) => (split ? `${nameOf(w)} ${formatChips(pot.shares[j] ?? 0, lang)}` : nameOf(w)))
+          .map((w, j) => (split ? `${nameOf(w)} ${chips.format(pot.shares[j] ?? 0)}` : nameOf(w)))
           .join(sep);
         const ranks = pot.winners.map(rankOf).filter((r): r is string => r !== null);
         return (
           <div key={i} className="flex flex-col gap-0.5" data-testid={`${screen}.pot${i}`}>
             <p className="num flex flex-wrap items-center gap-2 font-semibold text-foreground">
-              {t(pot.kind === 'main' ? 'result.main' : 'result.side', { n: formatChips(pot.amount, lang), winners })}
+              {t(pot.kind === 'main' ? 'result.main' : 'result.side', { n: chips.format(pot.amount), winners })}
               {split ? <Badge tone="info">{t('result.split')}</Badge> : null}
             </p>
             {ranks.length > 0 ? <p className="text-muted-foreground">{[...new Set(ranks.map((rank) => t('result.handRank', { rank })))].join(sep)}</p> : null}
@@ -61,7 +63,7 @@ export function ResultRows({ pots, returned, showdown, nameOf, rankOf, screen }:
       })}
       {returned.map((r) => (
         <p key={`r${r.seat}`} className="num text-muted-foreground" data-testid={`${screen}.returned${r.seat}`}>
-          {t('result.returned', { n: formatChips(r.amount, lang), name: nameOf(r.seat) })}
+          {t('result.returned', { n: chips.format(r.amount), name: nameOf(r.seat) })}
         </p>
       ))}
       {showdown ? null : <p className="text-muted-foreground">{t('result.noShowdown')}</p>}

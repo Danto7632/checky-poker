@@ -20,6 +20,10 @@ function hasForbidden(value: unknown): boolean {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   sound: false,
+  musicVolume: 40,
+  effectsVolume: 100,
+  muted: false,
+  chipUnit: 'chips',
   liveEquityPractice: true,
   lastRoomSettings: null,
   lastPracticeBots: null,
@@ -43,7 +47,7 @@ export function createMemoryStorage(seed: { profile?: LocalProfile | null; conse
   const rows = new Map<string, { rec: HandRecordV1; fav: boolean }>();
   const item = ({ rec, fav }: { rec: HandRecordV1; fav: boolean }): HandListItem => {
     const sum = summarizeRecord(rec);
-    return { id: rec.id, playedAt: rec.playedAt, mode: rec.mode, myPosition: sum.myPosition, myCards: sum.myCards, myNet: sum.myNet, favorite: fav, botCount: sum.botCount };
+    return { id: rec.id, playedAt: rec.playedAt, mode: rec.mode, myPosition: sum.myPosition, myCards: sum.myCards, myNet: sum.myNet, bigBlind: rec.table.bb, favorite: fav, botCount: sum.botCount };
   };
 
   return {

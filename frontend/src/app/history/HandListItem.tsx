@@ -1,14 +1,14 @@
 // HandListItem (components.md 8, ui-spec V-01): one stored hand as a row — the contract list item (api.storage.v1
 // HandListItem, AF-11: imported as HandListItemData because it shares the component's name). Shows when (relative,
 // the absolute time as tooltip), the mode tag, my position and two mini cards, my net (+/−, tabular, never a currency
-// sign), a small "Bots" mark when bots sat in, and the favourite star. The row opens V-02 (`/history#h=<id>`, not a
+// sign; in BB against that hand's own big blind), a small "Bots" mark when bots sat in, and the favourite star. The row opens V-02 (`/history#h=<id>`, not a
 // secret — the id is local to this browser); the star is a separate button next to it so the two never nest.
 import { Bot, Star } from 'lucide-react';
 import { Link } from 'react-router';
 import type { HandListItem as HandListItemData } from '@/storage';
 import { PlayingCard } from '../cards/PlayingCard';
 import { useI18n } from '../i18n/useT';
-import { formatDelta } from '../table/format';
+import { useChipFormat } from '../table/chips';
 import { Badge } from '../ui/Badge';
 import { IconButton } from '../ui/IconButton';
 import { Tooltip } from '../ui/Tooltip';
@@ -26,6 +26,7 @@ export interface HandListItemProps {
 
 export function HandListItem({ item, now, onFavorite, testId }: HandListItemProps) {
   const { t, lang } = useI18n();
+  const chips = useChipFormat(item.bigBlind);
   const net = item.myNet;
   return (
     <div className="flex items-center gap-2 rounded-md border border-border bg-surface pr-1" data-testid={testId} data-hand-id={item.id}>
@@ -41,7 +42,7 @@ export function HandListItem({ item, now, onFavorite, testId }: HandListItemProp
             <PlayingCard card={item.myCards[1]} size="mini" />
           </span>
         ) : null}
-        {net !== null ? <span className={`num text-body font-semibold ${net > 0 ? 'text-good' : net < 0 ? 'text-critical' : 'text-muted-foreground'}`}>{formatDelta(net, lang)}</span> : null}
+        {net !== null ? <span className={`num text-body font-semibold ${net > 0 ? 'text-good' : net < 0 ? 'text-critical' : 'text-muted-foreground'}`}>{chips.delta(net)}</span> : null}
         {item.botCount > 0 ? (
           <span className="inline-flex items-center gap-1 text-micro text-muted-foreground">
             <Bot aria-hidden="true" width={14} height={14} />

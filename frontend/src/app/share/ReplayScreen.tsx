@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { replayFrames, type HandRecordV1, type ReplayFrame } from '@checky/engine/record';
 import { decodeShare } from '@/share';
+import { SoundButton } from '../audio/SoundButton';
 import { Logo } from '../brand/Logo';
 import { useI18n } from '../i18n/useT';
 import { outcomesFromRecord } from '../reveal/format';
@@ -30,6 +31,7 @@ import type { ReviewServices } from '../review/services';
 import { useReplay } from '../review/useReplay';
 import { bootDestination, REPLAY_KEY } from '../shell/boot';
 import { useServices } from '../shell/ServicesProvider';
+import { BigBlindProvider } from '../table/chips';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Skeleton } from '../ui/Skeleton';
@@ -159,17 +161,20 @@ export default function ReplayScreen() {
           <Link to="/app" aria-label={t('brand.name')} className="inline-flex min-h-11 items-center rounded-sm">
             <Logo variant="lockup" height={24} />
           </Link>
-          {/* 36 px drawn like Button sm, plus a ::before hit extension to 44 px inside the 48 / 56 px header
-              (accessibility.md §5, w5-r3-design-pre §12.1 ⑥). The same rule as Button sm (w5-r4-design-pre §3.3): 4 px
-              past the visible border box. The ::before is laid out from the padding box, inside this link's 1 px border,
-              so the extension is 5 px: 34 + 10 = 44. FS-RPL-6: H-01 offers both host and join. */}
-          <Link
-            to="/app"
-            className="relative inline-flex min-h-9 items-center rounded-md border border-border-strong px-3 text-small font-semibold text-foreground before:absolute before:inset-x-0 before:-inset-y-1.25"
-            data-testid="SH-02.topFriends"
-          >
-            {t('replay.end.friends')}
-          </Link>
+          <div className="flex items-center gap-2">
+            <SoundButton testId="SH-02.sound" />
+            {/* 36 px drawn like Button sm, plus a ::before hit extension to 44 px inside the 48 / 56 px header
+                (accessibility.md §5, w5-r3-design-pre §12.1 ⑥). The same rule as Button sm (w5-r4-design-pre §3.3): 4 px
+                past the visible border box. The ::before is laid out from the padding box, inside this link's 1 px border,
+                so the extension is 5 px: 34 + 10 = 44. FS-RPL-6: H-01 offers both host and join. */}
+            <Link
+              to="/app"
+              className="relative inline-flex min-h-9 items-center rounded-md border border-border-strong px-3 text-small font-semibold text-foreground before:absolute before:inset-x-0 before:-inset-y-1.25"
+              data-testid="SH-02.topFriends"
+            >
+              {t('replay.end.friends')}
+            </Link>
+          </div>
         </div>
       </header>
       <main className="motion-fade-in mx-auto flex w-full max-w-app flex-1 flex-col gap-4 px-4 py-6 md:px-6">
@@ -179,7 +184,9 @@ export default function ReplayScreen() {
             <Skeleton className="aspect-video w-full" />
           </div>
         ) : ready.ok ? (
-          <SharedReplay key={ready.record.id} record={ready.record} frames={ready.frames} />
+          <BigBlindProvider bigBlind={ready.record.table.bb}>
+            <SharedReplay key={ready.record.id} record={ready.record} frames={ready.frames} />
+          </BigBlindProvider>
         ) : (
           <LinkErrorScreen code={ready.code} />
         )}

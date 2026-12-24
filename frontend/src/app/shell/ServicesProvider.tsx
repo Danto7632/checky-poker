@@ -1,5 +1,6 @@
 // App-wide state that outlives routes: the composition services, the local profile, the UI language and storage
-// issues. Wraps I18nProvider so every screen gets `t` in the current language.
+// issues. Wraps I18nProvider so every screen gets `t` in the current language, and PreferencesProvider for the sound
+// and chip-unit preferences.
 //
 // Language rules (A-STO-LANG, D-A1): the boot language is storage.lang.get() ?? browser language; switching
 // (G-01, TopBar, S-01) writes through profile.save({..., lang}) when a profile exists (storage updates cp.lang.v1
@@ -16,6 +17,7 @@ import type { LocalProfile, StorageIssue } from '@/storage';
 import type { AppServices } from '../composition';
 import { resolveLang } from '../i18n/lang';
 import { I18nProvider } from '../i18n/useT';
+import { PreferencesProvider } from './preferences';
 
 interface ServicesValue {
   services: AppServices;
@@ -124,7 +126,9 @@ export function ServicesProvider({ services, children }: { services: AppServices
   );
   return (
     <ServicesContext.Provider value={value}>
-      <I18nProvider lang={lang}>{children}</I18nProvider>
+      <PreferencesProvider store={storage.settings}>
+        <I18nProvider lang={lang}>{children}</I18nProvider>
+      </PreferencesProvider>
     </ServicesContext.Provider>
   );
 }

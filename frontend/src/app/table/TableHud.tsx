@@ -9,12 +9,18 @@
 //                speak for those states. Then chat (< 1024 only, with its
 //                unread badge, "9+" at most — the side panel shows chat from 1024) + menu. No pause control here
 //                for the host either (ui-spec pause table: the dot owns this place; the slot pill and the menu pause).
+// Every table then has the mute button and the chips / BB toggle before the menu. To make room for them below 768 the
+// room chip shows only the blinds (the code is in the menu's invite) and, in a friend room below 480, Leave keeps its
+// icon and loses its word (it stays in the accessible name).
 // No refill button (R0-L25).
 import { ArrowLeft, Menu, MessageCircle } from 'lucide-react';
 import type { PlayerView } from '@checky/engine/protocol';
+import { SoundButton } from '../audio/SoundButton';
 import { useI18n } from '../i18n/useT';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
+import { useMinWidth } from '../ui/useMinWidth';
+import { UnitButton } from './chips';
 import { formatChips, mustRefill } from './format';
 import { PauseControl } from './PauseControl';
 import { useTableActions } from './TableActionsContext';
@@ -35,26 +41,28 @@ export interface HudFriend {
   chat: { unread: number; onOpen: () => void };
 }
 
-const CHIP = 'num truncate rounded-pill border border-border px-3 py-1 text-small text-muted-foreground';
+const CHIP = 'num truncate rounded-pill border border-border px-3 py-1 text-small text-muted-foreground max-xs:px-1.5';
 
 export function TableHud({ view, onOpenMenu, friend = null }: { view: PlayerView; onOpenMenu: () => void; friend?: HudFriend | null }) {
   const { t, lang } = useI18n();
   const actions = useTableActions();
   const sb = formatChips(view.room.settings.sb, lang);
   const bb = formatChips(view.room.settings.bb, lang);
+  const wide = useMinWidth(768);
+  const room = t('table.roomChip', { sb, bb, code: friend?.code ?? '—' });
   const unread = friend?.chat.unread ?? 0;
   return (
     <header className="z-(--z-hud) flex h-12 items-center justify-between gap-2 border-b border-border bg-background px-2 md:h-14 md:gap-4 md:px-4">
-      <Button variant="ghost" size="sm" icon={<ArrowLeft aria-hidden="true" width={20} height={20} />} onClick={actions.requestLeave} data-testid="T-01.leave">
-        {t('table.leave')}
+      <Button variant="ghost" size="sm" className="shrink-0 whitespace-nowrap" icon={<ArrowLeft aria-hidden="true" width={20} height={20} />} onClick={actions.requestLeave} data-testid="T-01.leave">
+        <span className={friend === null ? undefined : 'sr-only xs:not-sr-only'}>{t('table.leave')}</span>
       </Button>
       {friend === null ? (
         <span className={CHIP} data-testid="T-01.roomChip">
-          {t('table.roomChip.practice', { sb, bb })}
+          {wide ? t('table.roomChip.practice', { sb, bb }) : `${sb}/${bb}`}
         </span>
       ) : (
-        <button type="button" onClick={onOpenMenu} className={`${CHIP} min-h-11 hover:text-foreground`} data-testid="T-01.roomChip">
-          {t('table.roomChip', { sb, bb, code: friend.code ?? '—' })}
+        <button type="button" onClick={onOpenMenu} aria-label={room} className={`${CHIP} min-h-11 hover:text-foreground`} data-testid="T-01.roomChip">
+          {wide ? room : `${sb}/${bb}`}
         </button>
       )}
       <div className="flex items-center gap-1 md:gap-2">
@@ -81,6 +89,8 @@ export function TableHud({ view, onOpenMenu, friend = null }: { view: PlayerView
             </span>
           </>
         )}
+        <SoundButton testId="T-01.sound" />
+        <UnitButton testId="T-01.unit" />
         <IconButton label={t('table.menu.open')} icon={<Menu width={20} height={20} />} onClick={onOpenMenu} data-testid="T-01.menu" />
       </div>
     </header>

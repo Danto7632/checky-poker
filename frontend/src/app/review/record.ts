@@ -13,6 +13,7 @@
 //   pot         design-pre §7.3: while the street is not COMPLETE, settled pots + bets in front (the live potTotal
 //               display sum); the COMPLETE frame has no pot (its chips are already in endStacks)
 import type { ActionLogEntry, HandRecordV1, ReplayFrame } from '@checky/engine/record';
+import type { MotionView } from '../table/diff-views';
 
 export const isBlind = (a: Pick<ActionLogEntry, 'type'>): boolean => a.type === 'post_sb' || a.type === 'post_bb';
 
@@ -68,6 +69,25 @@ export function prevStreetFrame(frames: readonly ReplayFrame[], i: number): numb
 export function stepDelay(next: ReplayFrame, speed: 1 | 2): number {
   const ms = 900 + (next.thought !== null ? 1200 : 0) + (next.action === null ? 600 : 0);
   return ms / speed;
+}
+
+/** How many of the record's actions the table on this frame has seen (a deal frame has no action of its own). */
+function actionsShown(record: Pick<HandRecordV1, 'actions'>, frame: ReplayFrame): number {
+  if (frame.action !== null) return frame.action.i + 1;
+  if (frame.street === 'COMPLETE') return record.actions.length;
+  if (frame.board.length === 0) return 0; // frame 0, before the blinds
+  const cards: Partial<Record<ActionLogEntry['street'], number>> = { PREFLOP: 0, FLOP: 3, TURN: 4, RIVER: 5 };
+  return record.actions.filter((a) => (cards[a.street] ?? 0) < frame.board.length).length;
+}
+
+/** What TableMotion compares: one step forward plays the live table's motion, any other move just shows the frame. */
+export function motionView(record: HandRecordV1, frame: ReplayFrame): MotionView {
+  return {
+    me: { seat: record.me.seat },
+    hand: { handId: record.handId, street: frame.street, board: frame.board, buttonSeat: record.table.buttonSeat, pots: frame.pots, actions: record.actions.slice(0, actionsShown(record, frame)) },
+    seats: record.seats.map((s) => ({ seat: s.seat, occupant: { name: s.name, kind: s.kind, inHand: { bet: frame.seats.find((x) => x.seat === s.seat)?.bet ?? 0 } } })),
+    result: frame.street === 'COMPLETE' ? { pots: record.pots } : null,
+  };
 }
 
 /** The pot FeltCentre shows on a frame, or null on the COMPLETE frame (design-pre §7.3). */

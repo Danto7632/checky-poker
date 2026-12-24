@@ -14,6 +14,7 @@ import type { ActionLogEntry, HandRecordV1 } from '@checky/engine/record';
 import { countKey } from '../i18n/plural';
 import { useI18n } from '../i18n/useT';
 import { decisionText, streetLabel } from '../reveal/format';
+import { useChipFormat } from '../table/chips';
 import { formatInt } from '../table/format';
 import { Badge } from '../ui/Badge';
 import { CalcGrid } from './CalcGrid';
@@ -75,13 +76,14 @@ export interface DecisionPanelProps {
 
 export function DecisionPanel({ record, decision, heading, compute, screen, children = null }: DecisionPanelProps) {
   const { t, lang } = useI18n();
+  const chips = useChipFormat();
   const metrics = useDecisionMetrics(record, decision.i, compute);
   const street = (streetLabel(decision.street, t) ?? '').toLocaleLowerCase(lang);
   const ready = metrics !== null && metrics !== 'hidden' ? metrics : null;
   return (
     <section aria-labelledby={`${screen}-decision`} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4" data-testid={`${screen}.decisionPanel`}>
       <h2 id={`${screen}-decision`} className="text-body font-semibold">
-        {t(heading, { action: decisionText(decision.type, decision.to, t, lang), street })}
+        {t(heading, { action: decisionText(decision.type, decision.to, t, chips), street })}
       </h2>
       {ready !== null ? <VerdictTag verdict={ready.verdict} testId={`${screen}.verdict`} /> : null}
       <CalcGrid metrics={metrics} testId={`${screen}.calcGrid`} />

@@ -1,5 +1,17 @@
 {
-  "_doc": "License texts that are not in node_modules, for THIRD-PARTY-LICENSES.txt (scripts/third-party-licenses.mjs). Texts are verbatim copies (line endings normalized). `missing`: installed packages published without a license file, by exact version. `embedded`: packages another package ships pre-bundled inside its own file, for one exact version of it. The build fails when a version here differs from the installed one: check the text or the list again, then update it.",
+  "_doc": "License texts that are not in node_modules, for THIRD-PARTY-LICENSES.txt (scripts/third-party-licenses.mjs). Texts are verbatim copies (line endings normalized). `missing`: installed packages published without a license file, by exact version. `embedded`: packages another package ships pre-bundled inside its own file, for one exact version of it. The build fails when a version here differs from the installed one: check the text or the list again, then update it. `sounds`: files in public/sound whose license requires a credit; sha256 is the file the credit was checked for.",
+  "sounds": [
+    {
+      "file": "sound/victory.mp3",
+      "sha256": "775702632283040d2fae61a9afa7ac14514b63cf55c53207e11a683e3f4fce43",
+      "title": "Magic Wand Noise",
+      "author": "Mike Koenig",
+      "source": "https://soundbible.com/474-Magic-Wand-Noise.html",
+      "license": "Creative Commons Attribution 3.0 (CC BY 3.0)",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+      "changes": "none"
+    }
+  ],
   "missing": [
     {
       "file": "radix-ui.txt",
