@@ -96,3 +96,40 @@ test('TC-SCOPE-1 no sign-up, store, purchase or ranking entry on any screen', as
   }
   expect(p.foreign()).toEqual([]);
 });
+
+test('TC-PREF-1 sound asks for a file only after a gesture and never while muted; BB and mute survive a reload', async ({ browser }) => {
+  const p = await person(browser);
+  await onboard(p, 'Mina');
+  const asked = () => p.log.requests.filter((r) => r.url.includes('/sound/')).length;
+  const mute = p.page.getByRole('button', { name: 'Mute sound' });
+  const deal = async () => {
+    await p.t('PR-01.turnNone').click();
+    await p.t('PR-01.dealIn').click();
+    await expect(p.t('T-01.holeCards')).toBeVisible();
+  };
+  await p.go('/practice');
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  let mark = asked();
+  await sleep(700);
+  expect(asked()).toBe(mark);
+  await p.t('PR-01.bots5').click();
+  await expect.poll(asked).toBeGreaterThan(mark);
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await deal();
+  await p.t('T-01.unit').click();
+  await expect(p.t('T-01.pot')).toContainText('BB');
+  await expect(p.page.locator('[data-testid^="T-01.seatStack"]').first()).toContainText('BB');
+  // The choices are written after they show; a reload reads what was written.
+  await expect.poll(async () => { const v = (await store(p.page, 'settings'))[0]?.values; return [v?.muted, v?.chipUnit]; }).toEqual([true, 'bb']);
+  await p.go('/practice');
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  mark = asked();
+  await deal();
+  await expect(p.t('T-01.pot')).toContainText('BB');
+  await sleep(1500); // the deal has landed: with sound on, every effect file would have been asked for by now
+  expect(asked()).toBe(mark);
+  expect(p.foreign()).toEqual([]);
+  expect(p.log.errors).toEqual([]);
+  expect(await p.page.evaluate(() => window.__csp)).toEqual([]);
+});

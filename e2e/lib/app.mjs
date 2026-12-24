@@ -14,6 +14,7 @@ export const tid = (id) => `[data-testid="${id}"]`;
 let owner = '';
 const open = [];
 const STATIC = new Set(['document', 'script', 'stylesheet', 'image', 'font', 'manifest', 'other']);
+const SOUNDS = new Set(['/sound/bgm.mp3', '/sound/card-place.m4a', '/sound/card-slide.m4a', '/sound/victory.mp3']);
 
 export async function person(browser, { base = RELEASE, hooks = null, ...ctx } = {}) {
   const context = await browser.newContext(ctx);
@@ -41,8 +42,8 @@ export async function person(browser, { base = RELEASE, hooks = null, ...ctx } =
     context, page, log, base,
     t: (id) => page.locator(tid(id)),
     go: (path) => page.goto(base + path),
-    /** Requests that are not same-origin static files. */
-    foreign: () => log.requests.filter((r) => !r.url.startsWith(base) || !STATIC.has(r.type) && !r.url.includes('/demo/')).map((r) => `${r.type} ${r.method} ${r.url}`),
+    /** Requests that are not same-origin static files. The four sound files are named one by one: any other media request counts. */
+    foreign: () => log.requests.filter((r) => !r.url.startsWith(base) || !STATIC.has(r.type) && !r.url.includes('/demo/') && !SOUNDS.has(r.url.slice(base.length))).map((r) => `${r.type} ${r.method} ${r.url}`),
     close: () => context.close(),
   };
 }
