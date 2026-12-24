@@ -123,7 +123,7 @@ describe.each([
     await filled(storage, d);
     const items = [...(await storage.hands.list({})).items, ...(await storage.hands.list({ mode: 'arena' })).items];
     for (const item of items) {
-      expect(Object.keys(item).sort()).toEqual(['botCount', 'favorite', 'id', 'mode', 'myCards', 'myNet', 'myPosition', 'playedAt']);
+      expect(Object.keys(item).sort()).toEqual(['bigBlind', 'botCount', 'favorite', 'id', 'mode', 'myCards', 'myNet', 'myPosition', 'playedAt']);
       expect(typeof item.favorite).toBe('boolean');
       expect(item.favorite).toBe(d.favs.includes(item.id));
       expect(collectCardLeaks(item, d.seen.get(item.id)!)).toEqual([]);

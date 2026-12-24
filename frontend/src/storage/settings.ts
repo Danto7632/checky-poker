@@ -27,6 +27,10 @@ export function assertNoForbiddenFields(values: unknown, path = 'values'): void 
 export function defaultSettings(): AppSettings {
   return {
     sound: false,
+    musicVolume: 40,
+    effectsVolume: 100,
+    muted: false,
+    chipUnit: 'chips',
     liveEquityPractice: defaults.DV27.practice,
     lastRoomSettings: null,
     lastPracticeBots: null,
@@ -58,6 +62,15 @@ export function normalizeSettings(stored: unknown): AppSettings {
 
 export function createSettingsStore(backend: () => Promise<Backend>): SettingsStore {
   const read = async (): Promise<AppSettings> => normalizeSettings((await (await backend()).get('settings', 'app'))?.values);
+  const write = async (partial: Partial<AppSettings>): Promise<AppSettings> => {
+    const next: AppSettings = { ...(await read()), ...partial };
+    assertNoForbiddenFields(next);
+    await (await backend()).put('settings', { key: 'app', values: next });
+    return next;
+  };
+  // A patch reads the whole row and writes it back, so two at once (a volume drag while "Deal me in" stores the bots)
+  // would lose one. They run one after another; a failed one does not stop the next.
+  let tail: Promise<unknown> = Promise.resolve();
   return {
     get: read,
     async patch(partial) {
@@ -65,10 +78,9 @@ export function createSettingsStore(backend: () => Promise<Backend>): SettingsSt
       for (const k of Object.keys(partial)) {
         if (!KNOWN.includes(k)) throw new TypeError(`unknown settings field ${k}`);
       }
-      const next: AppSettings = { ...(await read()), ...partial };
-      assertNoForbiddenFields(next);
-      await (await backend()).put('settings', { key: 'app', values: next });
-      return next;
+      const run = tail.then(() => write(partial));
+      tail = run.catch(() => undefined);
+      return run;
     },
   };
 }

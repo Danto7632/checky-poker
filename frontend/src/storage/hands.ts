@@ -26,6 +26,7 @@ function toItem(row: HandRow): HandListItem {
     myPosition: row.summary.myPosition,
     myCards: row.summary.myCards,
     myNet: row.summary.myNet,
+    bigBlind: row.body.table.bb, // from the record, not the summary: rows stored before 1.0.4-p10 have no such field
     botCount: row.summary.botCount,
   };
 }

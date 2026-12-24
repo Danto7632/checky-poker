@@ -423,8 +423,16 @@ function checkBotSpec(v: unknown, path: string): void {
 export function checkSettingValue(key: keyof AppSettings, v: unknown, path = `settings.${key}`): void {
   switch (key) {
     case 'sound':
+    case 'muted':
     case 'liveEquityPractice':
       need(typeof v === 'boolean', path);
+      return;
+    case 'musicVolume':
+    case 'effectsVolume':
+      need(isInt(v, 0, 100), path);
+      return;
+    case 'chipUnit':
+      need(v === 'chips' || v === 'bb', path);
       return;
     case 'llmCap':
       need(isLlmCap(v), path);
@@ -442,7 +450,18 @@ export function checkSettingValue(key: keyof AppSettings, v: unknown, path = `se
   }
 }
 
-export const SETTING_KEYS: readonly (keyof AppSettings)[] = ['sound', 'liveEquityPractice', 'lastRoomSettings', 'lastPracticeBots', 'providerModels', 'llmCap'];
+export const SETTING_KEYS: readonly (keyof AppSettings)[] = [
+  'sound',
+  'musicVolume',
+  'effectsVolume',
+  'muted',
+  'chipUnit',
+  'liveEquityPractice',
+  'lastRoomSettings',
+  'lastPracticeBots',
+  'providerModels',
+  'llmCap',
+];
 
 // ponytail: llmCap is read as 1..DV10 (300, the default) because nothing stores a raised cap today (the host raises
 // it per room, A-AI-BOT cap_rule) and a file from someone else must not lift a cost cap; widen the upper bound to the

@@ -22,7 +22,19 @@ export interface LocalProfile {
 }
 
 export interface AppSettings {
+  /**
+   * Unused since 1.0.4-p10. Every row saved before then holds `false` without the player ever having seen a switch, so
+   * reading it would keep them silent. Still accepted, so older files import.
+   */
   sound: boolean;
+  /** 0..100, whole numbers. */
+  musicVolume: number;
+  /** 0..100, whole numbers. */
+  effectsVolume: number;
+  /** Silences music and effects; the two volumes keep their values. */
+  muted: boolean;
+  /** Unit of the chip amounts on the table, in replays and in the history. */
+  chipUnit: 'chips' | 'bb';
   liveEquityPractice: boolean;
   lastRoomSettings: RoomSettings | null;
   lastPracticeBots: BotSpec[] | null;
@@ -37,6 +49,8 @@ export interface HandListItem {
   myPosition: string | null;
   myCards: [Card, Card] | null;
   myNet: number | null;
+  /** The hand's own big blind, so its net can be shown in BB. */
+  bigBlind: number;
   favorite: boolean;
   botCount: number;
 }

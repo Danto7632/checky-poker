@@ -44,7 +44,9 @@ describe('R3-L3 settings: unknown keys and an out-of-range llmCap are left out a
     const report = await storage.importAll(fileOf(text));
     expect(report).toEqual({ added: 1, skippedDuplicate: 0, profileApplied: false, settingsApplied: true, skippedSettings: 4 });
     expect((await storage.settings.get()).sound).toBe(true);
-    expect(Object.keys(await rawSettings(indexedDB)).sort()).toEqual(['lastPracticeBots', 'lastRoomSettings', 'liveEquityPractice', 'llmCap', 'providerModels', 'sound']);
+    expect(Object.keys(await rawSettings(indexedDB)).sort()).toEqual(
+      ['chipUnit', 'effectsVolume', 'lastPracticeBots', 'lastRoomSettings', 'liveEquityPractice', 'llmCap', 'musicVolume', 'muted', 'providerModels', 'sound'],
+    );
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
@@ -83,6 +85,38 @@ describe('R3-L3 settings: unknown keys and an out-of-range llmCap are left out a
 
   it('a known key with a wrong value still refuses the file (only unknown keys and llmCap are lenient)', async () => {
     await expect(fresh().importAll(fileOf(fileWith({ settings: { sound: 'yes' } })))).rejects.toMatchObject({ code: 'E-STO-IMPORT-CORRUPT', cause: { path: 'settings.sound' } });
+  });
+});
+
+describe('sound and chip unit (1.0.4-p10)', () => {
+  // What every build before p10 exported: `sound: false` was written without the player ever seeing a switch.
+  const OLD = { sound: false, liveEquityPractice: false, lastRoomSettings: null, lastPracticeBots: null, providerModels: {}, llmCap: 300 };
+  const DEFAULTS = { musicVolume: 40, effectsVolume: 100, muted: false, chipUnit: 'chips' };
+
+  it('a file from before them imports; the new keys get their defaults and the old `sound: false` does not mute', async () => {
+    const storage = fresh();
+    expect(await storage.importAll(fileOf(fileWith({ settings: OLD })))).toMatchObject({ settingsApplied: true, skippedSettings: 0 });
+    expect(await storage.settings.get()).toEqual({ ...OLD, ...DEFAULTS });
+  });
+
+  it.each([
+    ['musicVolume', 101],
+    ['musicVolume', 12.5],
+    ['effectsVolume', -1],
+    ['effectsVolume', '100'],
+    ['muted', 1],
+    ['chipUnit', 'BB'],
+  ])('%s: %j refuses the file, and a stored one reads as the default', async (key, value) => {
+    const storage = fresh();
+    await expect(storage.importAll(fileOf(fileWith({ settings: { [key]: value } })))).rejects.toMatchObject({ code: 'E-STO-IMPORT-CORRUPT', cause: { path: `settings.${key}` } });
+    await storage.settings.patch({ [key]: value } as never);
+    expect(await storage.settings.get()).toMatchObject(DEFAULTS);
+  });
+
+  it.each([{ musicVolume: 0, effectsVolume: 100, muted: true, chipUnit: 'bb' }])('valid values apply: %o', async (settings) => {
+    const storage = fresh();
+    await storage.importAll(fileOf(fileWith({ settings })));
+    expect(await storage.settings.get()).toMatchObject(settings);
   });
 });
 

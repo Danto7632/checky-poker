@@ -28,6 +28,10 @@ function records120(): HandRecordV1[] {
 
 const SETTINGS: Partial<AppSettings> = {
   sound: true,
+  musicVolume: 15,
+  effectsVolume: 0,
+  muted: true,
+  chipUnit: 'bb',
   liveEquityPractice: false,
   llmCap: 120,
   providerModels: { anthropic: 'claude-haiku-5-5', openai: 'gpt-5-mini' },

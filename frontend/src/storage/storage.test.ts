@@ -236,7 +236,7 @@ describe('settings (D-P9)', () => {
   it('first value is the AppSettings default (sound false, no localEndpoint)', async () => {
     const { storage } = fresh();
     const s = await storage.settings.get();
-    expect(s).toEqual({ sound: false, liveEquityPractice: true, lastRoomSettings: null, lastPracticeBots: null, providerModels: {}, llmCap: 300 });
+    expect(s).toEqual({ sound: false, musicVolume: 40, effectsVolume: 100, muted: false, chipUnit: 'chips', liveEquityPractice: true, lastRoomSettings: null, lastPracticeBots: null, providerModels: {}, llmCap: 300 });
     expect('localEndpoint' in s).toBe(false);
   });
 
@@ -248,6 +248,12 @@ describe('settings (D-P9)', () => {
     await expect(storage.settings.patch({ nope: 1 } as never)).rejects.toBeInstanceOf(TypeError);
     const again = createStorage({ indexedDB, localStorage });
     expect((await again.settings.get()).sound).toBe(true);
+  });
+
+  it('patches made at the same time all stay (each one rewrites the whole row)', async () => {
+    const { storage } = fresh();
+    await Promise.all([storage.settings.patch({ musicVolume: 10 }), storage.settings.patch({ llmCap: 50 }), storage.settings.patch({ apiKey: 'x' } as never).catch(() => undefined), storage.settings.patch({ muted: true })]);
+    expect(await storage.settings.get()).toMatchObject({ musicVolume: 10, llmCap: 50, muted: true });
   });
 
   it('assertNoForbiddenFields checks everything under values, nested and in arrays', () => {
@@ -274,7 +280,7 @@ describe('hands (R0: put/get/list/count)', () => {
     expect(await storage.hands.get('missing')).toBeNull();
     const p1 = await storage.hands.list({ limit: 3 });
     expect(p1.items.map((x) => x.id)).toEqual(['h6', 'h5', 'h4']);
-    expect(p1.items[0]).toEqual({ id: 'h6', playedAt: '2026-11-01T10:00:06.000Z', mode: 'practice', myPosition: 'BTN/SB', myCards: ['As', 'Kd'], myNet: -50, favorite: false, botCount: 1 });
+    expect(p1.items[0]).toEqual({ id: 'h6', playedAt: '2026-11-01T10:00:06.000Z', mode: 'practice', myPosition: 'BTN/SB', myCards: ['As', 'Kd'], myNet: -50, bigBlind: 100, favorite: false, botCount: 1 });
     const p2 = await storage.hands.list({ limit: 3, cursor: p1.next! });
     expect(p2.items.map((x) => x.id)).toEqual(['hz', 'h3', 'h2']);
     const p3 = await storage.hands.list({ limit: 3, cursor: p2.next! });
