@@ -12,7 +12,7 @@ import { advanceRunout } from '../../src/hand/runout';
 import type { HandState } from '../../src/hand/state';
 import { projectView } from '../../src/projection/project';
 import * as recordApi from '../../src/record';
-import { RECORD_LIMITS, createRecordBuilder, rankCode, rankDetail, replayFrames, verifyReplay } from '../../src/record';
+import { RECORD_LIMITS, bestFive, createRecordBuilder, rankCode, rankDetail, replayFrames, verifyReplay } from '../../src/record';
 import type { HandRecordV1 } from '../../src/record';
 import type { ChatLine, EngineAction } from '../../src/protocol/view-types';
 import { createTable } from '../../src/table/reduce';
@@ -237,10 +237,27 @@ describe('rankCode / rankDetail (A-REC-RANK)', () => {
   });
 });
 
+describe('bestFive (the cards a showdown or a replay marks)', () => {
+  it('fewer than 5 cards -> null; else five of the given cards that make the same hand', () => {
+    expect(bestFive(['As', 'Kd', 'Qh', 'Jc'])).toBeNull();
+    const cases: [string[], string[]][] = [
+      [['As', 'Ad', '9h', '9c', '2s', 'Ks', '3d'], ['As', 'Ad', '9h', '9c', 'Ks']],
+      [['Ah', '9h', '7h', '4h', '2h', 'Kd', 'Kc'], ['Ah', '9h', '7h', '4h', '2h']],
+      [['Ah', '2c', '3d', '4s', '5h', 'Kd', 'Kc'], ['Ah', '2c', '3d', '4s', '5h']],
+      [['7s', '7d', '7h', 'Ac', 'As', '2d', '3c'], ['7s', '7d', '7h', 'Ac', 'As']],
+    ];
+    for (const [cards, best] of cases) {
+      const five = bestFive(cards as never)!;
+      expect([...five].sort()).toEqual([...best].sort());
+      expect(rankDetail(five)).toEqual(rankDetail(cards as never));
+    }
+  });
+});
+
 describe('record API surface takes no TableState or HandState', () => {
   it('exports only view/record-based functions', () => {
     expect(Object.keys(recordApi).filter((k) => typeof (recordApi as Record<string, unknown>)[k] === 'function').sort()).toEqual(
-      ['createRecordBuilder', 'hasInvisibleText', 'rankCode', 'rankDetail', 'replayFrames', 'stripInvisibleText', 'summarizeRecord', 'upgradeRecord', 'verifyReplay'].sort(),
+      ['bestFive', 'createRecordBuilder', 'hasInvisibleText', 'rankCode', 'rankDetail', 'replayFrames', 'stripInvisibleText', 'summarizeRecord', 'upgradeRecord', 'verifyReplay'].sort(),
     );
     type Takes<F> = F extends (a: infer A, ...rest: never[]) => unknown ? A : never;
     type NotState<A> = [A] extends [HandState | TableState] ? false : true;

@@ -19,4 +19,4 @@ export { upgradeRecord } from './upgrade';
 export { createRecordBuilder } from './builder';
 export type { RecordBuilder } from './builder';
 export { replayFrames, verifyReplay } from './replay';
-export { rankCode, rankDetail } from './rank';
+export { bestFive, rankCode, rankDetail } from './rank';
