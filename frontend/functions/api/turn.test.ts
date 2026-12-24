@@ -146,6 +146,18 @@ async function run(w: ReturnType<typeof world>, req: Request = request(), env: E
   return { res, text, body: JSON.parse(text) as { iceServers: { urls: string[]; username: string; credential: string }[]; reason?: string } };
 }
 
+/**
+ * A refused request whose lookup missed the cache: the credential was requested next to the usage query (one call, no
+ * retry) and dropped. It must not be in the answer or in any log line.
+ */
+function expectDropped(w: ReturnType<typeof world>, text: string): void {
+  expect(w.issueCalls()).toHaveLength(1);
+  for (const secret of Object.values(CRED)) {
+    expect(text).not.toContain(secret);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(secret);
+  }
+}
+
 /** A fetch answer that never settles until its AbortSignal fires (like a real fetch), then rejects with the reason. */
 const hang: Upstream = (init) =>
   new Promise((_, reject) => {
@@ -345,7 +357,7 @@ describe('usage query: request shape', () => {
   });
 });
 
-describe("503 usage_unknown: fail-closed, no issue call, the 'unknown' marker cached for 15 s", () => {
+describe("503 usage_unknown: fail-closed, the early credential dropped, the 'unknown' marker cached for 15 s", () => {
   const bad: [string, () => Promise<Response>][] = [
     ['HTTP 500', () => Promise.resolve(answer(500, usageBody(0)))],
     ['HTTP 401 (token without Account Analytics)', () => Promise.resolve(answer(401, { errors: [{ message: 'unauthorized' }] }))],
@@ -375,10 +387,10 @@ describe("503 usage_unknown: fail-closed, no issue call, the 'unknown' marker ca
   it.each(bad)('%s', async (_name, usage) => {
     const cache = memoryCache();
     const w = world({ usage, cache });
-    const { res, body } = await run(w);
+    const { res, body, text } = await run(w);
     expect(res.status).toBe(503);
     expect(body).toEqual({ iceServers: [], reason: 'usage_unknown' });
-    expect(w.issueCalls()).toHaveLength(0);
+    expectDropped(w, text);
     // The marker, never a figure: the next 15 s answer without GraphQL (see "'unknown' marker" below).
     expect(w.pending).toHaveLength(2); // the shared lookup (R1-L29), then the marker put
     await Promise.all(w.pending);
@@ -389,7 +401,7 @@ describe("503 usage_unknown: fail-closed, no issue call, the 'unknown' marker ca
     expect(await stored.clone().text()).toBe(`unknown:${NOW}`);
   });
 
-  it('timeout: AbortSignal.timeout(1200) aborts a hanging query -> usage_unknown', async () => {
+  it('timeout: AbortSignal.timeout(2000) aborts a hanging query -> usage_unknown', async () => {
     const timers: { ms: number; ctrl: AbortController }[] = [];
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
       const ctrl = new AbortController();
@@ -398,13 +410,14 @@ describe("503 usage_unknown: fail-closed, no issue call, the 'unknown' marker ca
     });
     const w = world({ usage: hang });
     const pending = handleTurn(request(), ENV, w.deps);
-    await vi.waitFor(() => expect(timers).toHaveLength(1));
-    expect(timers[0]?.ms).toBe(1200);
+    await vi.waitFor(() => expect(timers).toHaveLength(2));
+    expect(timers.map((t) => t.ms)).toEqual([2000, 1000]); // the usage query, and the issue call next to it
     timers[0]?.ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError'));
     const res = await pending;
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ iceServers: [], reason: 'usage_unknown' });
-    expect(w.issueCalls()).toHaveLength(0);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ iceServers: [], reason: 'usage_unknown' });
+    expectDropped(w, text);
   });
 
   it('log line: status for a non-2xx answer; nothing else', async () => {
@@ -431,16 +444,16 @@ describe('cap: 500,000,000,000 bytes this UTC month, every TURN key on the accou
   // TURN_KEY_ID even if the exact-string check in "usage query: request shape" were loosened (R1-L31).
   it('two keys are summed: an old key at 300 GB and a new one at 200 GB close the cap together', async () => {
     const w = world({ usage: groupsByKey({ 'old-key': 300_000_000_000, [ENV.TURN_KEY_ID]: '200000000000' }) });
-    const { body } = await run(w);
+    const { body, text } = await run(w);
     expect(body).toEqual({ iceServers: [], reason: 'cap_reached' });
-    expect(w.issueCalls()).toHaveLength(0);
+    expectDropped(w, text);
   });
 
   it('R5: an old key at 900 GB and no group yet for the current key -> 503 cap_reached (a new key does not reopen the cap)', async () => {
     const w = world({ usage: groupsByKey({ 'old-key': 900_000_000_000 }) });
-    const { body } = await run(w);
+    const { body, text } = await run(w);
     expect(body).toEqual({ iceServers: [], reason: 'cap_reached' });
-    expect(w.issueCalls()).toHaveLength(0);
+    expectDropped(w, text);
     expect(JSON.parse(warn.mock.calls[0]?.[0] as string)).toEqual({ turn: 'cap_reached' });
   });
 
@@ -471,11 +484,11 @@ describe('cap: 500,000,000,000 bytes this UTC month, every TURN key on the accou
     ['99 groups reaching the cap', [...Array<number>(98).fill(1), CAP - 98], 503],
   ])('%s', async (_name, egress, status) => {
     const w = world({ usage: () => Promise.resolve(answer(200, usageBody(...egress))) });
-    const { res, body } = await run(w);
+    const { res, body, text } = await run(w);
     expect(res.status).toBe(status);
     if (status === 503) {
       expect(body).toEqual({ iceServers: [], reason: 'cap_reached' });
-      expect(w.issueCalls()).toHaveLength(0);
+      expectDropped(w, text);
       expect(JSON.parse(warn.mock.calls[0]?.[0] as string)).toEqual({ turn: 'cap_reached' });
     } else {
       expect(w.issueCalls()).toHaveLength(1);
@@ -660,7 +673,7 @@ describe("the 'unknown' marker (15 s) and the in-isolate single-flight (F-3)", (
       expect(body).toEqual({ iceServers: [], reason: 'usage_unknown' });
     }
     expect(w.usageCalls()).toHaveLength(1);
-    expect(w.issueCalls()).toHaveLength(0);
+    expect(w.issueCalls()).toHaveLength(1); // the first request's dropped one; a marker hit asks for none
     expect(w.pending).toHaveLength(6); // 5 shared lookups (R1-L29, one per request) + the first request's marker put
     await Promise.all(w.pending);
     expect(cache.put).toHaveBeenCalledTimes(1); // a marker hit does not rewrite (and so extend) the marker
@@ -768,7 +781,7 @@ describe("the 'unknown' marker (15 s) and the in-isolate single-flight (F-3)", (
     void handleTurn(request(), ENV, w.deps).then((r) => ended.push(r)); // joins the stuck lookup
     await vi.advanceTimersByTimeAsync(1_199); // 2,199 ms
     expect(ended).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(1); // 2,200 ms = USAGE_TIMEOUT_MS + 1,000
+    await vi.advanceTimersByTimeAsync(1); // 2,200 ms = USAGE_TIMEOUT_MS + 200
     expect(ended.map((r) => r.status)).toEqual([503, 503]);
     expect(await Promise.all(ended.map((r) => r.json()))).toEqual(Array(2).fill({ iceServers: [], reason: 'usage_unknown' }));
     expect(warn.mock.calls.map((args: unknown[]) => JSON.parse(args[0] as string) as unknown)).toEqual(Array(2).fill({ turn: 'usage_unknown' }));
@@ -784,6 +797,88 @@ describe("the 'unknown' marker (15 s) and the in-isolate single-flight (F-3)", (
     expect(cache.match).toHaveBeenCalledTimes(2);
     expect(w.issueCalls()).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(0); // a settled lookup clears its deadline timer
+  });
+});
+
+describe('a cache miss requests the credential next to the usage query (2026-12-24)', () => {
+  /** A usage query the test answers by hand. */
+  function heldUsage() {
+    const held: { answer: (res: Response) => void } = { answer: () => undefined };
+    const usage: Upstream = () => new Promise<Response>((resolve) => (held.answer = resolve));
+    return { held, usage };
+  }
+
+  it('the issue call starts while the usage query is still running, and its one credential is the answer', async () => {
+    const { held, usage } = heldUsage();
+    const w = world({ usage, cache: memoryCache() });
+    const pending = run(w);
+    await vi.waitFor(() => expect(w.issueCalls()).toHaveLength(1));
+    const before = w.calls.map((c) => (c.url === GRAPHQL ? 'usage' : 'issue'));
+    held.answer(answer(200, usageBody(42)));
+    const { res, body } = await pending;
+    expect(before).toEqual(['usage', 'issue']);
+    expect(res.status).toBe(200);
+    expect(body.iceServers).toEqual([{ urls: DOC_TURN_URLS, ...CRED }]);
+    expect(w.issueCalls()).toHaveLength(1); // not asked for a second time
+  });
+
+  it('nothing is answered before the figure is known, however early the credential came', async () => {
+    const { held, usage } = heldUsage();
+    const w = world({ usage });
+    let ended = false;
+    const pending = run(w).then((r) => ((ended = true), r));
+    await vi.waitFor(() => expect(w.issueCalls()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const early = ended;
+    held.answer(answer(200, usageBody(CAP)));
+    const { body, text } = await pending;
+    expect(early).toBe(false);
+    expect(body).toEqual({ iceServers: [], reason: 'cap_reached' });
+    expectDropped(w, text);
+  });
+
+  it.each([
+    ['cap_reached', () => Promise.resolve(answer(200, usageBody(CAP)))],
+    ['usage_unknown', () => Promise.resolve(answer(500, {}))],
+  ])('%s does not wait for an issue call that hangs', async (reason, usage) => {
+    const w = world({ usage, issue: () => new Promise<Response>(() => undefined) });
+    const { body } = await run(w);
+    expect(body).toEqual({ iceServers: [], reason });
+  });
+
+  it('a refused request whose early issue call fails: the refusal is the answer and the only log line', async () => {
+    const w = world({ usage: usageAt(CAP), issue: () => Promise.reject(new TypeError('network')) });
+    const { body } = await runAll(w);
+    expect(body).toEqual({ iceServers: [], reason: 'cap_reached' });
+    expect(warn.mock.calls.map((args: unknown[]) => JSON.parse(args[0] as string) as unknown)).toEqual([{ turn: 'cap_reached' }]);
+  });
+
+  it.each([
+    ['a figure over the cap', `${CAP}:${NOW}`, 503, 0],
+    ["the 'unknown' marker", `unknown:${NOW}`, 503, 0],
+    ['a figure under the cap', `5:${NOW}`, 200, 1],
+  ])('a cache hit asks for a credential only after the check: %s', async (_name, stored, status, issues) => {
+    const cache = memoryCache();
+    cache.store.set(KEY, new Response(stored));
+    const w = world({ cache });
+    const { res } = await run(w);
+    expect(res.status).toBe(status);
+    expect(w.calls).toHaveLength(issues);
+    expect(w.issueCalls()).toHaveLength(issues);
+  });
+
+  it('requests that join a running lookup ask only once it has a figure, one credential each', async () => {
+    const { held, usage } = heldUsage();
+    const w = world({ usage });
+    const requests = [1, 2, 3].map(() => handleTurn(request(), ENV, w.deps));
+    await vi.waitFor(() => expect(w.issueCalls()).toHaveLength(1)); // the starter's
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const whileRunning = w.issueCalls().length;
+    held.answer(answer(200, usageBody(42)));
+    const statuses = (await Promise.all(requests)).map((r) => r.status);
+    expect(whileRunning).toBe(1);
+    expect(statuses).toEqual([200, 200, 200]);
+    expect(w.issueCalls()).toHaveLength(3);
   });
 });
 
@@ -822,9 +917,9 @@ describe('503 upstream_error: issuing failed or nothing usable', () => {
     });
     const w = world({ issue: hang });
     const pending = handleTurn(request(), ENV, w.deps);
-    await vi.waitFor(() => expect(timers).toHaveLength(3)); // usage (1200), the sweep's top query (1200, p8), then issue (1000)
-    expect(timers.map((t) => t.ms)).toEqual([1200, 1200, 1000]);
-    timers[2]?.ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    await vi.waitFor(() => expect(timers).toHaveLength(3)); // usage (2000), issue (1000), then the sweep's top query (2000)
+    expect(timers.map((t) => t.ms)).toEqual([2000, 1000, 2000]);
+    timers[1]?.ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError'));
     const res = await pending;
     expect(await res.json()).toEqual({ iceServers: [], reason: 'upstream_error' });
     expect(w.issueCalls()).toHaveLength(1);
@@ -922,7 +1017,7 @@ describe('onRequest (the Pages entry)', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ iceServers: [{ urls: DOC_TURN_URLS, ...CRED }] });
     // The sweep's top query starts as soon as the fresh figure is back, before the issue call (it is not awaited).
-    expect(f.seen).toEqual(['TurnEgress', 'TurnTopUsers', ISSUE_URL]);
+    expect(f.seen).toEqual(['TurnEgress', ISSUE_URL, 'TurnTopUsers']);
     expect(waitUntil).toHaveBeenCalledTimes(3); // the shared lookup (R1-L29), the sweep (p8), then the put
     await Promise.all(waits);
     expect(cache.put).toHaveBeenCalledTimes(1);
@@ -1035,12 +1130,12 @@ describe('revoke sweep: targets (AC-11 ② ③)', () => {
     expect(revokedUsers(w)).toEqual([user(1)]);
   });
 
-  it("'all' mode (the fresh figure is at the cap): every row with egress > 0; the response stays 503 cap_reached with no issue call", async () => {
+  it("'all' mode (the fresh figure is at the cap): every row with egress > 0; the response stays 503 cap_reached with no credential", async () => {
     const top = topAnswer([user(1), 3e9], [user(2), 5e8], [user(3), 1], [user(4), 0]);
     const w = world({ usage: usageAt(CAP), top });
-    const { body } = await runAll(w);
+    const { body, text } = await runAll(w);
     expect(body).toEqual({ iceServers: [], reason: 'cap_reached' });
-    expect(w.issueCalls()).toHaveLength(0);
+    expectDropped(w, text);
     expect(revokedUsers(w)).toEqual([user(1), user(2), user(3)]);
   });
 
@@ -1227,7 +1322,7 @@ describe('revoke sweep: failures never reach the response (AC-11 ⑥)', () => {
   });
 
   it.each([
-    ['never answers (its own 1,200 ms deadline aborts it)', hang],
+    ['never answers (its own 2,000 ms deadline aborts it)', hang],
     ['rejects', () => Promise.reject(new TypeError('network'))],
   ])('the top query %s: the response is the same, no revoke', async (_name, top) => {
     const timers: { ms: number; ctrl: AbortController }[] = [];
@@ -1241,7 +1336,7 @@ describe('revoke sweep: failures never reach the response (AC-11 ⑥)', () => {
     expect(res.status).toBe(200);
     for (const t of timers) t.ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError'));
     await Promise.all(w.pending);
-    expect(timers.map((t) => t.ms)).toEqual([1200, 1200, 1000]); // usage, top, issue: the top query has the usage timeout
+    expect(timers.map((t) => t.ms)).toEqual([2000, 1000, 2000]); // usage, issue, top: the top query has the usage timeout
     expect(w.revokeCalls()).toHaveLength(0);
     expect(sweepLines()).toEqual([{ turn: 'revoke', n: 0, ok: 0 }]);
   });
@@ -1256,9 +1351,9 @@ describe('revoke sweep: failures never reach the response (AC-11 ⑥)', () => {
 
   it('cap_reached in all mode with every revoke failing: still 503 cap_reached, nothing else', async () => {
     const w = world({ usage: usageAt(CAP + 5), top: topAnswer(...rows), revoke: () => Promise.reject(new Error('down')) });
-    const { body } = await runAll(w);
+    const { body, text } = await runAll(w);
     expect(body).toEqual({ iceServers: [], reason: 'cap_reached' });
-    expect(w.issueCalls()).toHaveLength(0);
+    expectDropped(w, text);
     expect(sweepLines()).toEqual([{ turn: 'revoke', n: 6, ok: 0 }]);
   });
 });

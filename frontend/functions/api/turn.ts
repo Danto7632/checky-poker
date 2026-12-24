@@ -2,7 +2,9 @@
 // U-R1-7; contract api-contracts routes.v1 functions.api_turn, 1.0.4-p5). The client appends the returned entries to
 // its own STUN servers. ICE then relays only the connections whose direct pairs all fail (relay type preference 0).
 //
-// Checks, in this order. Steps 1-3 make no upstream call, 4-5 make no issue call, a cached usage = 1 upstream call:
+// Checks, in this order. Steps 1-3 make no upstream call. A cached usage = 1 upstream call (the issue), made only after
+// 4 and 5 passed. When the usage must be read afresh, the credential is requested next to that query to save time, and
+// dropped unused if 4 or 5 then refuses:
 //   1 method is not POST                        -> 405 'method' + Allow: POST
 //   2 Origin missing or not this origin ('null') -> 403 'origin'. A speed bump only: scripts can forge Origin. It
 //                                                   stops other sites harvesting credentials through visitors.
@@ -18,9 +20,9 @@
 // Stores nothing except the month's usage lookup in the Cache API: the egress figure for 60 s, or an 'unknown' marker
 // for 15 s after a failed lookup (no GraphQL call while it lasts, so a rate-limited query is not retried per request).
 // Concurrent lookups in one isolate share one GraphQL call; that shared lookup counts as unknown if it is still running
-// after 2.2 s. A cached figure = 1 upstream call (the issue), a cached 'unknown' = none. Never reads or forwards the
-// client IP. Logs one line on 503 only, with no request headers, tokens, IDs, credentials or upstream bodies. No
-// @cloudflare/workers-types: the two Pages types this file needs are declared below.
+// after 2.2 s. A cached 'unknown' = no upstream call. Never reads or forwards the client IP. Logs one line on 503 only,
+// with no request headers, tokens, IDs, credentials or upstream bodies. No @cloudflare/workers-types: the two Pages
+// types this file needs are declared below.
 //
 // Revoke sweep (ADR-0006 ladder step 1.5, contract functions.api_turn.revoke_sweep, 1.0.4-p9): a credential already
 // issued stays valid for its 6 h TTL, so the cap alone cannot stop an abuser who fetched credentials before it closed.
@@ -96,7 +98,9 @@ const CAP_BYTES = 500_000_000_000;
 // refresh after the first such report.
 const TTL_SECONDS = 21_600;
 const ISSUE_TIMEOUT_MS = 1_000;
-const USAGE_TIMEOUT_MS = 1_200;
+// Was 1.2 s: 2 of 14 cache misses ran into it on the preview (2026-12-24), and a player who needs the relay cannot join
+// then. 2 s fits the client's 2.5 s because the issue call runs next to the usage query, not after it.
+const USAGE_TIMEOUT_MS = 2_000;
 const USAGE_CACHE_SECONDS = 60;
 // Long enough to stop a request burst from re-asking a rate-limited GraphQL, short enough that a passing outage
 // costs at most 15 s of STUN-only joins per data centre.
@@ -137,7 +141,7 @@ const USERNAME = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,256}$/;
 // One deadline shared by every revoke of a sweep, not one per call: workerd queues fetches beyond 6 open connections
 // per invocation, and a per-call 1 s timeout would spend itself in that queue, so the last revokes of a big list (the
 // abuse case) would never start. 40 revokes / 4 free connections (6 - issue - cache put) x 1 s = 10 s, and with the top
-// query's 1.2 s the sweep ends within 11.2 s, well inside waitUntil's 30 s.
+// query's 2 s the sweep ends within 12 s, well inside waitUntil's 30 s.
 const REVOKE_DEADLINE_MS = 10_000;
 
 const HEADERS = {
@@ -167,11 +171,17 @@ export async function handleTurn(request: Request, env: Env, deps: TurnDeps): Pr
   const config = readConfig(env);
   if (config === null) return unavailable('not_configured');
 
-  const usage = await monthEgress(request, config, deps);
+  // Set only when this request itself reads the usage afresh. Used only once the figure has passed both checks below.
+  // A refusal does not wait for it and drops it: never sent, logged or stored. An unused credential costs nothing.
+  const early: { issued?: Promise<Issued> } = {};
+  const usage = await monthEgress(request, config, deps, () => {
+    early.issued = issue(config, deps);
+  });
   if (usage.bytes === null) return unavailable('usage_unknown', usage);
   if (usage.bytes >= CAP_BYTES) return unavailable('cap_reached');
 
-  const issued = await issue(config, deps);
+  // Cache hits and requests that joined another one's lookup ask here.
+  const issued = await (early.issued ?? issue(config, deps));
   if (issued.servers.length === 0) return unavailable('upstream_error', issued);
   return reply(200, { iceServers: issued.servers });
 }
@@ -192,9 +202,9 @@ function readConfig(env: Env): Config | null {
 }
 
 // Deadline for the whole shared lookup (digest, cache read, GraphQL). Only the GraphQL call has a timeout of its own,
-// so without this a cache.match or digest that never settles would hold every later request in the isolate. 1 s
-// above the GraphQL timeout: a healthy lookup never reaches it.
-const LOOKUP_DEADLINE_MS = USAGE_TIMEOUT_MS + 1_000;
+// so without this a cache.match or digest that never settles would hold every later request in the isolate. 200 ms
+// above the GraphQL timeout (digest and cache read take a few ms), so the answer still beats the client's 2.5 s.
+const LOOKUP_DEADLINE_MS = USAGE_TIMEOUT_MS + 200;
 
 // In-flight lookups by UTC month ('YYYY-MM'). One isolate serves one deployment, so one env: the month is the whole
 // key. The entry goes as soon as its lookup settles or reaches LOOKUP_DEADLINE_MS, whichever comes first.
@@ -207,8 +217,9 @@ const inflight = new Map<string, Promise<Usage>>();
  * This UTC month's account-wide TURN egress, in bytes, or null when it cannot be known. Concurrent callers in this
  * isolate share one lookup. Never rejects: anything unexpected is unknown (fail-closed), and so is a lookup still
  * running at LOOKUP_DEADLINE_MS (it may still finish and write the cache, but no request waits for it any more).
+ * `onMiss` runs at most once, right after the GraphQL query went out, and only for the request that started the lookup.
  */
-function monthEgress(request: Request, config: Config, deps: TurnDeps): Promise<Usage> {
+function monthEgress(request: Request, config: Config, deps: TurnDeps, onMiss: () => void): Promise<Usage> {
   const today = new Date(deps.now()).toISOString().slice(0, 10); // 'YYYY-MM-DD', UTC
   const month = today.slice(0, 7);
   const joined = inflight.get(month);
@@ -217,7 +228,7 @@ function monthEgress(request: Request, config: Config, deps: TurnDeps): Promise<
   const deadline = new Promise<Usage>((resolve) => {
     timer = setTimeout(() => resolve({ bytes: null }), LOOKUP_DEADLINE_MS);
   });
-  const flight: Promise<Usage> = Promise.race([lookUpUsage(request, config, deps, today), deadline])
+  const flight: Promise<Usage> = Promise.race([lookUpUsage(request, config, deps, today, onMiss), deadline])
     .catch((): Usage => ({ bytes: null }))
     .finally(() => {
       clearTimeout(timer);
@@ -234,11 +245,13 @@ function monthEgress(request: Request, config: Config, deps: TurnDeps): Promise<
 }
 
 /** The cache first (figure or 'unknown' marker), else one GraphQL query whose outcome is cached either way. */
-async function lookUpUsage(request: Request, config: Config, deps: TurnDeps, today: string): Promise<Usage> {
+async function lookUpUsage(request: Request, config: Config, deps: TurnDeps, today: string, onMiss: () => void): Promise<Usage> {
   const key = new URL(`/api/turn/__usage/${await cacheTag(config)}/${today.slice(0, 7)}`, request.url).href;
   const hit = await readCache(deps, key);
   if (hit !== null) return hit;
-  const usage = await queryUsage(config, deps, today);
+  const asking = queryUsage(config, deps, today);
+  onMiss();
+  const usage = await asking;
   // Only here: a fresh figure, in the request that started the lookup (joiners and cache hits never get this far).
   // Handed to waitUntil and not awaited, so neither the shared lookup nor the response waits for the sweep.
   if (usage.bytes !== null) deps.waitUntil(sweep(config, deps, today, usage.bytes >= CAP_BYTES ? 'all' : 'over'));
@@ -465,8 +478,11 @@ async function revoke(config: Config, deps: TurnDeps, username: string, signal: 
   }
 }
 
-/** Asks Cloudflare for one credential set and keeps its TURN entries (see turnEntries). No retry. */
-async function issue(config: Config, deps: TurnDeps): Promise<Detail & { servers: TurnServer[] }> {
+/** What one issue call gave: the TURN entries, none when it failed (status says how far it got). */
+type Issued = Detail & { servers: TurnServer[] };
+
+/** Asks Cloudflare for one credential set and keeps its TURN entries (see turnEntries). No retry. Never rejects. */
+async function issue(config: Config, deps: TurnDeps): Promise<Issued> {
   let status: number | undefined;
   try {
     const res = await deps.fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${config.keyId}/credentials/generate-ice-servers`, {
