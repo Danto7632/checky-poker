@@ -2,7 +2,10 @@
 // from legal only (raise.minTo..maxTo or bet.min..max) — the screen never computes a minimum raise (B-E4).
 // Presets are display arithmetic (format.sizerPresets). Typing below the minimum disables confirm with
 // "Minimum raise is X."; at or above the maximum the amount becomes All-in (legal.allIn.to) with a note.
-// The confirm button is the only accent button on the table (D27/D-5).
+// The confirm button takes the accent over from the Raise button that opened this panel: one accent button at a time.
+// Layout: from 768 px two rows (your turn + presets + pot, then back + slider + amount + confirm) in the height of the
+// closed action bar, so nothing on the table moves; below, four rows with the presets in one line (their amounts show in
+// the confirm button). A message replaces the pot text where there is room for it, else it gets a line of its own.
 // Unit: the amount is held in whole chips and the field shows it in chips or BB; what is sent is always the chips. BB
 // on screen is rounded, so the confirm button then also gives the exact chips ("Raise to 12.3 BB  1,234 chips").
 //
@@ -17,7 +20,7 @@
 // a locale decimal comma shows before anything is sent) and says "—" when there is no amount (rules 3 and empty).
 // Enter and Escape are ignored while an IME is composing: the Enter that commits a composition must not also confirm
 // a half-typed amount.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import * as Slider from '@radix-ui/react-slider';
 import type { EngineAction, LegalActions } from '@checky/engine/protocol';
 import { useI18n } from '../i18n/useT';
@@ -35,9 +38,25 @@ export interface BetSizerProps {
   busy: boolean;
   onAct: (action: EngineAction) => void;
   onBack: () => void;
+  /** The action bar's own texts: "Your turn · 24s" and "To call · Pot". */
+  head: ReactNode;
+  facts: ReactNode;
 }
 
-export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBack }: BetSizerProps) {
+/** Below 768 px the presets share one line, each as wide as its word needs. */
+const PRESET = 'whitespace-nowrap max-md:min-w-0 max-md:flex-auto max-md:px-1';
+
+/** "Min 500": the amount only where there is room for it. */
+function Preset({ word, n }: { word: string; n: string }) {
+  return (
+    <span>
+      {word}
+      <span className="num max-md:sr-only"> {n}</span>
+    </span>
+  );
+}
+
+export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBack, head, facts }: BetSizerProps) {
   const { t, lang } = useI18n();
   const chips = useChipFormat();
   const { unit } = chips;
@@ -77,26 +96,43 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
   const amount = sent === null ? '—' : chips.format(sent);
   const confirmLabel = allIn ? t('sizer.confirm.allIn', { n: amount }) : t(range.kind === 'raise' ? 'sizer.confirm.raise' : 'sizer.confirm.bet', { n: amount });
   const errorId = 'betsizer-error';
+  const message = notDigits ? (
+    <p id={errorId} className="text-small text-critical" role="alert">
+      {t('sizer.err.digits')}
+    </p>
+  ) : tooSmall ? (
+    <p id={errorId} className="text-small text-critical" role="alert">
+      {t(range.kind === 'raise' ? 'sizer.err.min' : 'sizer.err.minBet', { n: chips.format(range.min) })}
+    </p>
+  ) : allIn && value > range.max ? (
+    <p id={errorId} className="text-small text-muted-foreground">
+      {t('sizer.clampAllIn')}
+    </p>
+  ) : null;
   return (
-    <div className="flex flex-col gap-3" data-testid="T-01.betSizer">
-      <div className="flex flex-wrap gap-2">
-        {presets.map((p) => (
-          <Button key={p.id} size="sm" onClick={() => set(p.to)} data-testid={`T-01.preset${p.id[0]!.toUpperCase()}${p.id.slice(1)}`}>
-            {p.id === 'min' ? t('sizer.min', { n: chips.format(p.to) }) : t(p.id === 'half' ? 'sizer.halfPot' : p.id === 'pot' ? 'sizer.pot' : 'sizer.threeQuarterPot')}
+    <div className="flex flex-col gap-3 md:-my-1 md:gap-1.5" data-testid="T-01.betSizer" data-sizer="">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-small">
+        {head}
+        <div className="flex gap-1.5 max-md:order-last max-md:w-full md:gap-2">
+          {presets.map((p) => (
+            <Button key={p.id} size="sm" className={PRESET} onClick={() => set(p.to)} data-testid={`T-01.preset${p.id[0]!.toUpperCase()}${p.id.slice(1)}`}>
+              {p.id === 'min' ? <Preset word={t('sizer.min')} n={chips.format(p.to)} /> : t(p.id === 'half' ? 'sizer.halfPot' : p.id === 'pot' ? 'sizer.pot' : 'sizer.threeQuarterPot')}
+            </Button>
+          ))}
+          <Button size="sm" className={PRESET} onClick={() => set(range.max)} data-testid="T-01.presetAllIn">
+            <Preset word={t('sizer.allInWord')} n={chips.format(legal.allIn.to)} />
           </Button>
-        ))}
-        <Button size="sm" onClick={() => set(range.max)} data-testid="T-01.presetAllIn">
-          {t('sizer.allIn', { n: chips.format(legal.allIn.to) })}
-        </Button>
+        </div>
+        {message ?? facts}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2 md:gap-3">
         <Slider.Root
           min={range.min}
           max={range.max}
           step={bb}
           value={[Math.min(Math.max(value, range.min), range.max)]}
           onValueChange={([v]) => v !== undefined && set(v)}
-          className="relative flex h-11 flex-1 touch-none items-center"
+          className="relative flex h-11 min-w-32 flex-1 touch-none items-center md:order-2"
         >
           <Slider.Track className="relative h-1 flex-1 rounded-pill bg-input">
             <Slider.Range className="absolute h-full rounded-pill bg-foreground" />
@@ -117,28 +153,14 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
           }}
           aria-invalid={blocked ? true : undefined}
           aria-describedby={blocked || allIn ? errorId : undefined}
-          className="num h-11 w-28 rounded-md border border-border-strong bg-input px-3 text-body text-foreground"
+          className="num h-11 w-28 rounded-md border border-border-strong bg-input px-3 text-body text-foreground md:order-3"
           data-testid="T-01.sizerInput"
         />
-      </div>
-      {notDigits ? (
-        <p id={errorId} className="text-small text-critical" role="alert">
-          {t('sizer.err.digits')}
-        </p>
-      ) : tooSmall ? (
-        <p id={errorId} className="text-small text-critical" role="alert">
-          {t(range.kind === 'raise' ? 'sizer.err.min' : 'sizer.err.minBet', { n: chips.format(range.min) })}
-        </p>
-      ) : allIn && value > range.max ? (
-        <p id={errorId} className="text-small text-muted-foreground">
-          {t('sizer.clampAllIn')}
-        </p>
-      ) : null}
-      <div className="flex gap-2">
-        <Button variant="ghost" onClick={onBack} data-testid="T-01.sizerBack">
+        <span aria-hidden="true" className="h-0 w-full md:hidden" />
+        <Button variant="ghost" onClick={onBack} className="md:order-1 md:-ml-4" data-testid="T-01.sizerBack">
           {t('sizer.back')}
         </Button>
-        <Button variant="primary" size="lg" className="flex-1" disabled={blocked} loading={busy} onClick={confirm} data-testid="T-01.sizerConfirm">
+        <Button variant="primary" size="lg" className="max-md:flex-1 md:order-4 md:min-w-60" disabled={blocked} loading={busy} onClick={confirm} data-testid="T-01.sizerConfirm">
           {confirmLabel}
           {unit === 'bb' && sent !== null ? (
             <span className="num text-small font-normal" data-testid="T-01.sizerExact">

@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { PlayerView, SeatIndex } from '@checky/engine/protocol';
 import type { ClientSnapshot, HostTableClient, InviteInfo, TableClient } from '@/session';
 import { houseBotSpec } from '../bots/AddSeatMenu';
+import { houseName } from '../bots/house-names';
 import { chatMemory, NO_PINS } from '../chat/chat-memory';
 import { ChatPanel } from '../chat/ChatPanel';
 import { useI18n } from '../i18n/useT';
@@ -115,7 +116,7 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
     (seat: SeatIndex | null) => {
       const v = client.getSnapshot().view;
       if (host === null || v === null) return;
-      void host.addBot(seat, houseBotSpec(v, (n) => t('bot.houseName', { n: String(n) }))).then((ack) => {
+      void host.addBot(seat, houseBotSpec(v, (n) => houseName(t, n))).then((ack) => {
         if (!ack.ok && ack.code === 'E-ROOM-SEATS-FULL') showToast(t('err.seatsFull'));
       });
     },

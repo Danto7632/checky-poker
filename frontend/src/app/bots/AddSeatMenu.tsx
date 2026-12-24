@@ -1,6 +1,6 @@
 // T-04 add a seat (ui-spec T-04, components 6; US4 AC4, US24, D-B11). The host's empty-seat "+" opens this menu (it
 // lives inside that Popover); R-02's "Add a bot while you wait" seats a house bot directly.
-//   House bot   seated at once: style Balanced, named "House {n}" in the host's UI language once (bot names are data,
+//   House bot   seated at once: style Balanced, named from bots/house-names in the host's UI language once (bot names are data,
 //               like nicknames — not re-translated for other viewers)
 //   AI bot      opens AddBotSheet. Its second line names what can be picked there: "GPT, Claude, Gemini or a local
 //               model" only when VITE_FEATURE_LOCAL_LLM is on, else "GPT, Claude or Gemini" (design-pre §11.3 — chosen
@@ -13,7 +13,7 @@ import { flags } from '@/config';
 import { useT } from '../i18n/useT';
 import { PopoverClose } from '../ui/Popover';
 
-/** The house bot for the next free "House n" name on this table. */
+/** The house bot for the next free name on this table. */
 export function houseBotSpec(view: PlayerView, name: (n: number) => string): BotSpec {
   const taken = new Set(view.seats.map((s) => s.occupant?.name));
   let n = 1;

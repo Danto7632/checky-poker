@@ -118,11 +118,11 @@ describe('AC-7 seat an AI bot in three clicks', () => {
     expect(screen.queryByTestId('T-04.sheet')).toBeNull();
   });
 
-  it('House bot is seated at once (engine rule, "House 1")', () => {
+  it('House bot is seated at once (engine rule, "Moss")', () => {
     const client = host(fakeAi());
     fireEvent.click(screen.getByTestId('T-01.addSeat1'));
     fireEvent.click(screen.getByTestId('T-04.house'));
-    expect(calls(client, 'addBot')[0]!.args[1]).toEqual({ engine: 'rule', style: 'balanced', provider: null, model: null, label: 'House 1' });
+    expect(calls(client, 'addBot')[0]!.args[1]).toEqual({ engine: 'rule', style: 'balanced', provider: null, model: null, label: 'Moss' });
   });
 });
 

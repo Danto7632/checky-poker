@@ -96,7 +96,7 @@ export function InviteCard({ invite, compact, canStart, onStart, onAddBot }: Inv
   );
 
   return (
-    <section aria-labelledby="R-02-title" className="flex w-full max-w-toast flex-col gap-4 rounded-lg bg-raised/92 p-5 shadow-e2" data-testid="R-02.card" data-compact={compact}>
+    <section aria-labelledby="R-02-title" className="flex w-full max-w-toast flex-col gap-4 rounded-lg bg-raised p-5 shadow-e2" data-testid="R-02.card" data-compact={compact}>
       <h2 id="R-02-title" className="text-title-sm font-semibold">
         {t('invite.title')}
       </h2>
@@ -144,7 +144,7 @@ export function InviteCard({ invite, compact, canStart, onStart, onAddBot }: Inv
             )}
           </div>
           {!compact && onAddBot !== null ? (
-            <Button variant="ghost" onClick={onAddBot} className="self-start" data-testid="R-02.addBot">
+            <Button variant="ghost" onClick={onAddBot} className="-ml-4 self-start" data-testid="R-02.addBot">
               {t('invite.addBot')}
             </Button>
           ) : null}

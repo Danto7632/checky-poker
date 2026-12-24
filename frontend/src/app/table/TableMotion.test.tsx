@@ -59,8 +59,8 @@ afterEach(() => {
 
 const calm = () => vi.stubGlobal('matchMedia', (media: string) => ({ matches: media.includes('reduce'), media, addEventListener: () => undefined, removeEventListener: () => undefined }));
 const sounds = () => vi.mocked(playEffect).mock.calls.map(([name]) => name);
-/** What is on the motion layer besides its card-back template. */
-const flying = () => [...screen.getByTestId('T-01.motion').children].slice(1) as HTMLElement[];
+/** What is on the motion layer besides its two templates (card back, chip piles). */
+const flying = () => [...screen.getByTestId('T-01.motion').children].slice(2) as HTMLElement[];
 const moves = () => played.filter((p) => p.frames !== null);
 const moving = () => moves().filter((p) => p.frames!.some((f) => f.transform !== undefined && f.transform !== 'none'));
 
@@ -105,7 +105,7 @@ describe('TableMotion', () => {
   it('M-BET: the pill moves from the seat to its place, the number is final at once, one chip sound', () => {
     const { client } = table('my-turn');
     show(client, myCall(view(client)));
-    const pill = within(screen.getByTestId('T-01.place0')).getAllByText('400')[0]!;
+    const pill = within(screen.getByTestId('T-01.place0')).getAllByText('400')[0]!.closest('[data-bet-pill]')!;
     expect(moving().map((p) => p.el)).toEqual([pill]);
     expect(moving()[0]!.timing).toMatchObject({ duration: 220, easing: 'ease-out' });
     expect(screen.getByTestId('T-01.seatStack0').textContent).toBe('9,300');

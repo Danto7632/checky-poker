@@ -357,6 +357,6 @@ describe.each([
     expect(missing(`${CODE_GLYPHS}→½¾≈±−·—`)).toEqual([]);
     const numbers = [formatChips(1234567, lang), formatChips(12500, lang, true), formatDelta(-2400, lang), formatDelta(2400, lang), formatPercent1(0.241, lang), formatPotOdds(6000, 2400, lang)];
     expect(numbers.flatMap(missing)).toEqual([]);
-    expect(missing('Mina ミナ House 5')).toEqual([]);
+    expect(missing(`Mina ミナ ${dict['bot.houseNames']}`)).toEqual([]);
   });
 });

@@ -430,3 +430,41 @@ export function readAmount(text: string, unit: ChipUnit, bigBlind: number, range
 export function sizerText(n: number, unit: ChipUnit, bigBlind: number): string {
   return unit === 'chips' ? String(n) : String(Math.round((n * 10) / bigBlind) / 10);
 }
+
+// ---- the chip pile (ChipStack) -----------------------------------------------------------------------------------
+
+/** In big blinds: a pile gets one chip more past each of these. */
+const LEVEL_STEPS = [1, 2, 4, 8, 15, 30, 60] as const;
+export const CHIP_LEVELS = LEVEL_STEPS.length + 1;
+
+/** 1 BB or less -> 1 chip, 2.5 BB -> 3, more than 60 BB -> 8. Without a big blind 100 chips count as one. */
+export function chipLevel(amount: number, bigBlind: number | null): number {
+  const bbs = amount / (bigBlind ?? 100);
+  return 1 + LEVEL_STEPS.filter((s) => bbs > s).length;
+}
+
+// ---- who won, for the felt centre and the cards (T-02, V-02) -----------------------------------------------------
+
+export interface Win {
+  /** The main pot's winners; every live hand competes for that pot, so theirs is the best hand. */
+  seats: number[];
+  /** What they got from all pots together. */
+  amount: number;
+  /** The cards that make the winning hand (all winners' when they tie); null without a showdown. */
+  cards: ReadonlySet<Card> | null;
+}
+
+export function winOf(pots: readonly { winners: readonly number[]; shares: readonly number[] }[], best5: (seat: number) => readonly Card[] | null): Win | null {
+  const seats = [...(pots[0]?.winners ?? [])];
+  if (seats.length === 0) return null;
+  let amount = 0;
+  for (const pot of pots) pot.winners.forEach((w, i) => (amount += seats.includes(w) ? (pot.shares[i] ?? 0) : 0));
+  const cards = new Set(seats.flatMap((seat) => best5(seat) ?? []));
+  return { seats, amount, cards: cards.size > 0 ? cards : null };
+}
+
+/** How one card is drawn once the winning five are known: lifted, or darkened. */
+export function cardState(card: Card, cards: ReadonlySet<Card> | null | undefined): 'default' | 'win' | 'dim' {
+  if (cards === null || cards === undefined) return 'default';
+  return cards.has(card) ? 'win' : 'dim';
+}

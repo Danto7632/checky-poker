@@ -46,7 +46,7 @@ describe('A-01 arena setup', () => {
     expect(g.createArena).toHaveBeenCalledTimes(1);
     const [settings, bots, decider] = g.createArena.mock.calls[0] as unknown as [unknown, { engine: string; label: string }[], unknown];
     expect(settings).toEqual(arenaSettings(4));
-    expect(bots.map((b) => [b.engine, b.label])).toEqual([['rule', 'House 1'], ['rule', 'House 2'], ['rule', 'House 3'], ['rule', 'House 4']]);
+    expect(bots.map((b) => [b.engine, b.label])).toEqual([['rule', 'Moss'], ['rule', 'Vera'], ['rule', 'Otis'], ['rule', 'June']]);
     expect(decider).toBe(g.createRoomDecider.mock.results[0]!.value); // a decider of its own
     expect(await screen.findByTestId('A-02.spectatorBar')).toBeTruthy();
   });
@@ -78,7 +78,7 @@ describe('A-01 arena setup', () => {
     const bots = (g.createArena.mock.calls[0] as unknown as [unknown, { engine: string; provider: string | null; label: string }[]])[1];
     expect(bots).toHaveLength(6);
     expect(bots.slice(0, 3).map((b) => [b.engine, b.provider, b.label])).toEqual([
-      ['rule', null, 'House 1'],
+      ['rule', null, 'Moss'],
       ['llm', 'anthropic', 'Claude Haiku 5.5'],
       ['llm', 'anthropic', 'Claude Haiku 5.5 2'],
     ]);

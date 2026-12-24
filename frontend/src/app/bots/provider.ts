@@ -1,8 +1,8 @@
-// Provider names and avatar initials for bots (components.md section 6, ui-spec T-04). GPT, Claude and Gemini are brand
+// Provider names for bots (components.md section 6, ui-spec T-04). GPT, Claude and Gemini are brand
 // names shown as they are in every UI language; "Local" is a word, so it comes from the dictionary. A bot without a
 // provider (an llm spec decoded from a share link — M17S-08) shows plain "AI". Also the one "which saved keys count"
 // rule (keyedProviders) that every AI entry point reads.
-import type { BotEngine, BotSpec, ProviderId } from '@checky/engine/protocol';
+import type { BotSpec, ProviderId } from '@checky/engine/protocol';
 import { flags } from '@/config';
 import type { AiApi } from '../game-services';
 import type { TFunction } from '../i18n/useT';
@@ -52,14 +52,6 @@ const BRAND: Partial<Record<ProviderId, string>> = { openai: 'GPT', anthropic: '
 /** Short display name for badges and the practice "Uses {provider} · {model}" line. */
 export function providerName(provider: ProviderId, t: TFunction): string {
   return BRAND[provider] ?? t('bot.provider.local');
-}
-
-const INITIAL: Record<ProviderId, string> = { openai: 'G', anthropic: 'C', gemini: 'Ge', local: 'L' };
-
-/** BotAvatar letters: rule "H", llm by provider, llm without one "AI". */
-export function botInitial(engine: BotEngine, provider: ProviderId | null): string {
-  if (engine === 'rule') return 'H';
-  return provider === null ? 'AI' : INITIAL[provider];
 }
 
 const LABEL_MAX = 24;

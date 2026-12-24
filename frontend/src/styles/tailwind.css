@@ -5,3 +5,8 @@
 @source not '../app/legacy';
 
 @import 'tw-animate-css';
+
+/* Heights a table can have from 768 px: `short` = below the felt's smallest size (theme.css, same bounds), `roomy` = all
+   but a phone on its side, whose felt is as crowded as one held upright. */
+@custom-variant roomy (@media (min-width: 768px) and (min-height: 500px));
+@custom-variant short (@media (min-width: 768px) and (min-height: 500px) and (max-height: 685px));

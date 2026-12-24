@@ -11,6 +11,7 @@ import { useState } from 'react';
 import type { BotSpec } from '@checky/engine/protocol';
 import { SoundButton } from '../audio/SoundButton';
 import { BotAvatar } from '../bots/BotAvatar';
+import { houseName } from '../bots/house-names';
 import { botLabel, distinctLabels, keyedProviders, providerName } from '../bots/provider';
 import type { AiApi } from '../game-services';
 import { useT, type TFunction } from '../i18n/useT';
@@ -32,7 +33,7 @@ export function seatChoices(ai: AiApi | null, t: TFunction): Choice[] {
   const house: Choice = {
     value: HOUSE,
     label: t('addSeat.house'),
-    spec: (seat) => ({ engine: 'rule', style: 'balanced', provider: null, model: null, label: t('bot.houseName', { n: String(seat + 1) }) }),
+    spec: (seat) => ({ engine: 'rule', style: 'balanced', provider: null, model: null, label: houseName(t, seat + 1) }),
   };
   if (ai === null) return [house];
   // keyedProviders = the app's one "usable key" rule (D-5); Local then stays out here in any build (header).
@@ -79,7 +80,7 @@ export function ArenaSetup({ ai, busy, error, onStart, onOpenKeys }: ArenaSetupP
         <ul className="flex flex-col gap-3" data-testid="A-01.seats">
           {chosen.map((c, i) => (
             <li key={i} className="flex items-end gap-3">
-              <BotAvatar seat={i} size={40} engine={c.value === HOUSE ? 'rule' : 'llm'} provider={c.value === HOUSE ? null : (c.spec(i).provider ?? null)} className="mb-0.5" />
+              <BotAvatar seat={i} size={40} engine={c.value === HOUSE ? 'rule' : 'llm'} className="mb-0.5" />
               <Select
                 className="min-w-0 flex-1"
                 label={t('arena.seat', { n: String(i + 1) })}

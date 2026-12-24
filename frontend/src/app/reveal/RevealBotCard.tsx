@@ -1,5 +1,5 @@
 // RevealBotCard (components.md 5.2): one BotReveal as it came — nothing here reads a live view. Collapsed: avatar,
-// name, BotBadge, the two hole cards, the headline (the LAST decision's thought, two lines) and the result chip.
+// name, BotBadge (AI bots only: every card here is a bot's), the two hole cards, the headline (the LAST decision's thought, two lines) and the result chip.
 // Expanded ("Show every decision", aria-expanded): every decision (ThoughtLine). At the bottom the native
 // <details> "What this bot could see" states the input rule (D7) in words. A bot without decisions (dealt in, never
 // asked — e.g. everyone folded to its big blind) shows no headline and no expand button.
@@ -36,11 +36,11 @@ export function RevealBotCard({ reveal, outcome, index, count }: RevealBotCardPr
   return (
     <article aria-label={reveal.name} className="flex flex-col gap-3 rounded-md bg-raised p-3" data-testid={`T-02.bot${reveal.seat}`}>
       <div className="flex items-start gap-3">
-        <BotAvatar seat={reveal.seat} size={32} engine={reveal.engine} provider={reveal.provider} />
+        <BotAvatar seat={reveal.seat} size={32} engine={reveal.engine} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="flex flex-wrap items-center gap-2">
             <span className="truncate text-body font-semibold">{reveal.name}</span>
-            <BotBadge engine={reveal.engine} provider={reveal.provider} />
+            {reveal.engine === 'llm' ? <BotBadge engine="llm" provider={reveal.provider} /> : null}
           </p>
           <Badge tone={OUTCOME_TONE[outcome.kind]} caps={false} className="num self-start" data-testid={`T-02.outcome${reveal.seat}`}>
             {outcomeText(outcome, t, lang, chips)}
@@ -58,7 +58,7 @@ export function RevealBotCard({ reveal, outcome, index, count }: RevealBotCardPr
       ) : null}
       {reveal.decisions.length > 0 ? (
         <>
-          <Button variant="ghost" size="sm" className="self-start" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)} data-testid={`T-02.expand${reveal.seat}`}>
+          <Button variant="ghost" size="sm" className="-ml-3 self-start" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)} data-testid={`T-02.expand${reveal.seat}`}>
             {t(open ? 'reveal.collapse' : 'reveal.expand')}
           </Button>
           <ol id={listId} hidden={!open} className="flex flex-col gap-3">

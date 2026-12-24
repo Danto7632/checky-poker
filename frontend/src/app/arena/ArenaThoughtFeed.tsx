@@ -97,7 +97,7 @@ export function ArenaThoughtFeed({ entries, share = null }: { entries: readonly 
           ) : (
             <li key={e.key} className="flex flex-col gap-1">
               <p className="flex flex-wrap items-center gap-2 text-small">
-                <BotAvatar seat={e.seat} size={20} engine={e.engine} provider={e.provider} />
+                <BotAvatar seat={e.seat} size={20} engine={e.engine} />
                 <span className="font-semibold text-foreground">{e.name}</span>
                 {e.street !== null ? <Badge tone="neutral">{e.street}</Badge> : null}
                 {e.fallback ? (

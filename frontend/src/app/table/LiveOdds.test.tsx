@@ -154,8 +154,21 @@ describe('SC4 render cases (ui-spec 0.5 rule 9)', () => {
   });
 });
 
-// J5 (w5-r1-design-pre 9.5, confirmed): A and C at least 208 (md:w-52 — at 176 the ja labels wrapped past the 142
-// budget), B 176 (w-44, beside my cards). A guard, not a fix: R1 already shipped these widths.
+// The bar says "enough or not" before any number is read: its fill is the win chance, its mark what a call needs.
+describe('LiveOdds bar', () => {
+  it('fill = win chance, mark = needed to call; no mark when there is nothing to call', async () => {
+    await renderOdds(metrics({ value: 0.412 }));
+    const bar = screen.getByTestId('T-01.oddsBar');
+    expect(bar.getAttribute('aria-hidden')).toBe('true');
+    expect(parseFloat((bar.firstElementChild as HTMLElement).style.width)).toBeCloseTo(41.2, 6);
+    expect(parseFloat(screen.getByTestId('T-01.oddsNeeded').style.left)).toBeCloseTo(28.6, 6);
+    cleanup();
+    await renderOdds(metrics({ value: 0.412 }, null));
+    expect(screen.queryByTestId('T-01.oddsNeeded')).toBeNull();
+  });
+});
+
+// J5 (w5-r1-design-pre 9.5, confirmed): A and C at least 208 (md:w-52), B 176 (w-44, beside my cards).
 describe('LiveOdds width (J5)', () => {
   it('B 176 (w-44), A / C 208 (md:w-52)', async () => {
     const panel = await renderOdds(metrics({}));

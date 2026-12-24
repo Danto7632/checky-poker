@@ -44,7 +44,7 @@
 // runtime, not repeated here), and rejects when one of them fails. The text is the whole dictionary of the language
 // (every key the table, result, refill, menu, BetSizer, toasts and announcer can show, plus H-01 after Leave),
 // printable ASCII (digits, Intl number output, card ranks, the dealer "D"), the few glyphs only code writes, and the
-// names on this table (my nickname; house bot names are dictionary text plus digits).
+// names on this table (my nickname; house bot names are dictionary text, plus a digit).
 // ponytail: warms the whole dictionary (ja: about 34 Pretendard subsets, ~1 MB, only two more than the table keys
 // alone; most are already loaded by the gate and PR-01), narrow it to table key prefixes if the font budget is ever
 // measured as a problem.

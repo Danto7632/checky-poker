@@ -75,7 +75,7 @@ describe('composition', () => {
     const opts = made.opts[0] as PracticeOptions;
     expect(opts.profile).toMatchObject({ nickname: 'Mina', avatarSeed: 7, lang: 'en' });
     expect(opts.settings).toMatchObject({ turnSeconds: 60, sb: 50, bb: 100, startStack: 10000, liveEquity: true });
-    expect(opts.bots.map((b) => b.label)).toEqual(['House 1', 'House 2', 'House 3']);
+    expect(opts.bots.map((b) => b.label)).toEqual(['Moss', 'Vera', 'Otis']);
     expect(Object.keys(opts.deps).sort()).toEqual(['botDecider', 'config', 'device', 'hands']);
     expect(vi.mocked(ai.createLlmBotDecider)).toHaveBeenLastCalledWith({ cap: 300 }); // DV10
     expect(opts.deps.botDecider).toBe(vi.mocked(ai.createLlmBotDecider).mock.results.at(-1)?.value);

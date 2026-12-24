@@ -126,8 +126,8 @@
   --btn-h-md: 44px;
   --btn-h-lg: 52px;
   --btn-h-xl: 60px;
-  --card-w: 64px;
-  --card-h: 90px;
+  --card-w: 96px;
+  --card-h: 134px;
   --board-card-w: 60px;
   --board-card-h: 84px;
   --mini-card-w: 36px;
@@ -166,8 +166,8 @@
 /* Phone portrait / small: smaller table geometry */
 @media (max-width: 767px) {
   :root {
-    --card-w: 56px;
-    --card-h: 78px;
+    --card-w: 72px;
+    --card-h: 100px;
     --board-card-w: 44px;
     --board-card-h: 62px;
     --avatar: 40px;

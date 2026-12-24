@@ -1,53 +1,98 @@
-// Seat badge line over revealed cards (R1 close, w5-r1-design-pre 9.1 ⑥b, accessibility.md 1). In layout B the line
-// lies over the avatar's bottom edge, and revealed mini cards are centred on the avatar, so the line crosses them: it
-// must be drawn above the cards (z = --z-cards, later in the DOM) with opaque chips, or the winner's amount (--good on
-// a white card, ≈ 1.6) is hidden — 375x667 6-seat showdown screenshot, House 5. Real-browser hit test: frontend.md.
+// Marks on a seat (proposals 1, 3, 5 of 2026-12-24). One mark at a time, the most important; it never adds height to
+// the block: below 768 px and in a replay it takes the stack's line inside the plate, on a roomy table it hangs under it.
+// D / SB / BB is a round token on the avatar, over revealed cards and clear of their suits. Once a showdown is decided,
+// the winning cards are lifted and every other card is darkened. Overlaps are measured in a real browser.
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Card, Occupant } from '@checky/engine/protocol';
 import { renderI18n } from '../testing/render';
 import { fakeView } from '../testing/table-fixtures';
-import { Seat } from './Seat';
+import { Seat, type SeatProps } from './Seat';
 
 afterEach(cleanup);
 
-const CHIP_B = ['max-md:h-4', 'max-md:rounded-pill', 'max-md:border', 'max-md:border-border-strong', 'max-md:bg-raised'];
+const shown = fakeView('showdown').seats.find((s) => s.occupant !== null && !s.occupant.isMe && s.occupant.inHand?.cards)!;
+const N = shown.seat;
 
-function revealedWinner(state: { reconnecting?: boolean } = {}) {
-  const seat = fakeView('showdown').seats.find((s) => s.occupant !== null && !s.occupant.isMe && s.occupant.inHand?.cards)!;
-  const occupant = { ...seat.occupant!, connected: state.reconnecting ? false : seat.occupant!.connected };
-  renderI18n(<Seat seat={seat.seat} occupant={occupant} isToAct={false} turn={null} turnKey="none" frozen={false} inPlay={false} lastAction={null} isButton isSB isBB={false} wonAmount={1200} />);
-  const section = screen.getByTestId(`T-01.seat${seat.seat}`);
-  const [avatar, , line] = [...section.children] as HTMLElement[];
-  return { seat: seat.seat, section, avatar: avatar!, line: line! };
+function seat(over: Partial<SeatProps> = {}, occupant: Partial<Occupant> = {}) {
+  cleanup();
+  renderI18n(<Seat seat={N} occupant={{ ...shown.occupant!, ...occupant }} isToAct={false} turn={null} turnKey="none" frozen={false} inPlay={false} lastAction={null} isButton={false} isSB={false} isBB={false} wonAmount={null} {...over} />);
+  return screen.getByTestId(`T-01.seat${N}`);
 }
+const mark = () => screen.queryByTestId(`T-01.mark${N}`);
+const stack = () => screen.getByTestId(`T-01.seatStack${N}`);
 
-describe('Seat badge line over revealed cards (B)', () => {
-  it('is drawn above the revealed cards: the same z (--z-cards) and after them in the DOM', () => {
-    const { seat, avatar, line } = revealedWinner();
-    const cards = screen.getByTestId(`T-01.seatCards${seat}`);
-    expect(avatar.contains(cards)).toBe(true);
+describe('one mark per seat', () => {
+  it('the most important one wins; the label still says all of them', () => {
+    const folded = { ...shown.occupant!.inHand!, folded: true };
+    seat({ wonAmount: 1200, backup: true, leaving: true });
+    expect(mark()!.dataset.mark).toBe('won');
+    expect(mark()!.textContent).toBe('+1,200');
+    expect(seat({ backup: true, leaving: true }, { connected: false }).getAttribute('aria-label')).toMatch(/Reconnecting.*Backup move/);
+    expect(mark()!.dataset.mark).toBe('reconnecting');
+    seat({ backup: true, leaving: true });
+    expect(mark()!.dataset.mark).toBe('leaving');
+    seat({ backup: true, inPlay: true }, { inHand: folded });
+    expect(mark()!.dataset.mark).toBe('backup');
+    seat({ inPlay: true }, { inHand: folded });
+    expect(mark()!.dataset.mark).toBe('folded');
+    seat({ inPlay: false }, { inHand: folded }); // the hand is over: the stack is what counts again
+    expect(mark()).toBeNull();
+  });
+
+  it('sits inside the plate, in the stack\'s place, except on a roomy table; `dense` (a replay) keeps it there always', () => {
+    const block = seat({ wonAmount: 1200 });
+    const plate = stack().parentElement!;
+    expect(block.children).toHaveLength(2); // avatar and plate: nothing that could add height
+    expect(mark()!.parentElement).toBe(plate);
+    expect(stack().className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'roomy:inline']));
+    expect(mark()!.className.split(' ')).toEqual(expect.arrayContaining(['roomy:absolute', 'roomy:top-full']));
+    seat({ wonAmount: 1200, dense: true });
+    expect(stack().className.split(' ')).toContain('hidden');
+    expect(stack().className).not.toContain('roomy:');
+    expect(mark()!.className).not.toContain('roomy:');
+    seat();
+    expect(stack().className.split(' ')).not.toContain('hidden');
+  });
+
+  it('tones: won = good, reconnecting and backup = warn', () => {
+    seat({ wonAmount: 1 });
+    expect(mark()!.className).toContain('text-good');
+    seat({}, { connected: false });
+    expect(mark()!.className).toContain('text-warn');
+    seat({ backup: true });
+    expect(mark()!.className).toContain('text-warn');
+  });
+});
+
+describe('D / SB / BB token', () => {
+  it.each([
+    [{ isButton: true, isSB: true }, 'D'], // heads-up: the button posts the small blind
+    [{ isSB: true }, 'SB'],
+    [{ isBB: true }, 'BB'],
+  ])('%o -> %s, once, above the revealed cards and past their suits', (over, text) => {
+    const block = seat(over);
+    const tokens = [...block.querySelectorAll('span')].filter((n) => ['D', 'SB', 'BB'].includes(n.textContent ?? '') && n.childElementCount === 0);
+    expect(tokens.map((n) => n.textContent)).toEqual([text]);
+    const cards = screen.getByTestId(`T-01.seatCards${N}`);
+    expect(tokens[0]!.className).toContain('z-(--z-cards)');
     expect(cards.className).toContain('z-(--z-cards)');
-    expect(line.className).toContain('z-(--z-cards)');
-    expect(line.className).toContain('absolute'); // positioned, so the z applies (A makes it static under the plate)
-    expect(cards.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cards.compareDocumentPosition(tokens[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tokens[0]!.className).toContain('-right-5.5');
   });
+});
 
-  it('every chip is opaque (--ink-850 + 1 px --line-strong), the won amount is such a chip in --good', () => {
-    const { line } = revealedWinner();
-    const items = [...line.children] as HTMLElement[];
-    expect(items.map((i) => i.textContent)).toEqual(['SB', '+1,200']);
-    for (const item of items) for (const c of CHIP_B) expect(item.className, item.textContent ?? '').toContain(c);
-    expect(items[0]!.className).toContain('max-md:text-foreground'); // neutral chips: --text (14.8), not the muted grey
-    const won = items[1]!;
-    expect(won.className).toContain('text-good');
-    expect(won.className).toContain('max-md:px-1.5');
-  });
-
-  it('a warn chip (reconnecting) keeps its tone in the text, on the same opaque chip', () => {
-    const { line } = revealedWinner({ reconnecting: true });
-    const chip = [...line.children].find((n) => /text-warn/.test(n.className)) as HTMLElement | undefined;
-    expect(chip).toBeDefined();
-    for (const c of CHIP_B) expect(chip!.className).toContain(c);
-    expect(chip!.className).not.toContain('max-md:text-foreground');
+describe('the winning cards', () => {
+  it('a card of the winning five is lifted, any other is darkened (never see-through: the avatar is behind it)', () => {
+    const [a, b] = shown.occupant!.inHand!.cards!;
+    seat({ winning: new Set<Card>([a]) });
+    const states = () => [...screen.getByTestId(`T-01.seatCards${N}`).querySelectorAll<HTMLElement>('[data-state]')];
+    expect(states().map((c) => c.dataset.state)).toEqual(['win', 'dim']);
+    expect(states()[0]!.className).toContain('ring-good');
+    expect(states()[1]!.className).toContain('brightness-60');
+    expect(states()[1]!.className).not.toMatch(/opacity-/);
+    seat({ winning: null });
+    expect(states().map((c) => c.dataset.state)).toEqual(['default', 'default']);
+    expect(a).not.toBe(b);
   });
 });

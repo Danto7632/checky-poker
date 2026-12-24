@@ -4,27 +4,28 @@
 //
 // a11y: <section aria-label> = seat.sr + tail (", to act", ", N seconds left" only with a clock, the status chip).
 // Live changes are announced by TableAnnouncer, not by this label.
-// Block (F-JN-B1, components 3.3): A 112 wide; B compact — opponents 72, me 96, name and stack one --fs-micro line each
-// at --lh-ui (ja too), and the badge line (SB/BB, status chip, Thinking…, won amount) laid over the avatar's bottom
-// edge, one line, cut with an ellipsis (the full state is in the aria-label). Revealed cards are drawn OVER the avatar
-// (two mini cards, centred) in every layout, so a seat does not grow at showdown and the felt never moves.
-// B badge line over revealed cards (w5-r1-design-pre 9.1 ⑥b): it is drawn above them (z = --z-cards and later in the
-// DOM), and every chip in it is opaque — --ink-850 + 1 px --line-strong, the tone in the text (accessibility.md 1:
-// --text 14.8, --warn 9.3, --good 9.4) — so a winner's amount stays readable on a white card, where --good alone is
-// about 1.6. The won amount is such a chip too (16 tall, pill, 6 px sides). A keeps the 1.12 badges in their own row.
+// Block: avatar and name plate, the same height whatever the seat shows, so nothing on the table moves when a mark comes
+// or goes — A 112 wide, B compact (opponents 72, me 96; one --fs-micro line each for name and stack at --lh-ui, ja too).
+// Revealed cards are drawn OVER the avatar (two mini cards, centred), so a seat does not grow at showdown either.
+// Marks: the D, SB or BB of the hand is a round token on the avatar's corner, over revealed cards too (heads-up the
+// button is the small blind and shows D). Everything else that can be said about a seat is ONE mark at a time (seatMark, most important first; the
+// aria-label has them all). On a roomy A table it hangs under the plate, where the block's height does not count it; in B
+// and on a phone held sideways — and with `dense`, a replay's small felt — it takes the stack's line inside the plate,
+// so it never lies on the cards or runs past the screen edge.
 // Friend room, someone else's seat (`menu`): the avatar is a button named after the player that opens the seat
 // Popover — Mute chat / Unmute (my screen only) and, for the host on a person's seat, "Remove from room…"
 // (ui-spec T-01 interaction, US12 AC2, US25 AC3); on a bot's seat the host gets "Remove bot" and "Change model or
 // style" (an AI bot) or "Change style" (a house bot) instead (US29, ui-spec T-04).
-// Bots (story 3-3, components 6, US28): BotAvatar with the provider letters, the BotBadge ("House" / "AI · Claude")
-// in the badge row from 768 (below 768 the B line is too short — the badge text is in the aria-label instead),
-// "Thinking…" on its turn (static under reduced motion — it is text), "Backup move" (warn, with its tooltip) for the
-// rest of a hand in which house rules decided one of its moves, and "Leaves after this hand" once the host removed it
-// mid-hand. M-REVEAL: a bot's cards flip in its slot of the hand-end reveal (`reveal`, reveal/timeline.ts).
+// Bots (story 3-3, components 6, US28): BotAvatar with the seat's own face, "Thinking…" on its turn, "Backup move" (warn,
+// with its tooltip) after house rules decided one of its moves in this hand, and "Leaves after this hand" once the host
+// removed it mid-hand. An AI bot also has the "AI" tag on its avatar and, on a roomy table and with nothing more urgent to
+// say, its "AI · Claude" badge; a house bot has no badge, its face says it. M-REVEAL: a bot's cards flip in its slot of
+// the hand-end reveal (`reveal`, reveal/timeline.ts). `winning`: the cards of the winning hand, once it is decided.
 // Folded / sitting out (w5-r2-design-pre section 3, AC-22 ④): only the avatar picture is dimmed (0.5 / 0.6) — the
 // block, the revealed cards, the D button, the rings and the chips stay opaque — and the name / stack step down to
 // --text-muted / --text-subtle (6.9 / 4.8 on --ink-850). Whole-seat opacity used to take the stack to 2.68 and a
-// revealed card to 2.99. Three signals, none colour-only: the dimmed picture, the quieter plate and the chip text.
+// revealed card to 2.99. Signals while the hand is played, none colour-only: the dimmed picture, the quieter plate and
+// the word; once it is over the word goes (the stack counts again).
 import { clsx } from 'clsx';
 import type { ActionLogEntry, Card, Occupant } from '@checky/engine/protocol';
 import { BotAvatar } from '../bots/BotAvatar';
@@ -33,12 +34,11 @@ import { PlayingCard } from '../cards/PlayingCard';
 import { useI18n, useT, type MessageKey } from '../i18n/useT';
 import { countKey } from '../i18n/plural';
 import { Avatar } from '../ui/Avatar';
-import { Badge } from '../ui/Badge';
 import { Popover, PopoverClose } from '../ui/Popover';
 import { Tooltip } from '../ui/Tooltip';
 import { flipStyle } from '../reveal/timeline';
 import { useChipFormat } from './chips';
-import { seatVisualState, type SeatVisualState, type TurnClock } from './format';
+import { cardState, seatVisualState, type SeatVisualState, type TurnClock } from './format';
 import { useTableActions } from './TableActionsContext';
 import { TurnTimer } from './TurnTimer';
 import { secondsOf } from './useCountdown';
@@ -77,6 +77,9 @@ export interface SeatProps {
   reveal?: { i: number; n: number } | null;
   /** Arena: the face-up cards come from view.arena.bots[].holeCards only (A-02); undefined = occupant.inHand.cards. */
   cards?: readonly [Card, Card] | null | undefined;
+  winning?: ReadonlySet<Card> | null;
+  /** A small felt (replays): the mark stays inside the plate at every width and an AI bot shows only its tag. */
+  dense?: boolean;
 }
 
 export interface SeatMenuSpec {
@@ -86,9 +89,6 @@ export interface SeatMenuSpec {
 }
 
 const ITEM = 'flex min-h-11 w-full items-center rounded-md px-3 text-left text-body hover:bg-input';
-/** B badge-line chip (below 768 only): opaque, 16 tall, pill. */
-const CHIP_B = 'max-md:h-4 max-md:rounded-pill max-md:border max-md:border-border-strong max-md:bg-raised';
-
 function SeatMenu({ seat, menu }: { seat: number; menu: SeatMenuSpec }) {
   const t = useT();
   const { toggleMute, askKick, removeBot, editBot } = useTableActions();
@@ -137,7 +137,7 @@ function SeatMenu({ seat, menu }: { seat: number; menu: SeatMenuSpec }) {
 function Thinking() {
   const t = useT();
   return (
-    <span className="flex min-w-0 text-micro text-muted-foreground">
+    <span className="flex min-w-0">
       <span className="overflow-hidden">{t('seat.thinking').replace(/…$/, '')}</span>
       <span className="motion-think">
         <span>.</span>
@@ -148,7 +148,24 @@ function Thinking() {
   );
 }
 
-export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, isButton, isSB, isBB, wonAmount, menu = null, backup = false, leaving = false, reveal = null, cards: cardsOverride }: SeatProps) {
+type Mark = 'won' | 'backup' | 'leaving' | 'ai' | Exclude<SeatVisualState, 'active'>;
+
+/** The one thing said about a seat besides its name and stack, most important first. */
+function seatMark(state: SeatVisualState, has: { won: boolean; backup: boolean; leaving: boolean; ai: boolean }, inPlay: boolean): Mark | null {
+  if (has.won) return 'won';
+  if (state !== 'active' && state !== 'folded') return state;
+  if (has.leaving) return 'leaving';
+  if (has.backup) return 'backup';
+  if (state === 'folded' && inPlay) return 'folded';
+  return has.ai ? 'ai' : null;
+}
+
+/** The mark in the stack's place (B, dense) and, on a roomy table, hanging under the plate as a tag on the felt. */
+const MARK_IN = 'flex w-full items-center justify-center truncate text-micro leading-ui font-semibold';
+const MARK_AI = 'absolute top-full left-1/2 mt-1 -translate-x-1/2';
+const MARK_UNDER = 'md:text-small md:leading-normal roomy:absolute roomy:top-full roomy:left-1/2 roomy:mt-1 roomy:h-5 roomy:w-max roomy:max-w-40 roomy:-translate-x-1/2 roomy:rounded-xs roomy:border roomy:border-border-strong roomy:bg-raised roomy:px-1.5 roomy:text-micro';
+
+export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, isButton, isSB, isBB, wonAmount, menu = null, backup = false, leaving = false, reveal = null, cards: cardsOverride, winning = null, dense = false }: SeatProps) {
   const { t, lang } = useI18n();
   const chips = useChipFormat();
   const state = seatVisualState(occupant, isToAct, inPlay);
@@ -169,9 +186,13 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
   // Only the picture dims (AC-22 ④); the plate's text steps down a tone instead.
   const quiet = state === 'folded' || state === 'sittingOut';
   const dim = clsx('size-full transition-opacity duration-(--dur-base) ease-(--ease-out)', state === 'folded' && 'opacity-50', state === 'sittingOut' && 'opacity-60');
+  const mark = seatMark(state, { won: wonAmount !== null, backup, leaving, ai: occupant.bot?.engine === 'llm' && !dense }, inPlay);
+  // The AI badge is an extra for wide screens and replaces nothing.
+  const inPlate = mark !== null && mark !== 'ai';
+  const token = isButton ? 'D' : isSB ? 'SB' : isBB ? 'BB' : null;
   const avatar =
     occupant.kind === 'bot' ? (
-      <BotAvatar seat={seat} size={40} engine={occupant.bot?.engine ?? 'rule'} provider={occupant.bot?.provider ?? null} className={dim} />
+      <BotAvatar seat={seat} size={40} engine={occupant.bot?.engine ?? 'rule'} className={dim} />
     ) : (
       <Avatar name={occupant.name} seed={occupant.avatarSeed} seat={seat} size={48} className={dim} />
     );
@@ -203,22 +224,29 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
             {/* The flip lives on an inner box: the outer one carries the centring translate, which an animated
                 transform would replace. */}
             <div className={clsx('flex gap-0.5', reveal !== null && 'motion-reveal-flip')} data-fx="cards" data-motion={reveal !== null ? 'flip' : undefined} style={reveal !== null ? flipStyle(reveal.i, reveal.n) : undefined}>
-              <PlayingCard card={cards[0]} size="mini" />
-              <PlayingCard card={cards[1]} size="mini" />
+              <PlayingCard card={cards[0]} size="mini" state={cardState(cards[0], winning)} />
+              <PlayingCard card={cards[1]} size="mini" state={cardState(cards[1], winning)} />
             </div>
           </div>
         ) : null}
         <TurnTimer turn={turn} mine={occupant.isMe} turnKey={turnKey} frozen={frozen} />
-        {isButton ? (
-          <span aria-hidden="true" className="absolute -right-2 -bottom-1 inline-flex size-5.5 items-center justify-center rounded-pill bg-card-face text-micro font-bold text-suit-black">
-            D
+        {token !== null ? (
+          <span
+            aria-hidden="true"
+            className={clsx(
+              'absolute -bottom-1 z-(--z-cards) inline-flex size-5.5 items-center justify-center rounded-pill text-micro font-bold',
+              cards ? '-right-5.5' : '-right-2', // past the cards' suits: revealed cards are wider than the avatar
+              isButton ? 'bg-card-face text-suit-black' : 'border border-border-strong bg-raised text-foreground',
+            )}
+          >
+            {token}
           </span>
         ) : null}
       </div>
       <div
         aria-hidden="true"
         className={clsx(
-          'flex w-full flex-col items-center rounded-md border px-1.5 py-0.5',
+          'relative flex w-full flex-col items-center rounded-md border px-1 py-0.5',
           occupant.isMe ? 'border-foreground' : 'border-transparent',
           mineTurn ? 'bg-primary-soft' : 'bg-raised',
         )}
@@ -227,41 +255,42 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
           {occupant.name}
           {occupant.isMe ? ` · ${t('seat.you')}` : ''}
         </span>
-        <span className={clsx('num text-micro leading-ui md:text-small md:leading-normal', quiet ? 'text-subtle' : 'text-muted-foreground')} data-testid={`T-01.seatStack${seat}`} data-chips={occupant.stack} data-compact="">
+        <span
+          className={clsx('num text-micro leading-ui md:text-small md:leading-normal', quiet ? 'text-subtle' : 'text-muted-foreground', inPlate && (dense ? 'hidden' : 'hidden roomy:inline'))}
+          data-testid={`T-01.seatStack${seat}`}
+          data-chips={occupant.stack}
+          data-compact=""
+        >
           {chips.format(occupant.stack, { compact: true })}
         </span>
-      </div>
-      {/* B: one line over the avatar's bottom edge (absolute — the block keeps its height); A: a row under the plate. */}
-      <div aria-hidden="true" className="absolute top-[calc(var(--avatar)-var(--s-2))] left-1/2 z-(--z-cards) flex h-4 w-full -translate-x-1/2 items-center justify-center gap-1 overflow-hidden text-ellipsis whitespace-nowrap md:static md:h-auto md:translate-x-0 md:flex-wrap md:overflow-visible md:whitespace-normal">
-        {isSB ? <Badge className={clsx(CHIP_B, 'max-md:text-foreground')}>SB</Badge> : null}
-        {isBB ? <Badge className={clsx(CHIP_B, 'max-md:text-foreground')}>BB</Badge> : null}
-        {state === 'thinking' ? <Thinking /> : null}
-        {statusKey && state !== 'thinking' ? (
-          <Badge tone={state === 'reconnecting' ? 'warn' : 'neutral'} caps={false} className={clsx(CHIP_B, state !== 'reconnecting' && 'max-md:text-foreground')}>
-            {t(statusKey)}
-          </Badge>
-        ) : null}
-        {occupant.bot !== null ? (
-          <span className="hidden md:inline-flex">
-            <BotBadge engine={occupant.bot.engine} provider={occupant.bot.provider} />
+        {mark === 'ai' ? (
+          <span className={clsx('hidden roomy:inline-flex', MARK_AI)}>
+            <BotBadge engine="llm" provider={occupant.bot?.provider ?? null} />
           </span>
-        ) : null}
-        {backup ? (
-          <Tooltip content={t('seat.backup.tip')}>
-            <span className="inline-flex" data-testid={`T-01.backup${seat}`}>
-              <Badge tone="warn" caps={false} className={CHIP_B}>
-                {t('seat.backup')}
-              </Badge>
-            </span>
-          </Tooltip>
-        ) : null}
-        {leaving ? (
-          <Badge tone="neutral" caps={false} className={clsx(CHIP_B, 'max-md:text-foreground')} data-testid={`T-01.leaving${seat}`}>
-            {t('bot.removeAfterHand')}
-          </Badge>
-        ) : null}
-        {wonAmount !== null ? (
-          <span className={clsx('num text-small font-semibold text-good max-md:inline-flex max-md:items-center max-md:px-1.5 max-md:text-micro', CHIP_B)}>{chips.delta(wonAmount)}</span>
+        ) : mark !== null ? (
+          <span
+            className={clsx(MARK_IN, dense ? 'md:text-small md:leading-normal' : MARK_UNDER, mark === 'won' ? 'num text-good' : mark === 'reconnecting' || mark === 'backup' ? 'text-warn' : mark === 'allIn' ? 'text-foreground' : 'text-muted-foreground')}
+            data-mark={mark}
+            data-testid={`T-01.mark${seat}`}
+          >
+            {mark === 'won' ? (
+              chips.delta(wonAmount ?? 0)
+            ) : mark === 'thinking' ? (
+              <Thinking />
+            ) : mark === 'backup' ? (
+              <Tooltip content={t('seat.backup.tip')}>
+                <span className="truncate" data-testid={`T-01.backup${seat}`}>
+                  {t('seat.backup')}
+                </span>
+              </Tooltip>
+            ) : mark === 'leaving' ? (
+              <span className="truncate" data-testid={`T-01.leaving${seat}`}>
+                {t('bot.removeAfterHand')}
+              </span>
+            ) : (
+              <span className="truncate">{t(STATUS_KEY[mark]!)}</span>
+            )}
+          </span>
         ) : null}
       </div>
     </section>

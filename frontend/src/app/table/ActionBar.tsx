@@ -1,9 +1,11 @@
-// ActionBar (components.md 3.8) — buttons of equal weight (secondary): Fold · Check or Call · Bet…/Raise…, or All-in
-// in the third slot when sizing is closed but all-in still puts in more than a call (format.separateAllIn, lead R0
-// M2 — otherwise Call is the all-in and the slot stays empty). Only legal actions are drawn (US8 AC1); amounts come
-// from view.me.legal. Above them: "Your turn · 24s" (only "Your turn" when turn === null — practice No limit) and
+// ActionBar (components.md 3.8) — Fold (quiet, narrower) · Check or Call (secondary) · Bet…/Raise… (primary, with the
+// smallest amount it can be: "from 500"), or All-in in the third slot when sizing is closed but all-in still puts in more
+// than a call (format.separateAllIn, lead R0 M2 — otherwise Call is the all-in and the slot stays empty). Only legal
+// actions are drawn (US8 AC1); amounts come from view.me.legal. Above them: "Your turn · 24s" (only "Your turn" when turn === null — practice No limit) and
 // "To call · Pot". A rejected act() shows an inline critical banner above the bar and changes nothing else (US8 AC3);
 // a rejected promise (Worker gone) only releases the buttons. Shortcuts F / C / B·R / Enter / Esc.
+// While the sizer is open it brings its own first line (your turn, the presets), so this bar's line steps aside from
+// 768 px on and the sizer fits the slot without moving the table.
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { EngineAction, LegalActions } from '@checky/engine/protocol';
 import type { Ack } from '@/session';
@@ -36,6 +38,9 @@ export interface ActionBarProps {
   shortcuts: boolean;
   onAct: (action: EngineAction) => Promise<Ack>;
 }
+
+/** Check, Call, Raise and All-in share the width Fold leaves; a long amount takes a second line within the same height. */
+const WIDE = 'min-w-0 flex-1 leading-ui max-md:px-2 md:min-h-13';
 
 export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcuts, onAct }: ActionBarProps) {
   const t = useT();
@@ -84,47 +89,59 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcut
   useShortcuts(shortcuts && sizing, { Escape: () => setSizing(false) });
 
   const errorText = error === null ? null : error === 'E-ACT-AMOUNT' && range ? t(range.kind === 'raise' ? 'sizer.err.min' : 'sizer.err.minBet', { n: chips.format(range.min) }) : t(ERROR_KEY[error]);
+  const turnText = (
+    <span className="font-semibold text-primary">
+      {t('table.yourTurn')}
+      {turn !== null && left !== null ? <span className="num"> · {t('table.secondsLeft', { s: String(secondsOf(left)) })}</span> : null}
+    </span>
+  );
+  const facts = (
+    <span className="num text-muted-foreground">
+      {toCall > 0 ? `${t('table.toCall', { n: chips.format(toCall) })} · ` : ''}
+      {t('table.pot')} {chips.format(pot)}
+    </span>
+  );
   return (
     <div ref={bar} className="motion-turn flex flex-col gap-2 border-t-2 border-primary bg-surface px-3 pt-3 pb-[max(var(--s-3),env(safe-area-inset-bottom))] md:px-6" data-testid="T-01.actionBar" data-motion="move">
       {errorText ? <Banner tone="critical" testId="T-01.actError">{errorText}</Banner> : null}
-      <div className="flex items-center justify-between gap-2 text-small">
-        <span className="font-semibold text-primary">
-          {t('table.yourTurn')}
-          {turn !== null && left !== null ? <span className="num"> · {t('table.secondsLeft', { s: String(secondsOf(left)) })}</span> : null}
-        </span>
-        <span className="num text-muted-foreground">
-          {toCall > 0 ? `${t('table.toCall', { n: chips.format(toCall) })} · ` : ''}
-          {t('table.pot')} {chips.format(pot)}
-        </span>
-      </div>
       {sizing && range ? (
-        <BetSizer legal={legal} range={range} seat={seat} pot={pot} myBet={myBet} bb={bb} busy={busy} onAct={send} onBack={() => setSizing(false)} />
+        <BetSizer legal={legal} range={range} seat={seat} pot={pot} myBet={myBet} bb={bb} busy={busy} onAct={send} onBack={() => setSizing(false)} head={turnText} facts={facts} />
       ) : (
-        <div className="grid grid-flow-col auto-cols-fr gap-2">
-          {legal.fold ? (
-            <Button size="xl" className="md:min-h-13" disabled={busy && pending !== 'fold'} loading={pending === 'fold'} onClick={fold} data-testid="T-01.fold">
-              {t('table.fold')} {shortcuts ? <Kbd>F</Kbd> : null}
-            </Button>
-          ) : null}
-          {legal.check ? (
-            <Button size="xl" className="md:min-h-13" disabled={busy && pending !== 'check'} loading={pending === 'check'} onClick={checkOrCall} data-testid="T-01.check">
-              {t('table.check')} {shortcuts ? <Kbd>C</Kbd> : null}
-            </Button>
-          ) : legal.call ? (
-            <Button size="xl" className="md:min-h-13" disabled={busy && pending !== 'call'} loading={pending === 'call'} onClick={checkOrCall} data-testid="T-01.call">
-              <span className="num">{t('table.call', { n: chips.format(legal.call.amount) })}</span> {shortcuts ? <Kbd>C</Kbd> : null}
-            </Button>
-          ) : null}
-          {range ? (
-            <Button size="xl" className="md:min-h-13" disabled={busy} onClick={openSizer} data-testid={range.kind === 'raise' ? 'T-01.raise' : 'T-01.bet'}>
-              {t(range.kind === 'raise' ? 'table.raise' : 'table.bet')} {shortcuts ? <Kbd>R</Kbd> : null}
-            </Button>
-          ) : separateAllIn(legal, myBet) ? (
-            <Button size="xl" className="md:min-h-13" disabled={busy && pending !== 'allin'} loading={pending === 'allin'} onClick={() => send({ seat, type: 'allin', to: legal.allIn.to })} data-testid="T-01.allIn">
-              <span className="num">{t('sizer.allIn', { n: chips.format(legal.allIn.to) })}</span>
-            </Button>
-          ) : null}
-        </div>
+        <>
+          <div className="flex h-5.5 items-center justify-between gap-2 text-small">
+            {turnText}
+            {facts}
+          </div>
+          <div className="flex gap-2">
+            {legal.fold ? (
+              <Button variant="ghost" size="xl" className="min-w-24 border border-border max-md:px-2 md:min-h-13 md:min-w-40" disabled={busy && pending !== 'fold'} loading={pending === 'fold'} onClick={fold} data-testid="T-01.fold">
+                {t('table.fold')} {shortcuts ? <Kbd>F</Kbd> : null}
+              </Button>
+            ) : null}
+            {legal.check ? (
+              <Button size="xl" className={WIDE} disabled={busy && pending !== 'check'} loading={pending === 'check'} onClick={checkOrCall} data-testid="T-01.check">
+                {t('table.check')} {shortcuts ? <Kbd>C</Kbd> : null}
+              </Button>
+            ) : legal.call ? (
+              <Button size="xl" className={WIDE} disabled={busy && pending !== 'call'} loading={pending === 'call'} onClick={checkOrCall} data-testid="T-01.call">
+                <span className="num">{t('table.call', { n: chips.format(legal.call.amount) })}</span> {shortcuts ? <Kbd>C</Kbd> : null}
+              </Button>
+            ) : null}
+            {range ? (
+              <Button variant="primary" size="xl" className={WIDE} disabled={busy} onClick={openSizer} data-testid={range.kind === 'raise' ? 'T-01.raise' : 'T-01.bet'}>
+                <span className="flex flex-wrap items-baseline justify-center gap-x-2 leading-ui">
+                  {t(range.kind === 'raise' ? 'table.raise' : 'table.bet')}
+                  <span className="num text-small font-semibold">{t('table.betFrom', { n: chips.format(range.min) })}</span>
+                </span>
+                {shortcuts ? <Kbd onAccent>R</Kbd> : null}
+              </Button>
+            ) : separateAllIn(legal, myBet) ? (
+              <Button variant="primary" size="xl" className={WIDE} disabled={busy && pending !== 'allin'} loading={pending === 'allin'} onClick={() => send({ seat, type: 'allin', to: legal.allIn.to })} data-testid="T-01.allIn">
+                <span className="num">{t('sizer.allIn', { n: chips.format(legal.allIn.to) })}</span>
+              </Button>
+            ) : null}
+          </div>
+        </>
       )}
     </div>
   );

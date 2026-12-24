@@ -18,7 +18,10 @@
 //
 // Table toasts (components.md 1.10, R0-L18 / MS-R0-3 D5): while the table is up, `--toast-bottom` on :root is this
 // slot's border-box height + 16 px, so a toast floats just above whatever the slot holds — an opened BetSizer lifts it
-// too (ResizeObserver). `data-table-toasts` on :root makes toasts click-through (theme.css), so even a toast that
+// too (ResizeObserver). An open BetSizer ([data-sizer]) that makes the slot taller than its minimum also sets
+// `--slot-extra`: the felt gives up that height (theme.css .table-felt), and where even its smallest size is not enough
+// the column scrolls to its end — my cards are never behind the sizer. Closing it puts the scroll position back.
+// `data-table-toasts` on :root makes toasts click-through (theme.css), so even a toast that
 // overlaps something never takes a click or a hover (hover used to freeze it for minutes over the confirm button).
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -51,7 +54,18 @@ export function useToastsAbove(slot: RefObject<HTMLDivElement | null>): void {
     const el = slot.current;
     if (el === null) return undefined;
     const root = document.documentElement;
-    const measure = () => root.style.setProperty('--toast-bottom', `calc(${el.getBoundingClientRect().height}px + var(--s-4))`);
+    const column = el.parentElement?.querySelector<HTMLElement>('[data-fx="scope"]') ?? null;
+    let scrolledFrom: number | null = null;
+    const measure = () => {
+      const { height } = el.getBoundingClientRect();
+      root.style.setProperty('--toast-bottom', `calc(${height}px + var(--s-4))`);
+      const sizing = el.querySelector('[data-sizer]') !== null;
+      root.style.setProperty('--slot-extra', `${sizing ? Math.max(0, height - (parseFloat(getComputedStyle(el).minHeight) || height)) : 0}px`);
+      if (column === null || sizing === (scrolledFrom !== null)) return;
+      const back = scrolledFrom;
+      scrolledFrom = sizing ? column.scrollTop : null;
+      column.scrollTop = back ?? column.scrollHeight;
+    };
     measure();
     root.dataset.tableToasts = '';
     // Every supported browser has ResizeObserver; the guard only keeps environments without layout from throwing.
@@ -60,6 +74,7 @@ export function useToastsAbove(slot: RefObject<HTMLDivElement | null>): void {
     return () => {
       observer?.disconnect();
       root.style.removeProperty('--toast-bottom');
+      root.style.removeProperty('--slot-extra');
       delete root.dataset.tableToasts;
     };
   }, [slot]);

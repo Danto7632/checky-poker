@@ -199,7 +199,7 @@ export function CoachPanel({ record, services, focus, autoRequest = false, onCoa
     );
   } else if (choice === null) {
     body = (
-      <Button variant="link" onClick={openKeys} data-testid={`${screen}.coachNoKey`}>
+      <Button variant="link" className="self-start text-left" onClick={openKeys} data-testid={`${screen}.coachNoKey`}>
         {t('coach.noKey')}
       </Button>
     );

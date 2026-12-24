@@ -99,12 +99,12 @@ describe('R-02 waiting (host) and the guest waiting for the host', () => {
     const refused = { ...client, addBot: vi.fn(() => Promise.resolve({ ok: false, code: 'E-ROOM-SEATS-FULL' } as const)) };
     show(refused, 'host');
     fireEvent.click(screen.getByTestId('R-02.addBot'));
-    expect(refused.addBot).toHaveBeenCalledWith(null, { engine: 'rule', style: 'balanced', provider: null, model: null, label: 'House 1' });
+    expect(refused.addBot).toHaveBeenCalledWith(null, { engine: 'rule', style: 'balanced', provider: null, model: null, label: 'Moss' });
     await waitFor(() => expect(toasts()).toContain('All seats are taken.'));
     const seat = view('waiting').seats.find((s) => s.occupant === null)!.seat;
     fireEvent.click(screen.getByTestId(`T-01.addSeat${seat}`));
     fireEvent.click(await screen.findByTestId('T-04.house'));
-    expect(refused.addBot).toHaveBeenLastCalledWith(seat, expect.objectContaining({ engine: 'rule', label: 'House 1' }));
+    expect(refused.addBot).toHaveBeenLastCalledWith(seat, expect.objectContaining({ engine: 'rule', label: 'Moss' }));
   });
 });
 

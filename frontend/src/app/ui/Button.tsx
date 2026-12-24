@@ -29,7 +29,7 @@ const VARIANT: Record<ButtonVariant, string> = {
   secondary: 'bg-input text-foreground border border-border-strong hover:bg-ink-700',
   ghost: 'bg-transparent text-muted-foreground hover:text-foreground',
   danger: 'bg-critical text-primary-foreground',
-  link: 'bg-transparent text-info underline underline-offset-2 px-0',
+  link: 'bg-transparent text-info underline underline-offset-2',
 };
 
 /** The sm hit extension per variant: 4 px past the visible border box (see the header). */
@@ -42,11 +42,13 @@ const SM_HIT: Record<ButtonVariant, string> = {
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  sm: 'min-h-9 px-3 py-1 text-small font-semibold before:absolute before:inset-x-0',
-  md: 'min-h-11 px-4 py-2 text-body font-semibold',
-  lg: 'min-h-13 px-5 py-2 text-body font-semibold',
-  xl: 'min-h-15 px-6 py-2 text-body font-bold',
+  sm: 'min-h-9 py-1 text-small font-semibold before:absolute before:inset-x-0',
+  md: 'min-h-11 py-2 text-body font-semibold',
+  lg: 'min-h-13 py-2 text-body font-semibold',
+  xl: 'min-h-15 py-2 text-body font-bold',
 };
+/** Side padding; a link has none, so its words start where the text around it starts. */
+const PAD: Record<ButtonSize, string> = { sm: 'px-3', md: 'px-4', lg: 'px-5', xl: 'px-6' };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'secondary', size = 'md', disabled = false, loading = false, icon, className, onClick, children, ...rest },
@@ -72,6 +74,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         'relative inline-flex select-none items-center justify-center gap-2 text-center rounded-md transition-colors motion-transition active:translate-y-px aria-disabled:opacity-45 aria-disabled:active:translate-y-0',
         VARIANT[variant],
         SIZE[size],
+        variant === 'link' ? null : PAD[size],
         size === 'sm' ? SM_HIT[variant] : null,
         className,
       )}

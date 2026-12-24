@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { BotSpec, RoomSettings } from '@checky/engine/protocol';
 import type { BotDecider, PracticeTableClient } from '@/session';
+import { houseNamesBeside } from '../bots/house-names';
 import { loadGameServices } from '../composition';
 import type { GameServices } from '../game-services';
 import { useI18n } from '../i18n/useT';
@@ -143,7 +144,7 @@ export default function PracticeScreen() {
   }, [profile, services, disposeClient]);
 
   const start = (choice: PracticeChoice) => {
-    request.current = practiceRequest(choice, (n) => t('bot.houseName', { n: String(n) }), practiceAi(ai));
+    request.current = practiceRequest(choice, houseNamesBeside(t, profile?.nickname ?? ''), practiceAi(ai));
     setLiveOdds(choice.liveOdds);
     void services.storage.settings.patch({ liveEquityPractice: choice.liveOdds, lastPracticeBots: request.current.bots }).catch(() => undefined);
     void create();

@@ -119,43 +119,24 @@
     --sheet-max-h: 90dvh;
     /* Felt budget (F-JN-B1, w5-r1-design-pre section 2.2; the same numbers as table/layout.ts FELT — checked by
        TableScreen.test.tsx). A: height clamp(272, 100dvh - 414, 560), width min(side cap, 2 x height). B: width
-       min(100%, max(280, (100dvh - 426) x 1.5)). The side cap (--felt-cap) is set per seat count on the felt row. */
+       min(100%, max(280, (100dvh - 436) x 1.5)). The side cap (--felt-cap) is set per seat count on the felt row.
+       --slot-extra (table/BottomSlot.tsx) is what an open bet sizer adds to the bottom slot: the felt gives that much,
+       so my cards stay in view. */
     --felt-a-chrome: 414px;
     --felt-a-min-h: 272px;
     --felt-a-max-h: 560px;
-    --felt-b-chrome: 426px;
+    --felt-b-chrome: 436px;
     --felt-b-min-w: 280px;
     --felt-side-gap: 84px;
     /* A's my-area row: my cards | my seat column | live odds or the result. */
     --hero-cols: 1fr 128px 1fr;
-    /* My area's budgeted height (B: my cards + the rank line 98; A: LiveOdds 142), kept even when it holds less, so the
-       centred column — and the felt in it — does not move when LiveOdds gives way to the result (showdown y shift 0). */
-    --hero-min-h: 98px;
+    /* My area's budgeted height (my cards and LiveOdds: B 108, A 142), kept even when it holds less, so the centred
+       column — and the felt in it — does not move when LiveOdds gives way to the result (showdown y shift 0). */
+    --hero-min-h: 108px;
   }
   @media (min-width: 768px) {
     :root {
       --hero-min-h: 142px;
-    }
-  }
-  /* B in a room with LiveOdds on (T-01.hero data-odds="on"): it joins my cards on my turn, so reserve its 142 here too
-     (w5-r1-design-pre 9.1 ⑦; A is 142 already). */
-  [data-odds='on'] {
-    --hero-min-h: 142px;
-  }
-  /* Layout C minimum (landscape phone, height < 500): B-size cards, board and avatar (tokens.css < 768 values), and a
-     lower felt floor so the felt is never 0 wide (844 x 390 -> 360 x 180). */
-  /* ponytail: C minimum only — my cards and LiveOdds sit below the fold (reached by scrolling), no right-hand action
-     column (148) or 40 px HUD; build the full ui-spec layout C when landscape phones enter the MS width set or a user
-     reports it (Jonnathan w5-r1-design-pre 2.1-5, 7.1; lead R1-L9). */
-  @media (orientation: landscape) and (max-height: 499px) {
-    :root {
-      --felt-a-min-h: 180px;
-      --card-w: 56px;
-      --card-h: 78px;
-      --board-card-w: 44px;
-      --board-card-h: 62px;
-      --avatar: 40px;
-      --rail-w: 10px;
     }
   }
   #root {
@@ -168,6 +149,32 @@
   button:disabled,
   [aria-disabled='true'] {
     cursor: not-allowed;
+  }
+}
+
+/* Sizes for short tables. Outside the layers on purpose: tokens.css is not in one, so inside a layer these would lose. */
+/* A below the felt's smallest size (a 1366 x 768 laptop leaves about 657): smaller cards, so they still end above the
+   bottom slot. 686 = --felt-a-min-h 272 + --felt-a-chrome 414. */
+@media (min-width: 768px) and (min-height: 500px) and (max-height: 685px) {
+  :root {
+    --card-w: 80px;
+    --card-h: 112px;
+  }
+}
+/* Layout C minimum (landscape phone, height < 500): B-size cards, board and avatar (tokens.css < 768 values), and a
+   lower felt floor so the felt is never 0 wide (844 x 390 -> 360 x 180). */
+/* ponytail: C minimum only — my cards and LiveOdds sit below the fold (reached by scrolling), no right-hand action
+   column (148) or 40 px HUD; build the full ui-spec layout C when landscape phones enter the MS width set or a user
+   reports it (Jonnathan w5-r1-design-pre 2.1-5, 7.1; lead R1-L9). */
+@media (orientation: landscape) and (max-height: 499px) {
+  :root {
+    --felt-a-min-h: 180px;
+    --card-w: 56px;
+    --card-h: 78px;
+    --board-card-w: 44px;
+    --board-card-h: 62px;
+    --avatar: 40px;
+    --rail-w: 10px;
   }
 }
 
@@ -217,6 +224,35 @@
     }
     .motion-sheet[data-variant='modal'][data-state='closed'] {
       animation-name: cp-fade-out;
+    }
+  }
+  /* The decided hand: the winner is named and the winning cards lift only after the last card has turned and the chips
+     have reached their owner (M-BOARD / M-POT, then M-WIN: two slow steps, and the pot's fade). */
+  .motion-win {
+    animation: cp-pop-96 var(--dur-base) var(--ease-out) calc(var(--dur-slow) * 2 + var(--dur-fast)) both;
+  }
+  .motion-card-state {
+    transition:
+      translate var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) var(--ease-out),
+      filter var(--dur-base) var(--ease-out);
+    /* A card revealed with the result starts plain as well, so it does not give the winner away. */
+    @starting-style {
+      translate: none;
+      box-shadow: none;
+      filter: none;
+    }
+  }
+  .motion-card-state[data-state='win'],
+  .motion-card-state[data-state='dim'] {
+    transition-delay: calc(var(--dur-slow) * 2);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .motion-card-state {
+      translate: none !important;
+      transition:
+        box-shadow var(--dur-base),
+        filter var(--dur-base) !important;
     }
   }
   /* M-THINK: the one endless animation the spec allows (section 1). */
@@ -290,12 +326,12 @@
   /* The felt's size (F-JN-B1): from the viewport budget, not a fixed chrome height. */
   .table-felt {
     aspect-ratio: 3 / 2;
-    width: min(100%, max(var(--felt-b-min-w), calc((100dvh - var(--felt-b-chrome)) * 1.5)));
+    width: min(100%, max(var(--felt-b-min-w), calc((100dvh - var(--felt-b-chrome) - var(--slot-extra, 0px)) * 1.5)));
   }
   @media (min-width: 768px) {
     .table-felt {
       aspect-ratio: 2 / 1;
-      width: min(var(--felt-cap, 100%), calc(clamp(var(--felt-a-min-h), calc(100dvh - var(--felt-a-chrome)), var(--felt-a-max-h)) * 2));
+      width: min(var(--felt-cap, 100%), calc(clamp(var(--felt-a-min-h), calc(100dvh - var(--felt-a-chrome) - var(--slot-extra, 0px)), var(--felt-a-max-h)) * 2));
     }
   }
 }

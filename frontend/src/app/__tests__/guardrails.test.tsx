@@ -33,7 +33,7 @@ describe.each(['en', 'ja'] as const)('guardrails (%s)', (lang) => {
     // C12: the win-chance panel, when present, must match its method.
     const odds = document.querySelector('[data-testid="T-01.liveOdds"]');
     if (odds) {
-      const value = odds.querySelector('dd span[aria-hidden="true"]')?.textContent ?? '';
+      const value = odds.querySelector('[data-testid="T-01.oddsValue"]')?.textContent ?? '';
       const estimate = odds.querySelector('[data-testid="T-01.oddsBadge"]') !== null;
       if (estimate) {
         expect(value.startsWith('≈')).toBe(true);

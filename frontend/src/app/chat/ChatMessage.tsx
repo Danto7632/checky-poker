@@ -30,7 +30,7 @@ export function ChatMessage({ line, muted, roomLang, bot = null }: ChatMessagePr
   if (line.kind === 'bot') {
     return (
       <div className="flex items-start gap-2" data-chat-kind="bot">
-        <BotAvatar seat={line.seat ?? 0} size={20} engine={bot?.engine ?? 'rule'} provider={bot?.provider ?? null} className="mt-0.5" />
+        <BotAvatar seat={line.seat ?? 0} size={20} engine={bot?.engine ?? 'rule'} className="mt-0.5" />
         <div className="flex min-w-0 flex-col gap-1">
           <p className="flex flex-wrap items-center gap-2">
             <span className="text-small font-semibold text-foreground">{line.name}</span>

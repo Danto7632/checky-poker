@@ -13,7 +13,7 @@ const LEGAL: LegalActions = { fold: true, check: false, call: { amount: 1000, to
 
 function setup(legal = LEGAL, pot = 2000, lang: 'en' | 'ja' = 'en') {
   const onAct = vi.fn();
-  renderI18n(<BetSizer legal={legal} range={sizerRange(legal)!} seat={2} pot={pot} myBet={0} bb={100} busy={false} onAct={onAct} onBack={vi.fn()} />, lang);
+  renderI18n(<BetSizer legal={legal} range={sizerRange(legal)!} seat={2} pot={pot} myBet={0} bb={100} busy={false} onAct={onAct} onBack={vi.fn()} head="Your turn" facts="Pot 2,000" />, lang);
   return onAct;
 }
 const input = () => screen.getByTestId('T-01.sizerInput') as HTMLInputElement;

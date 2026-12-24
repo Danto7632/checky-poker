@@ -17,7 +17,7 @@
 //   under the felt row.
 // - Centring stays safe (R0-L28): auto margins (mt-auto / mb-auto) centre the column while it fits and let it start at
 //   the top once it overflows, the extra below where it scrolls into view. My area keeps its budgeted height
-//   (--hero-min-h: A 142; B 98, or 142 with `heroOdds` — data-odds="on", theme.css) even when it holds less, so the
+//   (--hero-min-h: A 142; B 108) even when it holds less, so the
 //   centred felt does not move at showdown (measured 25.7 px at 1280x757 without it, when LiveOdds gave way to the
 //   shorter result) nor when B's LiveOdds joins my cards on my turn (w5-r1-design-pre 9.1 ⑦).
 // - Layout C minimum (landscape, height < 500, theme.css): the A frame from 768 wide with B-size tokens and a felt floor
@@ -65,11 +65,9 @@ export interface TableLayoutProps {
   seatCards: boolean;
   /** Seats on the table (PlayerView.seats.length, empty ones included): picks the A side cap. */
   seatCount: number;
-  /** LiveOdds can appear in my area (it is on and I am seated): B reserves its 142 instead of 98. */
-  heroOdds?: boolean;
 }
 
-export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners = null, overlay = null, side = null, seatCards, seatCount, heroOdds = false }: TableLayoutProps) {
+export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners = null, overlay = null, side = null, seatCards, seatCount }: TableLayoutProps) {
   const root = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const cover = useRef<HTMLDivElement>(null);
@@ -118,7 +116,7 @@ export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners
                 </div>
               ) : null}
             </div>
-            <div className="mb-auto flex min-h-(--hero-min-h) w-full max-w-table flex-wrap items-start justify-center gap-4 md:-mt-22 md:grid md:grid-cols-(--hero-cols) md:gap-0" data-testid="T-01.hero" data-odds={heroOdds ? 'on' : 'off'}>
+            <div className="mb-auto flex min-h-(--hero-min-h) w-full max-w-table flex-wrap items-start justify-center gap-4 md:-mt-22 md:grid md:grid-cols-(--hero-cols) md:gap-0" data-testid="T-01.hero">
               <div className="flex justify-center md:justify-end md:pr-2">{heroCards}</div>
               <div aria-hidden="true" className="hidden md:block" />
               <div className="flex flex-col items-center gap-4 md:items-start md:pl-2">{heroInfo}</div>

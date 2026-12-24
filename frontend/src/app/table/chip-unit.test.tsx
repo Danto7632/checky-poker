@@ -90,7 +90,7 @@ describe('BetSizer in BB (big blind 100)', () => {
     const onAct = vi.fn();
     await mount(
       <BigBlindProvider bigBlind={100}>
-        <BetSizer legal={LEGAL} range={sizerRange(LEGAL)!} seat={2} pot={1300} myBet={0} bb={100} busy={false} onAct={onAct} onBack={vi.fn()} />
+        <BetSizer legal={LEGAL} range={sizerRange(LEGAL)!} seat={2} pot={1300} myBet={0} bb={100} busy={false} onAct={onAct} onBack={vi.fn()} head="Your turn" facts="Pot 2,000" />
       </BigBlindProvider>,
       unit,
     );

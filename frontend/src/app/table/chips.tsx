@@ -29,6 +29,11 @@ export function useChipFormat(own?: number): ChipFormat {
   return useMemo(() => chipFormatter(chipUnit, bigBlind, lang), [chipUnit, bigBlind, lang]);
 }
 
+/** The big blind amounts are measured against here, or null where none is known. */
+export function useBigBlind(): number | null {
+  return useContext(BigBlindContext);
+}
+
 /** Switches between chips and BB for every screen (the HUD button, the U key). */
 export function useToggleChipUnit(): () => void {
   const { prefs, update } = usePreferences();

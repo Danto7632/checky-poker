@@ -32,7 +32,7 @@ export const LAYOUT_A: Readonly<Record<number, readonly Point[]>> = {
 /**
  * Felt budget (px). A: height = clamp(aMinH, 100dvh - aChrome, aMaxH), width = min(side cap, 2 x height); aChrome 414 =
  * HUD 56 + padding above aTop 88 + my area below the felt 150 + column bottom 8 + bottom slot 112. B: width =
- * min(100%, max(bMinW, (100dvh - bChrome) x 1.5)); bChrome 426 = HUD 48 + bTop 80 + bBelow 72 + 8 + my cards 98 +
+ * min(100%, max(bMinW, (100dvh - bChrome) x 1.5)); bChrome 436 = HUD 48 + bTop 80 + bBelow 72 + 8 + my cards 108 +
  * slot 116 + 4. C minimum: cMinH replaces aMinH. Paddings: above the felt aTop / bTop, below the felt row aBelow /
  * bBelow (A's my-area row overlaps that padding: its top is the felt bottom + 8).
  */
@@ -41,20 +41,19 @@ export const FELT = {
   aMinH: 272,
   aMaxH: 560,
   cMinH: 180,
-  bChrome: 426,
+  bChrome: 436,
   bMinW: 280,
   aTop: 88,
   aBelow: 88,
   bTop: 80,
   bBelow: 72,
   /**
-   * My area's reserved height, so the centred column never changes height: A = LiveOdds (142); B = my cards + rank
-   * line (98), or LiveOdds' 142 in a room where it is on — it joins my cards only on my turn, and 98 -> 142 there moved
-   * the centred felt ~22 px every turn on tall phones (w5-r1-design-pre 9.1 ⑦).
+   * My area's reserved height, so the centred column never changes height: A = my cards (134) and LiveOdds (142); B = my
+   * cards (100) with their tilt, and LiveOdds beside them (108 at most) — it joins them only on my turn, and anything
+   * taller would move the centred felt every turn on tall phones (w5-r1-design-pre 9.1 ⑦).
    */
   aHero: 142,
-  bHero: 98,
-  bHeroOdds: 142,
+  bHero: 108,
 } as const;
 
 /** Layout A seat block width, the scroll column's side padding and the slack kept at its edge (px). */
@@ -146,8 +145,8 @@ export type PillAnchorA = 'left' | 'right' | 'above';
  * Layout A BetPill (w5-r1-design-pre 9.1 ⑤; replaces ui-spec's "30% toward the felt centre" point, which at the
  * 544 x 272 felt floor put side pills on the board and on their own name plates): me -> left of my avatar; top-row
  * seats (point y <= 14) -> beside the avatar on the felt-centre side (x <= 50 -> right); side seats lower down
- * (y >= 50) -> above the block. Beside = 4 px outside the avatar's turn ring (8 px from the avatar — lead R1-L16),
- * top-aligned with it, so a pill never rises above the block.
+ * (y >= 50) -> above the block. Beside = 12 px from the avatar (SeatRing PILL_A), centred on it, so a pill never rises
+ * above the block.
  */
 export function pillAnchorA(position: number, seatCount: number): PillAnchorA {
   if (position === 0) return 'left';

@@ -32,7 +32,7 @@ function props(seat: number, over: Partial<SeatProps> = {}): SeatProps {
 }
 
 describe('AC-8 bot seat display', () => {
-  it('LLM bot to act: square avatar with its letters + AI tag, "Thinking…", the DV9 ring (turnMs given)', () => {
+  it('LLM bot to act: square avatar with its face + AI tag, "Thinking…", the DV9 ring (turnMs given)', () => {
     const p = props(0);
     expect(p.occupant.bot?.engine).toBe('llm');
     expect(p.turn).toEqual({ remainingMs: 7400, totalMs: defaults.DV9 });
@@ -42,7 +42,8 @@ describe('AC-8 bot seat display', () => {
     expect(within(seat).getByText('Thinking').parentElement!.textContent).toBe('Thinking...');
     expect(screen.getByTestId('T-01.turnTimer')).toBeTruthy();
     const avatar = seat.querySelector('.rounded-md[aria-hidden="true"]')!;
-    expect(avatar.textContent).toBe('CAI'); // "C" (anthropic) + the AI mini tag
+    expect(avatar.querySelector('[data-face]')).not.toBeNull();
+    expect(avatar.textContent).toBe('AI'); // the mini tag
     expect(seat.getAttribute('aria-label')).toContain('AI · Claude');
   });
 
@@ -60,11 +61,12 @@ describe('AC-8 bot seat display', () => {
     expect(screen.getByText('Thinking').parentElement!.textContent).toBe('Thinking...');
   });
 
-  it('BotBadge: house "House", AI "AI · GPT" (tooltip "Runs on the host\'s AI key"), provider-less "AI"', () => {
+  it('BotBadge: none on a house bot (its label says it), AI "AI · GPT" (tooltip "Runs on the host\'s AI key"), provider-less "AI"', () => {
     renderWithActions(<Seat {...props(2)} />);
-    expect(screen.getByTestId('T-01.seat2').textContent).toContain('House');
+    expect(screen.getByTestId('T-01.seat2').textContent).not.toContain('House');
+    expect(screen.getByTestId('T-01.seat2').getAttribute('aria-label')).toContain('House');
     cleanup();
-    renderWithActions(<Seat {...props(1)} />);
+    renderWithActions(<Seat {...props(1, { inPlay: false })} />); // folded this hand: "Folded" goes first while it is played
     expect(screen.getByTestId('T-01.seat1').textContent).toContain('AI · GPT');
     cleanup();
     const p = props(1);
@@ -78,7 +80,7 @@ describe('AC-8 bot seat display', () => {
     renderWithActions(<Seat {...props(1)} backup />);
     const tag = screen.getByTestId('T-01.backup1');
     expect(tag.textContent).toBe('Backup move');
-    expect(tag.querySelector('.text-warn')).not.toBeNull();
+    expect(screen.getByTestId('T-01.mark1').className).toContain('text-warn');
     expect(screen.getByTestId('T-01.seat1').getAttribute('aria-label')).toContain('Backup move');
     cleanup();
     renderWithActions(<Seat {...props(1)} backup />, stubActions(), 'ja');

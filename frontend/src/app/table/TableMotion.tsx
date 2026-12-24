@@ -19,10 +19,11 @@ import { Component, createRef, type ReactNode } from 'react';
 import type { EffectName } from '../audio/sounds';
 import { CardBack } from '../cards/CardBack';
 import { canAnimate, motionTokens, prefersReducedMotion, type MotionTokens } from '../ui/motion';
-import { BET_PILL } from './BetPill';
-import { useChipFormat } from './chips';
+import { BET_LABEL, BET_PILL } from './BetPill';
+import { ChipStackTemplates } from './ChipStack';
+import { useBigBlind, useChipFormat } from './chips';
 import { diffViews, type MotionEvent, type MotionView } from './diff-views';
-import type { ChipFormat } from './format';
+import { chipLevel, type ChipFormat } from './format';
 
 export interface TableMotionProps {
   view: MotionView;
@@ -35,7 +36,7 @@ export interface TableMotionProps {
 
 export function TableMotion(props: TableMotionProps) {
   const { format } = useChipFormat();
-  return <MotionLayer {...props} format={format} />;
+  return <MotionLayer {...props} format={format} bigBlind={useBigBlind()} />;
 }
 
 interface Point {
@@ -73,9 +74,10 @@ const turned = (deg: number): string => `perspective(40em) rotateY(${deg}deg)`;
 /** My dealt cards grow from about an opponent's card size to their own on the way. */
 const DEAL_SCALE = 0.6;
 
-class MotionLayer extends Component<TableMotionProps & Pick<ChipFormat, 'format'>, object, Before | null> {
+class MotionLayer extends Component<TableMotionProps & Pick<ChipFormat, 'format'> & { bigBlind: number | null }, object, Before | null> {
   private readonly layer = createRef<HTMLDivElement>();
   private readonly back = createRef<HTMLSpanElement>();
+  private readonly piles = createRef<HTMLSpanElement>();
   private readonly playing = new Set<Playing>();
 
   override componentDidMount(): void {
@@ -106,6 +108,9 @@ class MotionLayer extends Component<TableMotionProps & Pick<ChipFormat, 'format'
       <div ref={this.layer} aria-hidden="true" className="pointer-events-none absolute inset-0 z-(--z-bet)" data-testid="T-01.motion">
         <span ref={this.back} hidden>
           <CardBack className="size-full" />
+        </span>
+        <span ref={this.piles} hidden>
+          <ChipStackTemplates />
         </span>
       </div>
     );
@@ -201,7 +206,12 @@ class MotionLayer extends Component<TableMotionProps & Pick<ChipFormat, 'format'
   private chips(amount: number, p: Point): HTMLElement {
     const el = document.createElement('span');
     el.className = BET_PILL;
-    el.textContent = this.props.format(amount, { compact: true });
+    const pile = this.piles.current?.children[chipLevel(amount, this.props.bigBlind) - 1]?.cloneNode(true);
+    if (pile !== undefined) el.append(pile);
+    const label = document.createElement('span');
+    label.className = BET_LABEL;
+    label.textContent = this.props.format(amount, { compact: true });
+    el.append(label);
     return this.put(el, p);
   }
 

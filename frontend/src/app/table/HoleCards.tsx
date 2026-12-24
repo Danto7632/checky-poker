@@ -1,14 +1,15 @@
-// My two hole cards (components.md 3.6), tilted -4/+4 degrees (no tilt under reduced motion). The hand-rank line
-// under them needs rankDetail (MA-R1-02), which the engine provides later (Phillip, day 11 morning): until then the
-// line is not drawn at all — the app does not re-implement the evaluator (ui-spec 0.6 "no code -> no line").
+// My two hole cards (components.md 3.6): the biggest cards on the screen, one a little over the other and tilted -4/+4
+// degrees like cards held in a hand (no tilt under reduced motion). `winning`: the cards of the winning hand, once a
+// showdown decided it.
 import type { Card } from '@checky/engine/protocol';
 import { PlayingCard } from '../cards/PlayingCard';
+import { cardState } from './format';
 
-export function HoleCards({ cards }: { cards: readonly [Card, Card] }) {
+export function HoleCards({ cards, winning = null }: { cards: readonly [Card, Card]; winning?: ReadonlySet<Card> | null }) {
   return (
-    <div className="flex gap-1" data-testid="T-01.holeCards" data-fx="hole">
-      <PlayingCard card={cards[0]} size="hole" className="-rotate-4 motion-reduce:rotate-0" />
-      <PlayingCard card={cards[1]} size="hole" className="rotate-4 motion-reduce:rotate-0" />
+    <div className="flex" data-testid="T-01.holeCards" data-fx="hole">
+      <PlayingCard card={cards[0]} size="hole" state={cardState(cards[0], winning)} className="-rotate-4 motion-reduce:rotate-0" />
+      <PlayingCard card={cards[1]} size="hole" state={cardState(cards[1], winning)} className="-ml-3 rotate-4 motion-reduce:rotate-0 md:-ml-4" />
     </div>
   );
 }

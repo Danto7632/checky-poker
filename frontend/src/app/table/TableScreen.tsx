@@ -30,7 +30,7 @@ import { BottomSlot } from './BottomSlot';
 import { useToggleChipUnit } from './chips';
 import { DevPanel } from './DevPanel';
 import { Felt } from './Felt';
-import { FeltCentre } from './FeltCentre';
+import { FeltCentre, winOfView } from './FeltCentre';
 import { formatChips, inLiveHand, mustRefill, pauseState, potTotal, seatTurnClock } from './format';
 import { HoleCards } from './HoleCards';
 import { LiveOdds, type ComputeMetrics } from './LiveOdds';
@@ -164,7 +164,6 @@ export function TableScreen(props: TableScreenProps) {
       <TableLayout
         seatCards={view.seats.some((s) => (s.occupant?.inHand?.cards ?? null) !== null)}
         seatCount={view.seats.length}
-        heroOdds={oddsOn && me !== null}
         hud={<TableHud view={view} onOpenMenu={() => setMenuOpen(true)} friend={friend.hud} />}
         banners={<TableBanners friend={friend.banners} bots={botTable.banners} />}
         overlay={friend.overlay}
@@ -176,7 +175,7 @@ export function TableScreen(props: TableScreenProps) {
             <TableMotion view={view} opening={room === null} onEffect={playEffect} />
           </Felt>
         }
-        heroCards={view.me.holeCards ? <HoleCards cards={view.me.holeCards} /> : null}
+        heroCards={view.me.holeCards ? <HoleCards cards={view.me.holeCards} winning={winOfView(view)?.cards ?? null} /> : null}
         heroInfo={
           <>
             <LiveOdds view={view} compute={computeMetrics} enabled={oddsOn} />

@@ -348,6 +348,35 @@ describe('table toasts sit above the bottom slot and never take a click (R0-L18,
     expect(root.dataset.tableToasts).toBeUndefined();
   });
 
+  it('an open sizer that makes the slot taller hands its extra height to the felt (--slot-extra) and shows my cards', () => {
+    const ro = stubResizeObserver();
+    let height = 116;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { height: this.dataset.testid === 'T-01.slot' ? height : 0 } as DOMRect;
+    });
+    const real = window.getComputedStyle.bind(window);
+    vi.stubGlobal('getComputedStyle', (el: Element, pseudo?: string) => ((el as HTMLElement).dataset.testid === 'T-01.slot' ? { minHeight: '116px' } : real(el, pseudo)));
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(700);
+    const root = document.documentElement;
+    const { unmount } = renderI18n(<TableScreen client={createFakeClient('practice-my-turn')} computeMetrics={undefined} liveOdds={false} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} />);
+    const column = screen.getByTestId('T-01.scroll');
+    column.scrollTop = 12;
+    expect(root.style.getPropertyValue('--slot-extra')).toBe('0px');
+    fireEvent.click(screen.getByTestId('T-01.raise'));
+    height = 216;
+    act(() => ro.fire());
+    expect(root.style.getPropertyValue('--slot-extra')).toBe('100px');
+    expect(column.scrollTop).toBe(700);
+    fireEvent.click(screen.getByTestId('T-01.sizerBack'));
+    height = 116;
+    act(() => ro.fire());
+    expect(root.style.getPropertyValue('--slot-extra')).toBe('0px');
+    expect(column.scrollTop).toBe(12); // back where it was
+    unmount();
+    expect(root.style.getPropertyValue('--slot-extra')).toBe('');
+    expect(readRepoFile('frontend/src/styles/theme.css').match(/- var\(--slot-extra, 0px\)/g)).toHaveLength(2); // A and B
+  });
+
   it('the Toaster offsets by --toast-bottom (24 px + safe area off the table), and table toasts are click-through', () => {
     const toast = readRepoFile('frontend/src/app/ui/Toast.tsx');
     expect(toast).toContain("const BOTTOM = 'var(--toast-bottom, calc(var(--s-6) + env(safe-area-inset-bottom)))';");
@@ -491,18 +520,28 @@ describe('table column and felt budget (F-JN-B1)', () => {
     const css = readRepoFile('frontend/src/styles/theme.css');
     const px = (name: string) => Number(new RegExp(`--${name}:\\s*(\\d+)px;`).exec(css)?.[1]);
     expect([px('felt-a-chrome'), px('felt-a-min-h'), px('felt-a-max-h'), px('felt-b-chrome'), px('felt-b-min-w'), px('felt-side-gap')]).toEqual([FELT.aChrome, FELT.aMinH, FELT.aMaxH, FELT.bChrome, FELT.bMinW, SIDE_GAP]);
-    // My area's reserved height: B first, A in the >= 768 block, then B with LiveOdds on (data-odds="on", R1 close ⑦).
-    expect([...css.matchAll(/--hero-min-h:\s*(\d+)px;/g)].map((m) => Number(m[1]))).toEqual([FELT.bHero, FELT.aHero, FELT.bHeroOdds]);
-    expect(/\[data-odds='on'\]\s*\{\s*--hero-min-h:\s*(\d+)px;\s*\}/.exec(css)?.[1]).toBe(String(FELT.bHeroOdds));
+    // My area's reserved height: B first, A in the >= 768 block.
+    expect([...css.matchAll(/--hero-min-h:\s*(\d+)px;/g)].map((m) => Number(m[1]))).toEqual([FELT.bHero, FELT.aHero]);
     const c = /@media \(orientation: landscape\) and \(max-height: 499px\) \{\s*:root \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(c).toContain(`--felt-a-min-h: ${FELT.cMinH}px;`);
-    // C minimum uses B's sizes: the same values tokens.css gives below 768.
+    // C minimum uses B's board, avatar and rail: the same values tokens.css gives below 768.
     const tokens = readRepoFile('frontend/src/styles/tokens.css');
     const b = /@media \(max-width: 767px\) \{\s*:root \{([^}]*)\}/.exec(tokens)?.[1] ?? '';
-    for (const token of ['--card-w', '--card-h', '--board-card-w', '--board-card-h', '--avatar', '--rail-w']) {
+    for (const token of ['--board-card-w', '--board-card-h', '--avatar', '--rail-w']) {
       const value = new RegExp(`${token}:\\s*([^;]+);`).exec(b)?.[1];
       expect(c, token).toContain(`${token}: ${value};`);
     }
+    // My cards fit the height reserved for them, at every size they have (a tilt of 4 degrees adds about 3 px).
+    const height = (block: string) => Number(/--card-h:\s*(\d+)px;/.exec(block)?.[1]);
+    expect(height(tokens)).toBeLessThanOrEqual(FELT.aHero - 6);
+    expect(height(b)).toBeLessThanOrEqual(FELT.bHero - 6);
+    // The short-table sizes must stay outside every layer: tokens.css is unlayered and would win over them.
+    const layered = css.slice(css.indexOf('@layer base {'), css.indexOf('/* Sizes for short tables.'));
+    expect(layered).not.toContain('--card-h:');
+    const short = /@media \(min-width: 768px\) and \(min-height: 500px\) and \(max-height: (\d+)px\) \{\s*:root \{([^}]*)\}/.exec(css);
+    expect(Number(short?.[1])).toBe(FELT.aMinH + FELT.aChrome - 1);
+    expect(height(short?.[2] ?? '')).toBeLessThan(height(tokens));
+    expect(readRepoFile('frontend/src/styles/tailwind.css')).toContain(`@custom-variant short (@media (min-width: 768px) and (min-height: 500px) and (max-height: ${short?.[1]}px));`);
   });
 
   it.each([2, 3, 4, 5, 6])('%i seats: the A side cap keeps the side blocks inside the column (recomputed from the rendered classes)', (count) => {
@@ -535,32 +574,6 @@ describe('table column and felt budget (F-JN-B1)', () => {
     expect(halfB - 20).toBeLessThanOrEqual(COLUMN_PAD);
   });
 
-  // R1 close ⑦ (w5-r1-design-pre 9.1): B's LiveOdds (142) joins my cards on my turn only; with 98 reserved the centred
-  // felt moved 4.2 px at 375x667 and ~22 px (computed) on tall phones every turn. Reserve 142 when it can appear.
-  it.each([
-    ['practice, live odds on -> on', true, undefined, 'on'],
-    ['practice, live odds off -> off', false, undefined, 'off'],
-    ['friend room, the host turned them on -> on', false, true, 'on'],
-    ['friend room, off (the default) -> off', true, false, 'off'],
-  ] as const)('my area reserves LiveOdds\' height (data-odds): %s', (_, practiceOdds, roomOdds, expected) => {
-    const client =
-      roomOdds === undefined
-        ? createFakeClient('practice-my-turn')
-        : editedClient('my-turn', (snap) => withView(snap, { ...snap.view!, room: { ...snap.view!.room, settings: { ...snap.view!.room.settings, liveEquity: roomOdds } } }));
-    const room = roomOdds === undefined ? undefined : { role: 'guest' as const, host: null, onCloseRoom: vi.fn(), onCancelWait: vi.fn() };
-    renderI18n(room === undefined ? <TableScreen client={client} computeMetrics={undefined} liveOdds={practiceOdds} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} /> : <TableScreen client={client} room={room} computeMetrics={undefined} liveOdds={practiceOdds} onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} />);
-    expect(screen.getByTestId('T-01.hero').dataset.odds).toBe(expected);
-  });
-
-  it('not seated (spectator view): nothing to reserve for, data-odds=off', () => {
-    const watching = editedClient('practice-my-turn', (snap) => {
-      const v = snap.view!;
-      return withView(snap, { ...v, seats: v.seats.map((s) => (s.occupant?.isMe ? { ...s, occupant: null } : s)), me: { ...v.me, seat: null, legal: null, holeCards: null } });
-    });
-    renderI18n(<TableScreen client={watching} computeMetrics={undefined} liveOdds onLiveOdds={vi.fn()} onLeave={vi.fn()} onRestart={vi.fn()} />);
-    expect(screen.getByTestId('T-01.hero').dataset.odds).toBe('off');
-  });
-
   // R1 close ⑤: A pills hung at 30% toward the felt centre overlapped the board (-19.9 px at 1366x657) and their own
   // plates at the 544 x 272 felt floor. Now each pill is inside its own seat place, on the side pillAnchorA gives.
   it('every A BetPill hangs on its own seat place with the anchor of pillAnchorA (6 seats, everyone betting)', () => {
@@ -583,8 +596,8 @@ describe('table column and felt budget (F-JN-B1)', () => {
         expect(pill.className.split(' ')).toContain('mb-1');
         expect(pill.className.split(' ').filter((c) => /^mb-/.test(c))).toEqual(['mb-1']);
       }
-      // Beside = 4 px outside the turn ring (TurnTimer -inset-1 = 4 px outset), not 4 px from the avatar (lead R1-L16).
-      if (anchor !== 'above') expect(pill.className).toContain(`${anchor === 'left' ? 'right' : 'left'}-[calc(50%+var(--avatar)/2+var(--s-2))]`);
+      // Beside = 12 px from the avatar: past the turn ring (4 px, lead R1-L16) and the D / SB / BB token (8 px).
+      if (anchor !== 'above') expect(pill.className).toContain(`${anchor === 'left' ? 'right' : 'left'}-[calc(50%+var(--avatar)/2+var(--s-3))]`);
       expect(pill.querySelector('[data-bet-pill]')).not.toBeNull();
       // Flex wrappers (A and B): a block wrapper put the inline-flex pill on a text baseline, off its edge by the
       // font's line box (3.1 px from a D button in ja, measured).
@@ -592,7 +605,7 @@ describe('table column and felt budget (F-JN-B1)', () => {
       const pillB = [...place.children].find((n) => n !== pill && n.querySelector('[data-bet-pill]'));
       expect(pillB?.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'md:hidden']));
     }
-    // The 8 px above is the ring's outset (-inset-1 = 4 px) + 4: if the ring grows, the pill offset must follow.
+    // If the ring grows, the pill offset above must follow.
     expect(screen.getAllByTestId('T-01.turnTimer')[0]!.className.split(' ')).toContain('-inset-1');
     // No pill left at a felt percentage (the old --x/--y point outside the place wrappers).
     expect([...document.querySelectorAll('[data-bet-pill]')].every((p) => p.closest('[data-testid^="T-01.place"]') !== null)).toBe(true);

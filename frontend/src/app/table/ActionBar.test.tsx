@@ -1,4 +1,4 @@
-// ActionBar (components.md 3.8, US8, SS9): only legal actions, equal-weight buttons, NACK inline banner, keyboard,
+// ActionBar (components.md 3.8, US8, SS9): only legal actions, one accent button, NACK inline banner, keyboard,
 // "Your turn" without seconds when turn === null.
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -24,14 +24,15 @@ function setup(legal: LegalActions, over: Partial<ActionBarProps> = {}, ack: Ack
 }
 
 describe('ActionBar', () => {
-  it('facing a bet: Fold · Call 400 · Raise… only, all secondary', () => {
+  it('facing a bet: Fold · Call 400 · Raise… from 800 only; Fold is quiet, Call plain, Raise the accent', () => {
     setup(FACING);
     expect(screen.getByTestId('T-01.fold')).toBeTruthy();
     expect(screen.getByTestId('T-01.call').textContent).toContain('Call 400');
     expect(screen.getByTestId('T-01.raise')).toBeTruthy();
     expect(screen.queryByTestId('T-01.check')).toBeNull();
     expect(screen.queryByTestId('T-01.bet')).toBeNull();
-    for (const id of ['T-01.fold', 'T-01.call', 'T-01.raise']) expect(screen.getByTestId(id).className).toContain('bg-input');
+    expect(screen.getByTestId('T-01.raise').textContent).toContain('from 800');
+    expect(['fold', 'call', 'raise'].map((id) => /bg-(transparent|input|primary)(?= )/.exec(screen.getByTestId(`T-01.${id}`).className)?.[1])).toEqual(['transparent', 'input', 'primary']);
     expect(screen.getByText(/To call 400/)).toBeTruthy();
   });
 

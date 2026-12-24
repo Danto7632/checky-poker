@@ -32,10 +32,12 @@ describe('ChatMessage bot line', () => {
     expect(alert).not.toHaveBeenCalled();
   });
 
-  it('BotAvatar 20 (square, "G") + name + BotBadge "AI · GPT"', () => {
+  it('BotAvatar 20 (a square with a face, no letters) + name + BotBadge "AI · GPT"', () => {
     renderI18n(<div><ChatMessage line={botLine('Calling.')} muted={false} roomLang="en" bot={LENA} /></div>);
     const row = document.querySelector('[data-chat-kind="bot"]')!;
-    expect(row.querySelector('.rounded-md[aria-hidden="true"]')?.textContent).toBe('G');
+    const avatar = row.querySelector('.rounded-xs[aria-hidden="true"]')!;
+    expect(avatar.querySelector('[data-face]')).not.toBeNull();
+    expect(avatar.textContent).toBe('');
     expect(row.textContent).toContain('Lena');
     expect(row.textContent).toContain('AI · GPT');
   });

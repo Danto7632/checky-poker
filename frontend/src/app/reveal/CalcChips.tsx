@@ -17,14 +17,23 @@ import { Tooltip } from '../ui/Tooltip';
 
 const CHIP = 'num inline-flex min-h-6 items-center gap-1 rounded-sm border border-border px-2 text-small';
 
-/** The Win chip's value + badge, also used by ArenaMiniOdds (same rules, smaller frame). */
-export function WinValue({ metrics, testId }: { metrics: Pick<MetricsLite, 'equity' | 'method' | 'halfWidth95' | 'samples'>; testId?: string }) {
+/** The Win chip's value + badge, also used by ArenaMiniOdds (same rules, smaller frame). `tight`: below 768 px the badge is the bare word, without its box. */
+export function WinValue({ metrics, testId, tight = false }: { metrics: Pick<MetricsLite, 'equity' | 'method' | 'halfWidth95' | 'samples'>; testId?: string; tight?: boolean }) {
   const { t, lang } = useI18n();
   // `method` is optional on old records (rule 1: no method = estimate); the contract type always has it.
   const d = equityDisplay({ method: (metrics as { method?: MetricsLite['method'] }).method ?? null, value: metrics.equity, halfWidth95: metrics.halfWidth95, samples: metrics.samples }, lang);
+  const label = d.badgeKey ? t(d.badgeKey, d.vars) : '';
+  const word = t('odds.estimate.noHw');
   const badge = d.badgeKey ? (
-    <Badge tone="warn" caps={false} aria-hidden="true" data-testid={testId ? `${testId}Badge` : undefined}>
-      {t(d.badgeKey, d.vars)}
+    <Badge tone="warn" caps={false} className={tight ? 'max-md:h-auto max-md:bg-transparent max-md:px-0 max-md:leading-ui' : undefined} aria-hidden="true" data-testid={testId ? `${testId}Badge` : undefined}>
+      {tight && label.startsWith(word) ? (
+        <>
+          {word}
+          <span className="whitespace-pre max-md:hidden">{label.slice(word.length)}</span>
+        </>
+      ) : (
+        label
+      )}
     </Badge>
   ) : null;
   return (

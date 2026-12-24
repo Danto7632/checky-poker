@@ -2,8 +2,8 @@
 // serves layout B (< 768: --bx/--by + --bty, the block edge that sits on the place) and layouts A/C (>= 768: --x/--y,
 // the avatar centre) without re-rendering on resize.
 // BetPill: hung on the place wrapper, 4 px from what it sits against, so a growing block never meets it — B: below an
-// opponent's block, above mine (F-JN-B1); A and C minimum: layout.ts pillAnchorA — beside the avatar, 4 px outside its
-// turn ring (top-aligned with it: the A wrapper's top is the avatar's top and its centre the avatar's centre) or above the block
+// opponent's block, above mine (F-JN-B1); A and C minimum: layout.ts pillAnchorA — beside the avatar, clear of its
+// turn ring and corner token (centred on it: the A wrapper's top is the avatar's top and its centre the avatar's centre) or above the block
 // (w5-r1-design-pre 9.1 ⑤). Both pills are rendered and CSS shows the one of the current layout. Their wrappers are
 // flex boxes: as block boxes the inline-flex pill sat on a text baseline, up to 3 px off the edge it is measured from
 // (the ja font's taller line box brought the pill within 3.1 px of a D button — measured).
@@ -17,6 +17,7 @@ import type { Card, HandResult, HandView, PlayerView, RoomPhase } from '@checky/
 import { defaults } from '@/config';
 import { BotSpeechBubble } from '../chat/BotSpeechBubble';
 import { BetPill } from './BetPill';
+import { winOfView } from './FeltCentre';
 import { handInPlay, seatTurnClock } from './format';
 import { pillAnchorA, screenPosition, seatPlaceB, seatPointA, type PillAnchorA, type PlaceB } from './layout';
 import { Seat } from './Seat';
@@ -54,13 +55,13 @@ const pos = (a: { x: number; y: number }, b: PlaceB): CSSProperties =>
 
 const PLACE = 'absolute left-(--bx) top-(--by) -translate-x-1/2 translate-y-(--bty) md:left-(--x) md:top-(--y) md:-translate-y-1/2';
 /**
- * Layout A pill against the place wrapper, measured from its centre line (the avatar's): half the avatar + 8 px — the
- * turn ring's 4 px outset (TurnTimer -inset-1) + a 4 px gap, so the pill clears the ring as well as the avatar (lead
- * R1-L16; at 4 px from the avatar the ring touched the pill on every turn of that seat).
+ * Layout A pill against the place wrapper, measured from its centre line (the avatar's): half the avatar + 12 px, which
+ * clears the turn ring (4 px, TurnTimer -inset-1) and the D / SB / BB token (8 px). Beside the avatar the pill is
+ * centred in the avatar's height, so a taller pile does not move its amount; mine sits higher, clear of my big cards.
  */
 const PILL_A: Record<PillAnchorA, string> = {
-  left: 'top-0 right-[calc(50%+var(--avatar)/2+var(--s-2))]',
-  right: 'top-0 left-[calc(50%+var(--avatar)/2+var(--s-2))]',
+  left: 'top-0 h-(--avatar) items-center right-[calc(50%+var(--avatar)/2+var(--s-3))]',
+  right: 'top-0 h-(--avatar) items-center left-[calc(50%+var(--avatar)/2+var(--s-3))]',
   above: 'bottom-full left-1/2 mb-1 -translate-x-1/2',
 };
 
@@ -80,6 +81,7 @@ export function SeatRing({ view, phase, muted = null, bots = NO_BOTS }: { view: 
   const { role } = useTableActions();
   const count = seats.length;
   const turnKey = hand === null ? 'none' : `${hand.handId}:${hand.turnSeq}`;
+  const winning = winOfView(view)?.cards ?? null;
   const reveals = view.arena === null ? (result?.botReveals ?? []) : [];
   return (
     <>
@@ -96,7 +98,7 @@ export function SeatRing({ view, phase, muted = null, bots = NO_BOTS }: { view: 
                 <div className={`absolute left-1/2 z-(--z-bet) flex -translate-x-1/2 md:hidden ${position === 0 ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
                   <BetPill amount={bet} />
                 </div>
-                <div className={`absolute z-(--z-bet) hidden md:flex ${PILL_A[anchor]}`} data-pill-anchor={anchor}>
+                <div className={`absolute z-(--z-bet) hidden md:flex ${PILL_A[anchor]} ${position === 0 ? 'md:-mt-3' : ''}`} data-pill-anchor={anchor}>
                   <BetPill amount={bet} />
                 </div>
               </>
@@ -126,9 +128,10 @@ export function SeatRing({ view, phase, muted = null, bots = NO_BOTS }: { view: 
                 leaving={bots.leaving.has(s.seat)}
                 reveal={revealSlot(reveals, s.seat)}
                 cards={bots.cards?.(s.seat)}
+                winning={winning}
               />
             )}
-            {bots.extra?.has(s.seat) ? <div className="absolute top-full left-1/2 z-(--z-bet) mt-1 -translate-x-1/2">{bots.extra.get(s.seat)}</div> : null}
+            {bots.extra?.has(s.seat) ? <div className={`absolute top-full left-1/2 z-(--z-bet) -translate-x-1/2 md:mt-7 ${bet > 0 && position !== 0 ? 'mt-8' : 'mt-1'}`}>{bots.extra.get(s.seat)}</div> : null}
             {bots.speech.has(s.seat) ? <BotSpeechBubble text={bots.speech.get(s.seat)!} lang={room.lang} below={a.y < 50} seat={s.seat} /> : null}
           </div>
         );

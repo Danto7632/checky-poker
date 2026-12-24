@@ -125,6 +125,7 @@ export const en = {
   'table.call': 'Call {n}',
   'table.bet': 'Bet…',
   'table.raise': 'Raise…',
+  'table.betFrom': 'from {n}',
   'table.sitout.body': "You're sitting out. Your chips are kept.",
   'table.sitIn': 'Sit back in',
   'table.paused': 'Paused by the host',
@@ -140,7 +141,8 @@ export const en = {
   'table.sr.turn': 'Your turn. To call {n}.', // §D (TableAnnouncer, ui-spec T-01 interaction sample)
   'table.sr.secondsLeft': '{s} seconds left', // §D (assertive 5-second warning)
   'table.sr.action': '{name}: {action}', // §D (other seats' actions, polite)
-  'sizer.min': 'Min {n}',
+  'sizer.min': 'Min',
+  'sizer.allInWord': 'All-in',
   'sizer.halfPot': '½ pot',
   'sizer.threeQuarterPot': '¾ pot',
   'sizer.pot': 'Pot',
@@ -172,7 +174,7 @@ export const en = {
   'seat.sr': 'Seat {n}, {name}, {chips} chips{status}',
   'seat.sr.toAct': ', to act',
   'seat.sr.left': ', {s} seconds left',
-  'bot.houseName': 'House {n}',
+  'bot.houseNames': 'Moss|Vera|Otis|June|Rook|Finn', // six names, split on | (bots/house-names)
   'bot.badge.house': 'House',
   'odds.win': 'Win chance',
   'odds.vs': 'vs {n} random hands',
@@ -246,6 +248,8 @@ export const en = {
   'result.returned': 'Returned {n} → {name} (not called)',
   'result.split': 'Split',
   'result.wins': '{name} wins {n}',
+  'result.youWin': 'You win {n}',
+  'result.splits': '{names} split {n}',
   'result.handRank': '{rank}',
   'result.noShowdown': "No showdown — people's cards stay hidden.",
   'action.check': 'Checked',

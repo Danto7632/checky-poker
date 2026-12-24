@@ -1,9 +1,10 @@
 // PlayingCard (components.md 2.1). Card = contract string ("As", "Td"); no card = face down.
 //
 // Sizes come from tokens (--card-*, --board-card-*, --mini-card-*; tokens.css shrinks them below 768 px) and the
-// rank glyph scales with the card width, so a token change resizes everything consistently. role="img" with a
-// localized label ("Ace of spades" / 「スペードのA」); the face-down card reads card.back. `win` lifts the card 4 px
-// (data-motion="move" removes the lift under reduced motion).
+// rank and suit glyphs scale with the card width, so a token change resizes everything consistently. role="img" with a
+// localized label ("Ace of spades" / 「スペードのA」); the face-down card reads card.back. `win` lifts a card of the
+// winning five and `dim` darkens the others (darkened, not see-through: a seat's cards lie over its avatar). Both wait for
+// the last card to turn and the chips to leave (theme.css .motion-card-state); reduced motion drops the lift only.
 import { useCallback } from 'react';
 import { clsx } from 'clsx';
 import type { Card } from '@checky/engine/protocol';
@@ -24,6 +25,11 @@ const RANK_TEXT: Record<CardSize, string> = {
   hole: 'text-[length:calc(var(--card-w)*0.34)]',
   board: 'text-[length:calc(var(--board-card-w)*0.33)]',
   mini: 'text-[length:calc(var(--mini-card-w)*0.39)]',
+};
+const SUIT_SIZE: Record<CardSize, string> = {
+  hole: 'size-[calc(var(--card-w)*0.22)]',
+  board: 'size-3.5',
+  mini: 'size-3',
 };
 
 export function useCardLabel(): (card: Card) => string {
@@ -62,20 +68,20 @@ export function PlayingCard({ card, size, state = 'default', className }: Playin
     <span
       role="img"
       aria-label={label(card)}
-      data-motion="move"
+      data-state={state}
       className={clsx(
         BOX[size],
-        'relative inline-flex flex-col rounded-card border border-card-edge bg-card-face p-1 leading-tight font-display font-extrabold transition-transform motion-transition select-none',
+        'relative inline-flex flex-col rounded-card border border-card-edge bg-card-face p-1 leading-tight font-display font-extrabold motion-card-state select-none',
         red ? 'text-suit-red' : 'text-suit-black',
-        state === 'dim' && 'opacity-45 grayscale',
-        state === 'win' && '-translate-y-1 ring-2 ring-good',
+        state === 'dim' && 'brightness-60 saturate-50',
+        state === 'win' && (size === 'mini' ? '-translate-y-1 ring-2 ring-good' : '-translate-y-2 shadow-e2 ring-3 ring-good'),
         className,
       )}
     >
       <span aria-hidden="true" className={RANK_TEXT[size]}>
         {face}
       </span>
-      <SuitGlyph suit={suit} className={size === 'mini' ? 'size-3' : 'size-3.5'} />
+      <SuitGlyph suit={suit} className={SUIT_SIZE[size]} />
       {size !== 'mini' ? <SuitGlyph suit={suit} className="absolute right-1 bottom-1 size-1/2" /> : null}
     </span>
   );
