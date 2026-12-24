@@ -5,8 +5,8 @@
 // the real dealer shell (host/shell.ts, through the test-only scriptedShell with a seeded Rng and a scripted clock)
 // deals and decides the rule bots exactly as the Worker does, the arena spectator's H.VIEW / H.CHAT envelopes go to
 // the engine record builder as the session's record sink feeds them, and encodeShare makes the link. The bots are the
-// arena's House bots as ArenaSetup builds them (rule engine, balanced style, label `bot.houseName` = 'House N' /
-// 'ハウスN'), and the settings are ArenaTable's arenaSettings (DV2 blinds, DV3 default depth).
+// arena's House bots as ArenaSetup builds them (rule engine, balanced style, label `bot.houseNames` = 'Moss',
+// 'Vera', ... / 'モス', 'ヴェラ', ...), and the settings are ArenaTable's arenaSettings (DV2 blinds, DV3 default depth).
 //
 // Lead criteria (L10), each checked by `misses` below:
 //   - only rule bots seated (an arena: no person, so no person's nickname can be in the link);
@@ -51,7 +51,9 @@ const HANDS_PER_SEED = 30;
 /** ArenaSetup's default seat count is 4; the search also tries the other counts the arena offers. */
 const SEAT_COUNTS = [4, 3, 5, 6, 2] as const;
 
-const LABEL: Record<'en' | 'ja', (n: number) => string> = { en: (n) => `House ${n}`, ja: (n) => `ハウス${n}` };
+/** The dictionary's bot names (share cannot import app). */
+const NAMES = { en: ['Moss', 'Vera', 'Otis', 'June', 'Rook', 'Finn'], ja: ['モス', 'ヴェラ', 'オーティス', 'ジューン', 'ルーク', 'フィン'] } as const;
+const LABEL: Record<'en' | 'ja', (n: number) => string> = { en: (n) => NAMES.en[n - 1]!, ja: (n) => NAMES.ja[n - 1]! };
 
 interface Played {
   record: HandRecordV1;
