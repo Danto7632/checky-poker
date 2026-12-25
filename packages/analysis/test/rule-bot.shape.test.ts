@@ -102,12 +102,15 @@ describe.each(['en', 'ja'] as const)('rule bot output (%s)', (lang) => {
   });
 });
 
-describe('ko falls back to en (D-S5)', () => {
-  it('uses the English template', () => {
+describe('ko (local builds of the operator only, D-S5 / D31)', () => {
+  it('the same decision with the same numbers in a Korean sentence', () => {
     const { input } = decideFixed(MC[0]!, 'en');
     const ko = decideRuleBot({ ...input, lang: 'ko' }, createSeededRng('ko'));
-    expect(ko).toEqual(decideRuleBot({ ...input, lang: 'en' }, createSeededRng('ko')));
-    expect(ko.reason).toMatch(/^Win chance about \d+\.\d% vs 1 random hand\b/);
+    const en = decideRuleBot({ ...input, lang: 'en' }, createSeededRng('ko'));
+    expect({ ...ko, reason: '' }).toEqual({ ...en, reason: '' });
+    expect(ko.reason).toMatch(/^무작위 핸드 1개 상대 승률 약 \d+\.\d%/);
+    const numbers = (s: string) => s.match(/\d+\.\d/g);
+    expect(numbers(ko.reason)).toEqual(numbers(en.reason));
   });
 });
 

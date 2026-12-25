@@ -186,7 +186,7 @@ describe('chat tail and language (AC-13)', () => {
   it.each([
     ['en', 'English'],
     ['ja', 'Japanese'],
-    ['ko', 'English'],
+    ['ko', 'Korean'],
   ] as const)('lang %s -> "reason" and "chat" in %s', (lang, language) => {
     const { input } = buildInput({ ...SPEC, lang }, brand);
     expect(parts(input).system).toContain(`Write "reason" and "chat" in ${language} only.`);

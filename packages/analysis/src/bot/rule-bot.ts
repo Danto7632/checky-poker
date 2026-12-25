@@ -18,12 +18,13 @@
 // reason: a template sentence in the room language built only from input.metrics, rounded like the UI (one
 // decimal). Monte Carlo equity gets "about" / 「約」, exact equity does not (ui-spec 0.5 rule 7, SC4). Pot odds
 // and required equity are exact arithmetic, so they never get the qualifier. No hand names (no i18n here), no
-// "GTO". lang 'ko' falls back to en (D-S5).
+// "GTO". lang 'ko' gets Korean in the operator's local builds (reason-ko.ts) and en everywhere else (D-S5).
 import type { EngineActionType } from '@checky/engine/protocol';
 import type { Rng } from '@checky/engine/util';
 import { potSize } from '../metrics/pot-odds';
 import type { BotDecision, BotInput, DecisionMetrics } from './contract';
 import { preflopPercentile } from './preflop';
+import { reasonKo } from './reason-ko';
 import { STYLES, type StyleParams } from './styles';
 
 interface Choice {
@@ -126,12 +127,12 @@ export function reasonText(m: DecisionMetrics, action: EngineActionType, lang: B
   const n = m.equity.opponents;
   const estimate = m.equity.method === 'mc';
   const win = pct(m.equity.value);
+  const odds = m.potOdds === null || m.requiredEquity === null ? null : { ratio: (m.potOdds.pot / m.potOdds.call).toFixed(1), needed: pct(m.requiredEquity) };
+  if (lang === 'ko' && reasonKo !== null) return reasonKo({ opponents: n, win, estimate, odds, action });
   if (lang === 'ja') {
-    const odds = m.potOdds === null || m.requiredEquity === null ? '' : `、ポットオッズ${(m.potOdds.pot / m.potOdds.call).toFixed(1)} : 1で必要勝率${pct(m.requiredEquity)}%`;
-    return `ランダムな${n}つの手札に対する勝率${estimate ? '約' : ''}${win}%${odds} — ${VERB_JA[action]}。`;
+    return `ランダムな${n}つの手札に対する勝率${estimate ? '約' : ''}${win}%${odds === null ? '' : `、ポットオッズ${odds.ratio} : 1で必要勝率${odds.needed}%`} — ${VERB_JA[action]}。`;
   }
-  const odds = m.potOdds === null || m.requiredEquity === null ? '' : `; pot odds ${(m.potOdds.pot / m.potOdds.call).toFixed(1)} : 1 needs ${pct(m.requiredEquity)}%`;
-  return `Win chance ${estimate ? 'about ' : ''}${win}% vs ${n} random hand${n === 1 ? '' : 's'}${odds} — ${VERB_EN[action]}.`;
+  return `Win chance ${estimate ? 'about ' : ''}${win}% vs ${n} random hand${n === 1 ? '' : 's'}${odds === null ? '' : `; pot odds ${odds.ratio} : 1 needs ${odds.needed}%`} — ${VERB_EN[action]}.`;
 }
 
 export function decideRuleBot(input: BotInput, rng: Rng): BotDecision {

@@ -25,8 +25,8 @@ import type { BotInput, DecisionMetrics } from '@checky/analysis';
 import type { Lang, LegalActions } from '@checky/engine/protocol';
 import type { ChatMessage } from '../providers/chat';
 
-/** ko has no bot strings yet (FEATURE_KO is dormant): it gets English, as the rule bot's reason sentence does. */
-const LANGUAGE: Readonly<Record<Lang, string>> = { en: 'English', ja: 'Japanese', ko: 'English' };
+/** ko: only the operator's local builds have it (FEATURE_KO). Coaching stays English there, because its number check reads English. */
+const LANGUAGE: Readonly<Record<Lang, string>> = { en: 'English', ja: 'Japanese', ko: 'Korean' };
 
 /** DV14 lines of chat, DV12 characters per line, DV13 per thought: the BotInput limits, enforced again for size. */
 const CHAT_LINES = defaults.DV14;
