@@ -68,6 +68,7 @@ test('TC-ARENA-1 bots only: every hand open, no seat or invite, nothing leaves, 
   await onboard(p, 'Mina');
   await p.t('H-01.arena').click();
   await p.t('A-01.count3').click();
+  await expect(p.t('A-01.start')).not.toHaveAttribute('aria-busy', 'true'); // still loading: the click would be swallowed
   await p.t('A-01.start').click();
   await expect(p.t('T-01.felt')).toBeVisible();
   await expect(p.page.locator('[data-testid^="T-01.seatCards"] [role=img][aria-label*=" of "]')).toHaveCount(6);
@@ -83,6 +84,43 @@ test('TC-ARENA-1 bots only: every hand open, no seat or invite, nothing leaves, 
   expect((await shareLink(p, r.id)).length).toBeLessThanOrEqual(2000);
   expect(p.log.ws).toEqual([]);
   expect(p.foreign()).toEqual([]);
+});
+
+test('TC-ARENA-2 six bots: no win chance on the pot, the board or the result, none cut off (phone and desktop)', async ({ browser }) => {
+  const sizes = [{ width: 390, height: 844 }, { width: 1440, height: 900 }, { width: 1366, height: 657 }];
+  const watch = async (viewport) => {
+    const p = await person(browser);
+    await p.page.setViewportSize(viewport);
+    await onboard(p, 'Mina');
+    await p.t('H-01.arena').click();
+    await p.t('A-01.count6').click();
+    await expect(p.t('A-01.start')).not.toHaveAttribute('aria-busy', 'true');
+    await p.t('A-01.start').click();
+    await expect(p.t('T-01.felt')).toBeVisible();
+    // Bets, folds and results come and go, so look at every animation frame of about two hands.
+    await p.page.evaluate(() => {
+      const w = (window.__odds = { seen: 0, results: 0, bad: [] });
+      const all = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      const look = () => {
+        const column = all('[data-testid="T-01.scroll"]')[0];
+        const others = all('[data-testid="T-01.pot"], [data-testid="T-01.win"] p, [data-testid="T-01.board"], [data-testid="T-02.result"]');
+        w.results += document.querySelector('[data-testid="T-02.result"]') ? 1 : 0;
+        for (const o of all('[data-testid^="A-02.odds"]:not([data-testid^="A-02.oddsValue"])')) {
+          w.seen += 1;
+          if (o.bottom > column.bottom + 1) w.bad.push(`cut off by ${Math.round(o.bottom - column.bottom)}`);
+          for (const x of others) if (Math.min(o.right, x.right) - Math.max(o.left, x.left) >= 1 && Math.min(o.bottom, x.bottom) - Math.max(o.top, x.top) >= 1) w.bad.push('overlap');
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await expect.poll(async () => (await store(p.page, 'hands')).length, { timeout: 90_000 }).toBeGreaterThanOrEqual(2);
+    const seen = await p.page.evaluate(() => window.__odds);
+    expect(seen.seen).toBeGreaterThan(0);
+    expect(seen.results).toBeGreaterThan(0);
+    expect([...new Set(seen.bad)], `${viewport.width}x${viewport.height}`).toEqual([]);
+  };
+  await Promise.all(sizes.map(watch));
 });
 
 test('TC-SCOPE-1 no sign-up, store, purchase or ranking entry on any screen', async ({ browser }) => {
