@@ -68,8 +68,9 @@ const PILL_A: Record<PillAnchorA, string> = {
 export interface SeatRingBots {
   speech: ReadonlyMap<number, string>;
   leaving: ReadonlySet<number>;
-  /** Arena (A-02): extra pieces under a seat (ArenaMiniOdds, the "Refilled" tag). */
-  extra?: ReadonlyMap<number, ReactNode>;
+  /** Arena (A-02): the last line of every seat's plate (ArenaMiniOdds, the "Refilled" tag). The seats grow by it
+   *  (layout.ts TALL), so TableLayout needs `tallSeats`. */
+  foot?: ReadonlyMap<number, ReactNode>;
   /** Arena: face-up cards by seat from view.arena (the only card source there). */
   cards?: ((seat: number) => readonly [Card, Card] | null) | undefined;
 }
@@ -82,6 +83,8 @@ export function SeatRing({ view, phase, muted = null, bots = NO_BOTS }: { view: 
   const count = seats.length;
   const turnKey = hand === null ? 'none' : `${hand.handId}:${hand.turnSeq}`;
   const winning = winOfView(view)?.cards ?? null;
+  // Layout A centres a block on its point: half of TALL.aFoot makes it grow one way only (layout.ts).
+  const grow = (position: number) => (bots.foot === undefined ? '' : position === 0 ? ' md:mt-2.5' : ' md:-mt-2.5');
   const reveals = view.arena === null ? (result?.botReveals ?? []) : [];
   return (
     <>
@@ -92,7 +95,7 @@ export function SeatRing({ view, phase, muted = null, bots = NO_BOTS }: { view: 
         const bet = s.occupant?.inHand?.bet ?? 0;
         const anchor = pillAnchorA(position, count);
         return (
-          <div key={s.seat} className={PLACE} style={pos(a, b)} data-testid={`T-01.place${s.seat}`} data-fx-seat={s.seat}>
+          <div key={s.seat} className={`${PLACE}${grow(position)}`} style={pos(a, b)} data-testid={`T-01.place${s.seat}`} data-fx-seat={s.seat}>
             {bet > 0 ? (
               <>
                 <div className={`absolute left-1/2 z-(--z-bet) flex -translate-x-1/2 md:hidden ${position === 0 ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
@@ -129,9 +132,9 @@ export function SeatRing({ view, phase, muted = null, bots = NO_BOTS }: { view: 
                 reveal={revealSlot(reveals, s.seat)}
                 cards={bots.cards?.(s.seat)}
                 winning={winning}
+                foot={bots.foot?.get(s.seat)}
               />
             )}
-            {bots.extra?.has(s.seat) ? <div className={`absolute top-full left-1/2 z-(--z-bet) -translate-x-1/2 md:mt-7 ${bet > 0 && position !== 0 ? 'mt-8' : 'mt-1'}`}>{bots.extra.get(s.seat)}</div> : null}
             {bots.speech.has(s.seat) ? <BotSpeechBubble text={bots.speech.get(s.seat)!} lang={room.lang} below={a.y < 50} seat={s.seat} /> : null}
           </div>
         );

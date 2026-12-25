@@ -26,6 +26,7 @@
 // --text-muted / --text-subtle (6.9 / 4.8 on --ink-850). Whole-seat opacity used to take the stack to 2.68 and a
 // revealed card to 2.99. Signals while the hand is played, none colour-only: the dimmed picture, the quieter plate and
 // the word; once it is over the word goes (the stack counts again).
+import type { ReactNode } from 'react';
 import { clsx } from 'clsx';
 import type { ActionLogEntry, Card, Occupant } from '@checky/engine/protocol';
 import { BotAvatar } from '../bots/BotAvatar';
@@ -78,6 +79,8 @@ export interface SeatProps {
   /** Arena: the face-up cards come from view.arena.bots[].holeCards only (A-02); undefined = occupant.inHand.cards. */
   cards?: readonly [Card, Card] | null | undefined;
   winning?: ReadonlySet<Card> | null;
+  /** Arena: one more line at the bottom of the plate, read by assistive tech (the rest of the plate is in the label). */
+  foot?: ReactNode;
   /** A small felt (replays): the mark stays inside the plate at every width and an AI bot shows only its tag. */
   dense?: boolean;
 }
@@ -165,7 +168,7 @@ const MARK_IN = 'flex w-full items-center justify-center truncate text-micro lea
 const MARK_AI = 'absolute top-full left-1/2 mt-1 -translate-x-1/2';
 const MARK_UNDER = 'md:text-small md:leading-normal roomy:absolute roomy:top-full roomy:left-1/2 roomy:mt-1 roomy:h-5 roomy:w-max roomy:max-w-40 roomy:-translate-x-1/2 roomy:rounded-xs roomy:border roomy:border-border-strong roomy:bg-raised roomy:px-1.5 roomy:text-micro';
 
-export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, isButton, isSB, isBB, wonAmount, menu = null, backup = false, leaving = false, reveal = null, cards: cardsOverride, winning = null, dense = false }: SeatProps) {
+export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, isButton, isSB, isBB, wonAmount, menu = null, backup = false, leaving = false, reveal = null, cards: cardsOverride, winning = null, foot = null, dense = false }: SeatProps) {
   const { t, lang } = useI18n();
   const chips = useChipFormat();
   const state = seatVisualState(occupant, isToAct, inPlay);
@@ -244,13 +247,13 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
         ) : null}
       </div>
       <div
-        aria-hidden="true"
         className={clsx(
           'relative flex w-full flex-col items-center rounded-md border px-1 py-0.5',
           occupant.isMe ? 'border-foreground' : 'border-transparent',
           mineTurn ? 'bg-primary-soft' : 'bg-raised',
         )}
       >
+        <span aria-hidden="true" className="contents">
         <span className={clsx('w-full truncate text-center text-micro leading-ui font-semibold md:text-small md:leading-normal', quiet && 'text-muted-foreground')} data-testid={`T-01.seatName${seat}`}>
           {occupant.name}
           {occupant.isMe ? ` · ${t('seat.you')}` : ''}
@@ -292,6 +295,8 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
             )}
           </span>
         ) : null}
+        </span>
+        {foot}
       </div>
     </section>
   );

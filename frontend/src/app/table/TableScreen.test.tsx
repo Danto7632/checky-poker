@@ -8,7 +8,7 @@ import { readRepoFile } from '../testing/node-fs';
 import { renderI18n } from '../testing/render';
 import { editedClient, fakeView, liveClient, sittingOutClient, withView } from '../testing/table-fixtures';
 import { Toaster } from '../ui/Toast';
-import { B_PLACES, COLUMN_PAD, EDGE_SLACK, FELT, feltCap, LAYOUT_A, pillAnchorA, screenPosition, SIDE_GAP, sideInset } from './layout';
+import { B_PLACES, COLUMN_PAD, EDGE_SLACK, FELT, feltCap, LAYOUT_A, pillAnchorA, screenPosition, SIDE_GAP, sideInset, TALL } from './layout';
 import { Seat } from './Seat';
 import { TableLayout } from './TableLayout';
 import { TableScreen } from './TableScreen';
@@ -508,6 +508,17 @@ describe('table column and felt budget (F-JN-B1)', () => {
     expect(-spacing(hero, 'md:-mt')! + FELT.aBelow + gap).toBe(gap); // top = felt bottom + aBelow - aBelow + gap = + 8
     expect(gap).toBe(8);
     expect(readRepoFile('frontend/src/styles/theme.css')).toMatch(/--hero-cols:\s*1fr 128px 1fr;/);
+  });
+
+  it('bot-only tables (tallSeats): the room is layout.ts TALL, and the column keeps its height in A', () => {
+    renderI18n(<TableLayout hud={null} felt={null} heroCards={null} heroInfo={null} actionBar={null} seatCards tallSeats seatCount={6} />);
+    const [column, row, hero] = ['scroll', 'feltRow', 'hero'].map((x) => screen.getByTestId(`T-01.${x}`).className) as [string, string, string];
+    expect([spacing(column, 'pt'), spacing(row, 'pb'), spacing(row, 'md:pb')]).toEqual([TALL.bTop, TALL.bBelow, FELT.aBelow]);
+    // Half steps of the spacing scale, which spacing() does not read.
+    expect(column).toContain(`md:pt-${TALL.aTop / SPACING_PX} short:pt-${FELT.aTop / SPACING_PX}`);
+    expect(hero).toContain(`md:min-h-${TALL.aHero / SPACING_PX}`);
+    expect(hero).toContain(`md:pt-${TALL.aHeroTop / SPACING_PX}`);
+    expect(TALL.aTop + TALL.aHero).toBe(FELT.aTop + FELT.aHero);
   });
 
   it('theme.css felt budget = layout.ts FELT (and the C minimum floor)', () => {

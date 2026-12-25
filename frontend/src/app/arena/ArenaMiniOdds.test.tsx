@@ -1,5 +1,5 @@
-// ArenaMiniOdds (3-3 AC-15, Q2-009, C12): the bot's last decision's win chance — the three SC4 badge cases, the hidden
-// sentence (en, ja), and nothing when there is no decision yet or the decision has no metrics.
+// ArenaMiniOdds (3-3 AC-15, Q2-009, C12): the bot's last decision's win chance — the three SC4 badge cases (the
+// margin only in the hidden sentence and the tooltip), and a dash when there is no decision yet or the decision has no metrics.
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MetricsLite, PlayerView } from '@checky/engine/protocol';
@@ -21,9 +21,9 @@ const badge = () => screen.queryByTestId('A-02.oddsValue2Badge')?.textContent ??
 
 describe('ArenaMiniOdds (C12 badge cases)', () => {
   it.each([
-    ['en', 'Estimate ±2.4%', 'Estimate', 'about 24.1 percent, estimate, usually within 2.4 points', '41.2 percent, exact'],
-    ['ja', '推定 ±2.4%', '推定', '約24.1パーセント、推定値、誤差はおおむね2.4ポイント以内', '41.2パーセント、正確な値'],
-  ] as const)('%s: mc -> "≈24.1%" + badge · exact -> value only · hw null -> "Estimate" without ±', (lang, est, noHw, srMc, srExact) => {
+    ['en', 'Estimate', 'about 24.1 percent, estimate, usually within 2.4 points', '41.2 percent, exact'],
+    ['ja', '推定', '約24.1パーセント、推定値、誤差はおおむね2.4ポイント以内', '41.2パーセント、正確な値'],
+  ] as const)('%s: mc -> "≈24.1%" + "Estimate", its margin read out · exact -> value only · hw null -> no margin at all', (lang, est, srMc, srExact) => {
     renderI18n(<ArenaMiniOdds view={arena(M)} seat={2} />, lang);
     expect(value()).toBe('≈24.1%');
     expect(badge()).toBe(est);
@@ -36,16 +36,21 @@ describe('ArenaMiniOdds (C12 badge cases)', () => {
     expect(screen.getByTestId('A-02.odds2').textContent).toContain(srExact);
     cleanup();
     renderI18n(<ArenaMiniOdds view={arena({ ...M, halfWidth95: null })} seat={2} />, lang);
-    expect(badge()).toBe(noHw);
+    expect(badge()).toBe(est);
     expect(screen.getByTestId('A-02.odds2').textContent).not.toContain('±');
   });
 
-  it('nothing before the first decision, nor for a decision without metrics', () => {
-    renderI18n(<ArenaMiniOdds view={arena(M, false)} seat={2} />);
-    expect(screen.queryByTestId('A-02.odds2')).toBeNull();
-    cleanup();
-    renderI18n(<ArenaMiniOdds view={arena(null)} seat={2} />);
-    expect(screen.queryByTestId('A-02.odds2')).toBeNull();
+  it('a dash as tall as the line before the first decision and for one without metrics, so the plate never changes height', () => {
+    renderI18n(<ArenaMiniOdds view={arena(M)} seat={2} />);
+    const line = screen.getByTestId('A-02.odds2').className;
+    for (const view of [arena(M, false), arena(null)]) {
+      cleanup();
+      const { container } = renderI18n(<ArenaMiniOdds view={view} seat={2} />);
+      expect(screen.queryByTestId('A-02.odds2')).toBeNull();
+      const dash = container.querySelector('[aria-hidden="true"]')!;
+      expect(dash.textContent).toBe('—');
+      expect(dash.className).toContain(line);
+    }
   });
 
   // Lead R2-L2: at COMPLETE the arena field is empty and the hand's decisions are in result.botReveals; the panel keeps

@@ -56,6 +56,19 @@ export const FELT = {
   bHero: 108,
 } as const;
 
+/**
+ * Bot-only tables: every plate has one more line (aFoot in A, bFoot in B), and the blocks grow by it away from the board
+ * and from what stands under the felt. The room for it:
+ * A: the bottom seat grows down, all others up, so a side seat's "+1,200" tag still ends where it does at other tables,
+ * just above the result (aHeroTop is the 1 px it lacked at the smallest felt, and 1 more). 6 more above the felt, taken
+ * from my area below it, which is empty there: the column keeps its height, so aChrome holds. A short table (`short:`)
+ * keeps FELT.aTop: its top seat stands 11 px lower (4% of a smaller felt) and the result needs the height.
+ * B: the anchored edges already grow outwards — the top row up, the others down; its column scrolls to the feed anyway.
+ * Tightest: the top row, 80 + 30 + 5 (cards over the avatar) - 12 = 103; the corners with a bet, 44 + 110 + 28 - 44% of
+ * the felt (>= 187) = 100, with the column's gap of 8.
+ */
+export const TALL = { aFoot: 20, bFoot: 30, aTop: 94, aHero: 136, aHeroTop: 2, bTop: 108, bBelow: 96 } as const;
+
 /** Layout A seat block width, the scroll column's side padding and the slack kept at its edge (px). */
 export const A_BLOCK_W = 112;
 export const COLUMN_PAD = 16;

@@ -65,11 +65,13 @@ export interface TableLayoutProps {
   sideOpen?: boolean;
   /** A seat shows its cards (kept as data-seat-cards for measurement only — the room no longer depends on it). */
   seatCards: boolean;
+  /** Bot-only tables: the seats have a line more (SeatRing `foot`), so the felt gets the room of layout.ts TALL. */
+  tallSeats?: boolean;
   /** Seats on the table (PlayerView.seats.length, empty ones included): picks the A side cap. */
   seatCount: number;
 }
 
-export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners = null, overlay = null, side = null, sideOpen = true, seatCards, seatCount }: TableLayoutProps) {
+export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners = null, overlay = null, side = null, sideOpen = true, seatCards, tallSeats = false, seatCount }: TableLayoutProps) {
   const root = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const cover = useRef<HTMLDivElement>(null);
@@ -100,8 +102,8 @@ export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners
             heading, so a confirmation whose opener is gone gives focus back here (ui/return-focus.ts, components 1.9). */}
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {banners}
-          <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-4 pt-20 pb-2 md:pt-22" data-testid="T-01.scroll" data-fx="scope" data-seat-cards={seatCards}>
-            <div ref={row} className="relative mt-auto flex w-full justify-center pb-18 md:pb-22" style={{ '--felt-cap': feltCap(seatCount) } as CSSProperties} data-testid="T-01.feltRow">
+          <div className={`flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-4 pb-2 ${tallSeats ? 'pt-27 md:pt-23.5 short:pt-22' : 'pt-20 md:pt-22'}`} data-testid="T-01.scroll" data-fx="scope" data-seat-cards={seatCards}>
+            <div ref={row} className={`relative mt-auto flex w-full justify-center md:pb-22 ${tallSeats ? 'pb-24' : 'pb-18'}`} style={{ '--felt-cap': feltCap(seatCount) } as CSSProperties} data-testid="T-01.feltRow">
               {felt}
               {/* The wrapper only centres the card over the felt; it is transparent and covers the whole felt row, so it
                   must not take the pointer (pointer-events-none) — otherwise the empty seats' "+" that show around the
@@ -118,7 +120,7 @@ export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners
                 </div>
               ) : null}
             </div>
-            <div className="mb-auto flex min-h-(--hero-min-h) w-full max-w-table flex-wrap items-start justify-center gap-4 md:-mt-22 md:grid md:grid-cols-(--hero-cols) md:gap-0" data-testid="T-01.hero">
+            <div className={`mb-auto flex min-h-(--hero-min-h) w-full max-w-table flex-wrap items-start justify-center gap-4 md:-mt-22 md:grid md:grid-cols-(--hero-cols) md:gap-0 ${tallSeats ? 'md:min-h-34 md:pt-0.5' : ''}`} data-testid="T-01.hero">
               <div className="flex justify-center md:justify-end md:pr-2">{heroCards}</div>
               <div aria-hidden="true" className="hidden md:block" />
               <div className="flex flex-col items-center gap-4 md:items-start md:pl-2">{heroInfo}</div>

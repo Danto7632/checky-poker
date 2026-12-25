@@ -39,7 +39,7 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { ErrorState } from '../ui/ErrorState';
 import { useMinWidth } from '../ui/useMinWidth';
-import { ArenaMiniOdds } from './ArenaMiniOdds';
+import { ArenaMiniOdds, FOOT } from './ArenaMiniOdds';
 import { useResultShare } from '../share/ShareFromResult';
 import { ArenaThoughtFeed, useArenaFeed } from './ArenaThoughtFeed';
 import { PausedAwayCard } from './PausedAwayCard';
@@ -73,7 +73,7 @@ export function arenaSettings(bots: number): RoomSettings {
   return { seatCount: bots, sb: defaults.DV2.sb, bb: defaults.DV2.bb, startStack: defaults.DV2.bb * defaults.DV3.defaultBb, turnSeconds: 30, liveEquity: true, botChatter: true };
 }
 
-/** Seats whose stack came back from 0 (the arena refilled them at hand end), for 2 s. */
+/** Seats whose stack came back from 0 because the arena refilled them, not because an all-in won (result.endStacks), for 2 s. */
 function useRefilled(view: PlayerView | null): ReadonlySet<number> {
   const prev = useRef(new Map<number, number>());
   const [seats, setSeats] = useState<ReadonlySet<number>>(new Set());
@@ -82,7 +82,8 @@ function useRefilled(view: PlayerView | null): ReadonlySet<number> {
     const back: number[] = [];
     for (const s of view.seats) {
       const stack = s.occupant?.stack ?? 0;
-      if (prev.current.get(s.seat) === 0 && stack > 0) back.push(s.seat);
+      const ended = view.result?.endStacks.find((x) => x.seat === s.seat)?.stack ?? 0;
+      if (prev.current.get(s.seat) === 0 && stack > 0 && ended === 0) back.push(s.seat);
       prev.current.set(s.seat, stack);
     }
     if (back.length === 0) return undefined;
@@ -154,19 +155,20 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
   const feedOpen = prefs.thoughtsOpen;
   const setFeedOpen = (thoughtsOpen: boolean) => update({ thoughtsOpen });
   useActionShortcuts(view !== null, { pause: toggle, unit: toggleUnit, mute: toggleMute, thoughts: () => setFeedOpen(!feedOpen) });
-  const extra = useMemo(() => {
+  const foot = useMemo(() => {
     const m = new Map<number, ReactNode>();
     for (const s of view?.seats ?? []) {
       m.set(
         s.seat,
-        <div className="flex flex-col items-center gap-1">
-          {view !== null ? <ArenaMiniOdds view={view} seat={s.seat} /> : null}
-          {refilled.has(s.seat) ? (
+        refilled.has(s.seat) ? (
+          <div className={FOOT}>
             <Badge tone="info" caps={false} data-testid={`A-02.refilled${s.seat}`}>
               {t('arena.refilled')}
             </Badge>
-          ) : null}
-        </div>,
+          </div>
+        ) : view !== null ? (
+          <ArenaMiniOdds view={view} seat={s.seat} />
+        ) : null,
       );
     }
     return m;
@@ -201,6 +203,7 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
     <TableContexts actions={SPECTATOR} bigBlind={view.room.settings.bb}>
       <TableLayout
         seatCards
+        tallSeats
         seatCount={view.seats.length}
         hud={
           <header className="z-(--z-hud) flex h-12 items-center justify-between gap-2 border-b border-border bg-background px-2 md:h-14 md:px-4" data-testid="A-02.hud">
@@ -222,7 +225,7 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
         sideOpen={feedOpen}
         felt={
           <Felt>
-            <SeatRing view={view} phase={view.room.phase} bots={{ speech, leaving: new Set(), extra, cards }} />
+            <SeatRing view={view} phase={view.room.phase} bots={{ speech, leaving: new Set(), foot, cards }} />
             <FeltCentre view={view} />
             <TableMotion view={view} opening onEffect={playEffect} />
           </Felt>

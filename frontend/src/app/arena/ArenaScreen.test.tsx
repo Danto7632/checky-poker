@@ -8,6 +8,7 @@ import type { BotReveal, PlayerView } from '@checky/engine/protocol';
 import { createFakeClient } from '@/session';
 import { renderRoutes } from '../testing/render';
 import { editedClient, liveClient, patchView } from '../testing/table-fixtures';
+import { screenPosition, TALL } from '../table/layout';
 import { ArenaTable } from './ArenaTable';
 
 afterEach(cleanup);
@@ -45,7 +46,7 @@ describe('A-02 spectator view', () => {
     watch();
     await screen.findByTestId('A-02.spectatorBar');
     expect(screen.getByTestId('A-02.odds0').textContent).toContain('≈46.0%');
-    expect(screen.getByTestId('A-02.odds0').textContent).toContain('Estimate ±3%');
+    expect(screen.getByTestId('A-02.odds0').textContent).toContain('estimate, usually within 3 points');
     const feed = screen.getByTestId('A-02.thoughtFeed');
     expect(feed.textContent).toContain('Live thoughts');
     const rows = [...feed.querySelectorAll('ol > li')];
@@ -84,6 +85,21 @@ describe('A-02 spectator view', () => {
     expect(h.onLeave).toHaveBeenCalledTimes(1);
   });
 
+  it('the win chance is the last line of the name plate, read out, and the taller seats grow up, the bottom one down', async () => {
+    const { client } = watch();
+    await screen.findByTestId('A-02.spectatorBar');
+    const line = screen.getByTestId('A-02.odds0');
+    expect(line.closest('[aria-hidden="true"]')).toBeNull();
+    expect(line.parentElement!.contains(screen.getByTestId('T-01.seatName0'))).toBe(true);
+    const view = client.getSnapshot().view!;
+    for (const s of view.seats) {
+      const bottom = screenPosition(s.seat, view.me.seat, view.seats.length) === 0;
+      expect(screen.getByTestId(`T-01.place${s.seat}`).className).toContain(` ${bottom ? 'md:mt' : 'md:-mt'}-${TALL.aFoot / 2 / 4}`);
+    }
+    // ... and the table has the room for it.
+    expect(screen.getByTestId('T-01.scroll').className).toContain(`pt-${TALL.bTop / 4}`);
+  });
+
   it('a seat the arena refilled shows "Refilled" for 2 s', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -99,6 +115,18 @@ describe('A-02 spectator view', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('an all-in that won chips back is not "Refilled"; the one that lost them all is', () => {
+    const client = liveClient('arena');
+    watch(client);
+    const v = client.getSnapshot().view!;
+    const stacks = (of: Record<number, number>) => v.seats.map((s) => (s.seat in of ? { ...s, occupant: { ...s.occupant!, stack: of[s.seat]! } } : s));
+    act(() => client.push((s) => ({ ...s, view: patchView(v, { seats: stacks({ 1: 0, 3: 0 }) }) })));
+    const result = { handId: 'h', pots: [], returned: [], showdown: [], endStacks: [{ seat: 1, stack: 20_000 }, { seat: 3, stack: 0 }], botReveals: [] };
+    act(() => client.push((s) => ({ ...s, view: patchView(v, { seats: stacks({ 1: 20_000, 3: 10_000 }), result }) })));
+    expect(screen.queryByTestId('A-02.refilled1')).toBeNull();
+    expect(screen.getByTestId('A-02.refilled3').textContent).toBe('Refilled');
   });
 
   it('hand end: the feed gets "Hand #n — {winner} wins {n}"', () => {
