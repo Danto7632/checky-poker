@@ -24,7 +24,7 @@ import { normalizeNickname } from '@checky/engine/util';
 import { stripInvisibleText, upgradeRecord, verifyReplay, type HandRecordV1 } from '@checky/engine/record';
 import type { BotSpec, Card, Lang, ProviderId, RecordMode } from '@checky/engine/record';
 import { ERROR_CODES, defaults } from '@/config';
-import type { AppSettings, HandCoaching } from './types';
+import type { AppSettings, HandCoaching, ShortcutAction } from './types';
 
 export class SchemaError extends Error {
   constructor(readonly path: string) {
@@ -420,10 +420,27 @@ function checkBotSpec(v: unknown, path: string): void {
 }
 
 /** One AppSettings field: throws SchemaError unless `v` is a valid value of `key`. */
+const SHORTCUT_ACTIONS: Record<ShortcutAction, true> = { fold: true, call: true, raise: true, unit: true, pause: true, mute: true, thoughts: true };
+
+/** A key a shortcut may use: a letter, digit or symbol of the ASCII keyboard. Letters are stored in lower case. */
+export const isShortcutKey = (v: unknown): v is string => typeof v === 'string' && /^[!-@[-~]$/.test(v);
+
+// ponytail: every action must be there, so a build that adds one reads an older row as invalid and falls back to the
+// default keys; when that happens, fill the missing action with its default (or a free key) here instead.
+function checkShortcutKeys(v: unknown, path: string): void {
+  need(isObj(v), path);
+  const actions = Object.keys(v);
+  need(actions.length === Object.keys(SHORTCUT_ACTIONS).length && actions.every((a) => has(SHORTCUT_ACTIONS, a)), path);
+  for (const a of actions) need(isShortcutKey(v[a]), `${path}.${a}`);
+  need(new Set(Object.values(v)).size === actions.length, path); // one key, one action
+}
+
 export function checkSettingValue(key: keyof AppSettings, v: unknown, path = `settings.${key}`): void {
   switch (key) {
     case 'sound':
     case 'muted':
+    case 'shortcutsOn':
+    case 'thoughtsOpen':
     case 'liveEquityPractice':
       need(typeof v === 'boolean', path);
       return;
@@ -433,6 +450,9 @@ export function checkSettingValue(key: keyof AppSettings, v: unknown, path = `se
       return;
     case 'chipUnit':
       need(v === 'chips' || v === 'bb', path);
+      return;
+    case 'shortcutKeys':
+      checkShortcutKeys(v, path);
       return;
     case 'llmCap':
       need(isLlmCap(v), path);
@@ -456,6 +476,9 @@ export const SETTING_KEYS: readonly (keyof AppSettings)[] = [
   'effectsVolume',
   'muted',
   'chipUnit',
+  'shortcutsOn',
+  'shortcutKeys',
+  'thoughtsOpen',
   'liveEquityPractice',
   'lastRoomSettings',
   'lastPracticeBots',

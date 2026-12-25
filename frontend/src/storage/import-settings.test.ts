@@ -45,7 +45,7 @@ describe('R3-L3 settings: unknown keys and an out-of-range llmCap are left out a
     expect(report).toEqual({ added: 1, skippedDuplicate: 0, profileApplied: false, settingsApplied: true, skippedSettings: 4 });
     expect((await storage.settings.get()).sound).toBe(true);
     expect(Object.keys(await rawSettings(indexedDB)).sort()).toEqual(
-      ['chipUnit', 'effectsVolume', 'lastPracticeBots', 'lastRoomSettings', 'liveEquityPractice', 'llmCap', 'musicVolume', 'muted', 'providerModels', 'sound'],
+      ['chipUnit', 'effectsVolume', 'lastPracticeBots', 'lastRoomSettings', 'liveEquityPractice', 'llmCap', 'musicVolume', 'muted', 'providerModels', 'shortcutKeys', 'shortcutsOn', 'sound', 'thoughtsOpen'],
     );
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
@@ -88,10 +88,12 @@ describe('R3-L3 settings: unknown keys and an out-of-range llmCap are left out a
   });
 });
 
-describe('sound and chip unit (1.0.4-p10)', () => {
+const KEYS = { fold: 'f', call: 'c', raise: 'r', unit: 'u', pause: 'p', mute: 'm', thoughts: 't' };
+
+describe('sound, chip unit (1.0.4-p10), shortcuts and the thoughts panel (1.0.4-p12)', () => {
   // What every build before p10 exported: `sound: false` was written without the player ever seeing a switch.
   const OLD = { sound: false, liveEquityPractice: false, lastRoomSettings: null, lastPracticeBots: null, providerModels: {}, llmCap: 300 };
-  const DEFAULTS = { musicVolume: 40, effectsVolume: 100, muted: false, chipUnit: 'chips' };
+  const DEFAULTS = { musicVolume: 40, effectsVolume: 100, muted: false, chipUnit: 'chips', shortcutsOn: true, shortcutKeys: KEYS, thoughtsOpen: true };
 
   it('a file from before them imports; the new keys get their defaults and the old `sound: false` does not mute', async () => {
     const storage = fresh();
@@ -106,6 +108,8 @@ describe('sound and chip unit (1.0.4-p10)', () => {
     ['effectsVolume', '100'],
     ['muted', 1],
     ['chipUnit', 'BB'],
+    ['shortcutsOn', 'yes'],
+    ['thoughtsOpen', null],
   ])('%s: %j refuses the file, and a stored one reads as the default', async (key, value) => {
     const storage = fresh();
     await expect(storage.importAll(fileOf(fileWith({ settings: { [key]: value } })))).rejects.toMatchObject({ code: 'E-STO-IMPORT-CORRUPT', cause: { path: `settings.${key}` } });
@@ -113,7 +117,27 @@ describe('sound and chip unit (1.0.4-p10)', () => {
     expect(await storage.settings.get()).toMatchObject(DEFAULTS);
   });
 
-  it.each([{ musicVolume: 0, effectsVolume: 100, muted: true, chipUnit: 'bb' }])('valid values apply: %o', async (settings) => {
+  it.each([
+    ['two actions on one key', { ...KEYS, fold: 'c' }, ''],
+    ['an action missing', { fold: 'f', call: 'c' }, ''],
+    ['an unknown action', { ...KEYS, thoughts: undefined, dance: 't' }, ''],
+    ['an inherited name as an action', { ...KEYS, toString: 'x' }, ''],
+    ['an upper-case letter', { ...KEYS, fold: 'F' }, '.fold'],
+    ['a key with a name', { ...KEYS, fold: 'Enter' }, '.fold'],
+    ['the space bar', { ...KEYS, fold: ' ' }, '.fold'],
+    ['a Korean letter', { ...KEYS, fold: '\u3139' }, '.fold'],
+    ['not an object', ['f'], ''],
+  ])('shortcutKeys with %s refuses the file, and a stored one reads as the default', async (_, value, at) => {
+    const storage = fresh();
+    await expect(storage.importAll(fileOf(fileWith({ settings: { shortcutKeys: value } })))).rejects.toMatchObject({ code: 'E-STO-IMPORT-CORRUPT', cause: { path: `settings.shortcutKeys${at}` } });
+    await storage.settings.patch({ shortcutKeys: value } as never);
+    expect((await storage.settings.get()).shortcutKeys).toEqual(KEYS);
+  });
+
+  it.each([
+    { musicVolume: 0, effectsVolume: 100, muted: true, chipUnit: 'bb' },
+    { shortcutsOn: false, thoughtsOpen: false, shortcutKeys: { ...KEYS, fold: 'c', call: 'f', raise: '1', unit: '/' } },
+  ])('valid values apply: %o', async (settings) => {
     const storage = fresh();
     await storage.importAll(fileOf(fileWith({ settings })));
     expect(await storage.settings.get()).toMatchObject(settings);

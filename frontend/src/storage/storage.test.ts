@@ -236,7 +236,7 @@ describe('settings (D-P9)', () => {
   it('first value is the AppSettings default (sound false, no localEndpoint)', async () => {
     const { storage } = fresh();
     const s = await storage.settings.get();
-    expect(s).toEqual({ sound: false, musicVolume: 40, effectsVolume: 100, muted: false, chipUnit: 'chips', liveEquityPractice: true, lastRoomSettings: null, lastPracticeBots: null, providerModels: {}, llmCap: 300 });
+    expect(s).toEqual({ sound: false, musicVolume: 40, effectsVolume: 100, muted: false, chipUnit: 'chips', shortcutsOn: true, shortcutKeys: { fold: 'f', call: 'c', raise: 'r', unit: 'u', pause: 'p', mute: 'm', thoughts: 't' }, thoughtsOpen: true, liveEquityPractice: true, lastRoomSettings: null, lastPracticeBots: null, providerModels: {}, llmCap: 300 });
     expect('localEndpoint' in s).toBe(false);
   });
 

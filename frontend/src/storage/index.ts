@@ -42,9 +42,12 @@ export type {
   LocalProfile,
   ProfileStore,
   SettingsStore,
+  ShortcutAction,
+  ShortcutKeys,
   StorageApi,
   StorageIssue,
 } from './types';
+export { isShortcutKey } from './import-schema';
 export { WIPE_CHANNEL, isWipeMessage, type WipeMessage } from './wipe';
 
 export interface CreateStorageOptions {

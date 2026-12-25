@@ -71,7 +71,7 @@ describe('AC-3 nothing secret in exportAll (SC12, D12)', () => {
     const text = await (await storage.exportAll()).text();
     expect(text).not.toContain(FAKE_KEY);
     const file = JSON.parse(text) as { settings: Record<string, unknown> };
-    expect(file.settings).toEqual({ sound: true, musicVolume: 40, effectsVolume: 100, muted: false, chipUnit: 'chips', liveEquityPractice: true, lastRoomSettings: null, lastPracticeBots: null, providerModels: {}, llmCap: 300 });
+    expect(file.settings).toEqual({ sound: true, musicVolume: 40, effectsVolume: 100, muted: false, chipUnit: 'chips', shortcutsOn: true, shortcutKeys: { fold: 'f', call: 'c', raise: 'r', unit: 'u', pause: 'p', mute: 'm', thoughts: 't' }, thoughtsOpen: true, liveEquityPractice: true, lastRoomSettings: null, lastPracticeBots: null, providerModels: {}, llmCap: 300 });
     // and settings.get() reads the same normalised value
     expect(await storage.settings.get()).toEqual(file.settings);
   });

@@ -21,6 +21,11 @@ export interface LocalProfile {
   updatedAt: string;
 }
 
+/** What a table shortcut does; `ShortcutKeys` holds the key of each. */
+export type ShortcutAction = 'fold' | 'call' | 'raise' | 'unit' | 'pause' | 'mute' | 'thoughts';
+/** One printable ASCII character per action, lower case, all different (import-schema isShortcutKey). */
+export type ShortcutKeys = Record<ShortcutAction, string>;
+
 export interface AppSettings {
   /**
    * Unused since 1.0.4-p10. Every row saved before then holds `false` without the player ever having seen a switch, so
@@ -35,6 +40,14 @@ export interface AppSettings {
   muted: boolean;
   /** Unit of the chip amounts on the table, in replays and in the history. */
   chipUnit: 'chips' | 'bb';
+  /** The table's single-key shortcuts as a whole. */
+  shortcutsOn: boolean;
+  shortcutKeys: ShortcutKeys;
+  /**
+   * The bots' thoughts panel is unfolded: from 1024 px the whole side panel (chat included), below it the sheet that
+   * rises after a hand. Folded, it stays folded on the next hands.
+   */
+  thoughtsOpen: boolean;
   liveEquityPractice: boolean;
   lastRoomSettings: RoomSettings | null;
   lastPracticeBots: BotSpec[] | null;
