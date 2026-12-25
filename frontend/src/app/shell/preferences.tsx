@@ -1,5 +1,5 @@
-// Display and sound preferences (AppSettings musicVolume, effectsVolume, muted, chipUnit) as live state, because the
-// table, the header and Settings must all change in the same render. storage.settings stays the stored copy; the other
+// Display, sound and shortcut preferences (the AppSettings keys below) as live state, because the table, the header
+// and Settings must all change in the same render. storage.settings stays the stored copy; the other
 // AppSettings fields are read and patched by the screens that own them.
 //
 // A change shows at once and is written afterwards. Writes are merged while one is running: dragging a volume slider
@@ -9,10 +9,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppSettings, SettingsStore } from '@/storage';
 
-export type Preferences = Pick<AppSettings, 'musicVolume' | 'effectsVolume' | 'muted' | 'chipUnit'>;
+const PREFERENCE_KEYS = ['musicVolume', 'effectsVolume', 'muted', 'chipUnit', 'shortcutsOn', 'shortcutKeys', 'thoughtsOpen'] as const;
+export type Preferences = Pick<AppSettings, (typeof PREFERENCE_KEYS)[number]>;
 
 /** Same values as storage's defaultSettings (preferences.test.tsx compares them). */
-export const DEFAULT_PREFERENCES: Preferences = { musicVolume: 40, effectsVolume: 100, muted: false, chipUnit: 'chips' };
+export const DEFAULT_PREFERENCES: Preferences = {
+  musicVolume: 40,
+  effectsVolume: 100,
+  muted: false,
+  chipUnit: 'chips',
+  shortcutsOn: true,
+  shortcutKeys: { fold: 'f', call: 'c', raise: 'r', unit: 'u', pause: 'p', mute: 'm', thoughts: 't' },
+  thoughtsOpen: true,
+};
 
 interface PreferencesValue {
   prefs: Preferences;
@@ -30,7 +39,7 @@ const PreferencesContext = createContext<PreferencesValue>({
   reload: () => Promise.resolve(),
 });
 
-const pick = (s: AppSettings): Preferences => ({ musicVolume: s.musicVolume, effectsVolume: s.effectsVolume, muted: s.muted, chipUnit: s.chipUnit });
+const pick = (s: AppSettings) => Object.fromEntries(PREFERENCE_KEYS.map((k) => [k, s[k]])) as unknown as Preferences;
 
 export function PreferencesProvider({ store, children }: { store: SettingsStore; children: ReactNode }) {
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFERENCES);

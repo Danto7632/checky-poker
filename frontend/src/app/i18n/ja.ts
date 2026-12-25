@@ -72,6 +72,7 @@ export const ja = {
 
   // ---- sound and chip unit (S-01, TopBar, table HUD — 1.0.4-p10) ----------------------------------------------
   'sound.title': 'サウンド',
+  'sound.titleMuted': 'サウンド（ミュート中）',
   'sound.mute': '音をミュート',
   'sound.music': '音楽の音量',
   'sound.effects': '効果音の音量',
@@ -267,8 +268,21 @@ export const ja = {
   'menu.leave': 'テーブルを離れる',
   'menu.help': 'ヘルプ',
   'menu.shortcuts': 'キーボードショートカット',
-  'menu.shortcuts.keys': 'F フォールド・C チェック／コール・R ベット／レイズ・U チップ／BB切替',
-  'menu.shortcuts.keys.practice': 'F フォールド・C チェック／コール・R ベット／レイズ・U チップ／BB切替・P 一時停止',
+  // Shortcut names (the table menu lists them after their key) and the key editor (S-01 #shortcuts, T-05 — 1.0.4-p12).
+  'shortcut.call': 'チェック／コール',
+  'shortcut.raise': 'ベット／レイズ',
+  'shortcut.unit': 'チップ／BB切替',
+  'shortcut.pause': '一時停止／再開',
+  'shortcut.thoughts': 'ボットの本音の表示切替',
+  'shortcuts.on': 'テーブルでショートカットを使う',
+  'shortcuts.note': 'キーでの一時停止は、練習とボット観戦で使えます。',
+  'shortcuts.edit': 'キーを変更',
+  'shortcuts.press': 'キーを押してください…',
+  'shortcuts.only': '文字・数字・記号のキーを使ってください。',
+  'shortcuts.set': '{action}：{key}',
+  'shortcuts.swapped': '{action}：{key}。使用中のキーだったため、「{other}」は{old}になりました。',
+  'shortcuts.reset': '初期設定に戻す',
+  'shortcuts.resetDone': '初期設定のキーに戻しました。',
 
   // ---- refill (T-06) ---------------------------------------------------------------------------------------
   'refill.title': 'チップがなくなりました',
@@ -458,6 +472,10 @@ export const ja = {
   'table.chat.openNew': 'チャット、新着{n}件',
   'table.thoughts.open': 'ボットの本音',
   'table.thoughts.openNew': 'ボットの本音、新着{n}件',
+  'thoughts.show': 'ボットの本音を表示',
+  'thoughts.hide': 'ボットの本音を隠す',
+  'panel.show': 'サイドパネルを表示',
+  'panel.hide': 'サイドパネルを隠す',
   'table.reconnecting': '再接続中… 席はそのままです。',
   'table.offline': 'オフラインです。ネットワークが戻ると再接続します。',
   'table.backInSeat': '席に戻りました。',

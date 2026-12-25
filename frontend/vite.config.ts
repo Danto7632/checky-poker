@@ -84,7 +84,8 @@ function appShellRewrite(): Plugin {
 
 /**
  * With ko off, useT.tsx's `import('./ko')` resolves to an empty dictionary, so a default build has no ko chunk and no
- * Hangul (ADR-0012, US44 AC1, scan-dist S4). Still needed although flags.ts now reads import.meta.env.VITE_* directly:
+ * Hangul (ADR-0012, US44 AC1, scan-dist S4). The house bots' Korean sentence (packages/analysis reason-ko.ts) goes the
+ * same way; bots think in Workers, so the Worker build needs this plugin too. Still needed although flags.ts now reads import.meta.env.VITE_* directly:
  * the minifier does fold `flags.FEATURE_KO` to false, but only after Rollup has already emitted a chunk for the
  * dynamic import (measured 2026-11-01, Vite 6.4: without this plugin a default build ships ko-*.js with Hangul).
  * ponytail: build-time resolve switch for one import; re-measure on a Vite/Rollup major upgrade and drop it if a
@@ -93,15 +94,19 @@ function appShellRewrite(): Plugin {
 function koSwitch(mode: string): Plugin {
   const enabled = loadEnv(mode, __dirname, 'VITE_').VITE_FEATURE_KO === 'true';
   const OFF = '\0checky-i18n-off';
+  const BOTS_OFF = '\0checky-bot-reason-off';
+  const from = (file: RegExp, importer: string | undefined) => importer !== undefined && file.test(importer);
   return {
     name: 'checky-ko-switch',
     enforce: 'pre',
     resolveId(source, importer) {
-      if (!enabled && source === './ko' && importer !== undefined && /[\\/]app[\\/]i18n[\\/]useT\.tsx$/.test(importer)) return OFF;
+      if (enabled) return null;
+      if (source === './ko' && from(/[\\/]app[\\/]i18n[\\/]useT\.tsx$/, importer)) return OFF;
+      if (source === './reason-ko' && from(/[\\/]bot[\\/]rule-bot\.ts$/, importer)) return BOTS_OFF;
       return null;
     },
     load(id) {
-      return id === OFF ? 'export const ko = {};' : null;
+      return id === OFF ? 'export const ko = {};' : id === BOTS_OFF ? 'export const reasonKo = null;' : null;
     },
   };
 }
@@ -190,7 +195,7 @@ export default defineConfig(({ command, mode }) => ({
     licenses.main,
   ],
   // A Worker is bundled by a build of its own, which the plugins above do not see.
-  worker: { plugins: () => [licenses.worker] },
+  worker: { plugins: () => [koSwitch(mode), licenses.worker] },
   appType: 'mpa',
   resolve: {
     alias: {

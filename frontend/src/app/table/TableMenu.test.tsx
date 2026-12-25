@@ -77,7 +77,8 @@ describe('sections by role', () => {
     for (let n = heading.nextElementSibling; n !== null && n.tagName !== 'H3'; n = n.nextElementSibling) after.push(n);
     const rows = after.filter((n) => n.querySelector('[role="switch"], button') !== null || n.matches('button'));
     expect(rows).toHaveLength(1);
-    expect(within(rows[0] as HTMLElement).getByRole('switch', { name: 'Keyboard shortcuts', description: 'F fold · C check or call · R bet or raise · U chips or BB · P pause' })).toBeTruthy();
+    const description = 'F Fold · C Check or call · R Bet or raise · U Chips or BB · P Pause or resume · M Mute sound · T Show or hide bot thoughts';
+    expect(within(rows[0] as HTMLElement).getByRole('switch', { name: 'Keyboard shortcuts', description })).toBeTruthy();
     expect(within(sheet).queryByTestId('T-05.connectTips')).toBeNull();
     expect(within(sheet).queryByTestId('T-05.liveOddsStatus')).toBeNull();
   });

@@ -24,11 +24,13 @@ import { houseName } from '../bots/house-names';
 import { chatMemory, NO_PINS } from '../chat/chat-memory';
 import { ChatPanel } from '../chat/ChatPanel';
 import { useI18n } from '../i18n/useT';
+import { usePreferences } from '../shell/preferences';
 import { HelpSection, type HelpTopic } from '../settings/HelpSection';
 import type { HudConnection, HudFriend } from '../table/TableHud';
 import { ConfirmDialog } from '../ui/Dialog';
 import { Sheet } from '../ui/Sheet';
 import { showToast } from '../ui/Toast';
+import { useMinWidth } from '../ui/useMinWidth';
 import { FriendBanners } from './FriendBanners';
 import { HostLostOverlay } from './HostLostOverlay';
 import { InviteCard } from './InviteCard';
@@ -99,17 +101,24 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
     memory.marks.unread = unread;
   }, [memory, muted, unread]);
 
-  // Unread = other people's lines since the chat sheet was last open (the badge is only drawn below 1024).
+  // Unread = other people's lines while the chat was out of reach: its sheet closed below 1024, the side panel folded
+  // from there up. (An unfolded panel counts as read even while its Bot thoughts tab is in front.)
+  const wide = useMinWidth(1024);
+  const { thoughtsOpen } = usePreferences().prefs;
+  const chatShown = chatOpen || (wide && thoughtsOpen);
+  useEffect(() => {
+    if (chatShown) setUnread(0);
+  }, [chatShown]);
   useEffect(() => {
     const last = snap.chat[snap.chat.length - 1];
     if (last === undefined || last.id === seenLines.current) return;
     const from = snap.chat.findIndex((l) => l.id === seenLines.current) + 1;
     seenLines.current = last.id;
     if (memory !== null) memory.marks.seenLine = last.id;
-    if (chatOpen) return;
+    if (chatShown) return;
     const added = snap.chat.slice(from).filter((l) => l.kind !== 'system' && l.seat !== view?.me.seat).length;
     if (added > 0) setUnread((n) => n + added);
-  }, [snap.chat, chatOpen, view, memory]);
+  }, [snap.chat, chatShown, view, memory]);
 
   const host = room?.host ?? null;
   const addHouseBot = useCallback(

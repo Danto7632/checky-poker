@@ -67,7 +67,7 @@ describe('TableScreen', () => {
     fireEvent.keyDown(window, { key: 'U' });
     expect(text('T-02.pot0')).toBe(chips);
     fireEvent.click(screen.getByTestId('T-01.menu'));
-    expect((await screen.findByTestId('T-05.sheet')).textContent).toContain('U chips or BB');
+    expect((await screen.findByTestId('T-05.sheet')).textContent).toContain('U Chips or BB');
   });
 
   it('B still opens the bet sizer', async () => {

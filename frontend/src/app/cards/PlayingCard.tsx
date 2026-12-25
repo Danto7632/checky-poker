@@ -1,7 +1,8 @@
 // PlayingCard (components.md 2.1). Card = contract string ("As", "Td"); no card = face down.
 //
 // Sizes come from tokens (--card-*, --board-card-*, --mini-card-*; tokens.css shrinks them below 768 px) and the
-// rank and suit glyphs scale with the card width, so a token change resizes everything consistently. role="img" with a
+// rank and suit glyphs scale with the card width, so a token change resizes everything consistently. The rank is in
+// the UI font: the display font's Q has a loose wavy tail and reads as an underlined O at these sizes. role="img" with a
 // localized label ("Ace of spades" / 「スペードのA」); the face-down card reads card.back. `win` lifts a card of the
 // winning five and `dim` darkens the others (darkened, not see-through: a seat's cards lie over its avatar). Both wait for
 // the last card to turn and the chips to leave (theme.css .motion-card-state); reduced motion drops the lift only.
@@ -71,7 +72,7 @@ export function PlayingCard({ card, size, state = 'default', className }: Playin
       data-state={state}
       className={clsx(
         BOX[size],
-        'relative inline-flex flex-col rounded-card border border-card-edge bg-card-face p-1 leading-tight font-display font-extrabold motion-card-state select-none',
+        'relative inline-flex flex-col rounded-card border border-card-edge bg-card-face p-1 leading-tight font-sans font-extrabold motion-card-state select-none',
         red ? 'text-suit-red' : 'text-suit-black',
         state === 'dim' && 'brightness-60 saturate-50',
         state === 'win' && (size === 'mini' ? '-translate-y-1 ring-2 ring-good' : '-translate-y-2 shadow-e2 ring-3 ring-good'),

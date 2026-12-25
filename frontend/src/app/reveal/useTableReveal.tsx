@@ -1,6 +1,8 @@
 // The live table's reveal pieces (ui-spec T-02 placement; components 4.1, 5.1), for TableScreen to place:
 //   side        the >= 1024 side panel: Table talk + Bot thoughts tabs (friend room) or Bot thoughts alone (practice);
 //               null below 1024 (the chat is the HUD sheet there, the reveal the RevealDock)
+//   sideOpen    false: the panel is folded to its rail
+//   toggle      the shortcut that folds and unfolds the thoughts
 //   heroResult  HandResult in my area — null while the < 1024 sheet holds it
 //   dock        the < 1024 sheet (RevealDock) while it is up
 //   reopen      < 1024, sheet closed, reveals on screen: a "Bot thoughts" button in my area to bring it back (with the
@@ -18,6 +20,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PlayerView } from '@checky/engine/protocol';
 import { useI18n } from '../i18n/useT';
 import { HandResult } from '../table/HandResult';
+import { usePreferences } from '../shell/preferences';
 import { SidePanel, ThoughtsEmpty } from '../table/SidePanel';
 import { Button } from '../ui/Button';
 import { useMinWidth } from '../ui/useMinWidth';
@@ -28,19 +31,22 @@ import { useReveal } from './useReveal';
 
 export interface TableReveal {
   side: ReactNode;
+  sideOpen: boolean;
+  toggle: () => void;
   heroResult: ReactNode;
   dock: ReactNode;
   reopen: ReactNode;
   slotTarget: HTMLElement | null;
 }
 
-const EMPTY: TableReveal = { side: null, heroResult: null, dock: null, reopen: null, slotTarget: null };
+const EMPTY: TableReveal = { side: null, sideOpen: true, toggle: () => undefined, heroResult: null, dock: null, reopen: null, slotTarget: null };
 
 /** `view` null (loading) gives nothing; the hooks still run so TableScreen can call this before its early returns. */
-export function useTableReveal(view: PlayerView | null, chat: ReactNode, share?: { onShare: (() => void) | undefined; note: string | null }): TableReveal {
+export function useTableReveal(view: PlayerView | null, chat: ReactNode, share?: { onShare: (() => void) | undefined; note: string | null }, unread = 0): TableReveal {
   const { t, lang } = useI18n();
   const wide = useMinWidth(1024);
-  const state = useReveal(view, wide);
+  const { prefs, update } = usePreferences();
+  const state = useReveal(view, wide, prefs.thoughtsOpen, (thoughtsOpen) => update({ thoughtsOpen }));
   const [top, setTop] = useState<HTMLElement | null>(null);
   const topRef = useCallback((el: HTMLDivElement | null) => setTop(el), []);
   const { reveals } = state;
@@ -69,7 +75,7 @@ export function useTableReveal(view: PlayerView | null, chat: ReactNode, share?:
     [result, actions, reveals],
   );
   if (view === null) return EMPTY;
-  // Bots in a reveal the input protection kept off screen; the dot's news in words for the tab / button name.
+  // Bots in a reveal that is not on screen yet (input protection, or folded); the dot's news in words for the tab / button name.
   const fresh = state.badge ? reveals.length : 0;
   const panel =
     reveals.length > 0 ? (
@@ -84,14 +90,19 @@ export function useTableReveal(view: PlayerView | null, chat: ReactNode, share?:
   const handResult = <HandResult view={view} />;
   return {
     // >= 1024 only: below it the aside is not shown, and a second RevealPanel there would duplicate the sheet's.
-    side: wide ? <SidePanel chat={chat} thoughts={panel ?? <ThoughtsEmpty />} tab={state.tab} onTab={state.setTab} fresh={fresh} /> : null,
+    side: wide ? <SidePanel chat={chat} thoughts={panel ?? <ThoughtsEmpty />} tab={state.tab} onTab={state.setTab} fresh={fresh} open={prefs.thoughtsOpen} onOpen={state.setOpen} unread={unread} /> : null,
+    sideOpen: prefs.thoughtsOpen,
+    toggle: () => {
+      if (!wide) ask(state.dockOpen ? 'reopen' : 'sheet');
+      state.toggle();
+    },
     heroResult: state.moved ? null : handResult,
     dock:
       state.moved && panel !== null ? (
         <RevealDock
           onClose={() => {
             ask('reopen');
-            state.setDockOpen(false);
+            state.setOpen(false);
           }}
           topRef={topRef}
           sectionRef={sheetRef}
@@ -106,7 +117,7 @@ export function useTableReveal(view: PlayerView | null, chat: ReactNode, share?:
           size="sm"
           onClick={() => {
             ask('sheet');
-            state.setDockOpen(true);
+            state.setOpen(true);
           }}
           aria-label={fresh > 0 ? t('table.thoughts.openNew', { n: new Intl.NumberFormat(lang).format(fresh) }) : undefined}
           data-testid="T-02.reopen"

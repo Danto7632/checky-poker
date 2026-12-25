@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { defaults, flags } from '@/config';
 import type { DevTap, PracticeTableClient, TableClient } from '@/session';
+import { useToggleMute } from '../audio/SoundButton';
 import { playEffect } from '../audio/sounds';
 import { useBotTable, type TableBots } from '../bots/useBotTable';
 import { chatMemory } from '../chat/chat-memory';
@@ -43,7 +44,7 @@ import { TableLayout } from './TableLayout';
 import { TableLoading } from './TableLoading';
 import { TableMenu } from './TableMenu';
 import { TableMotion } from './TableMotion';
-import { useShortcuts } from './useShortcuts';
+import { useActionShortcuts } from './useShortcuts';
 import { useTableClient } from './useTableClient';
 import { useTimeoutToast } from './useTimeoutToast';
 
@@ -92,10 +93,9 @@ export function TableScreen(props: TableScreenProps) {
   const botTable = useBotTable(snap, room?.host ?? null, room === null || room.role === 'host', bots, room === null ? null : chatMemory(client));
   const friend = useFriendTable(client, snap, room, onLeave, botTable.muted);
   const share = useResultShare(view, 'table');
-  const reveal = useTableReveal(view, room === null ? null : friend.side, share);
+  const reveal = useTableReveal(view, room === null ? null : friend.side, share, friend.hud?.chat.unread);
   const [menuOpen, setMenuOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const [shortcuts, setShortcuts] = useState(true);
   const { closeOverlays } = friend;
   useEffect(() => {
     if (!covered) return;
@@ -132,13 +132,16 @@ export function TableScreen(props: TableScreenProps) {
   const seat = view?.me.seat ?? 0;
   const turnKey = hand ? `${hand.handId}:${hand.turnSeq}` : 'none';
   const toggleUnit = useToggleChipUnit();
+  const toggleMute = useToggleMute();
   const actPre = useCallback((a: Parameters<TableActions['act']>[0]) => void client.act(a), [client]);
   useTimeoutToast(view);
   const [preOn, setPreOn] = usePreAction({ handId: hand?.handId ?? '', legal, turnKey, seat, onAct: actPre });
-  useShortcuts(shortcuts && view !== null, {
-    u: toggleUnit, // B is taken: it opens the bet sizer (ActionBar)
-    p: () => {
-      if (room !== null || view === null || mustRefill(view)) return; // practice only (the host has no P); refill first (R0-L3)
+  useActionShortcuts(view !== null, {
+    unit: toggleUnit,
+    mute: toggleMute,
+    thoughts: reveal.toggle,
+    pause: () => {
+      if (room !== null || view === null || mustRefill(view)) return; // practice only (the host has no pause key); refill first (R0-L3)
       if (pauseState(view.room.paused, view.room.phase) === 'running') actions.pause();
       else actions.resume(); // pending -> keep playing (cancel), paused -> resume
     },
@@ -168,6 +171,7 @@ export function TableScreen(props: TableScreenProps) {
         banners={<TableBanners friend={friend.banners} bots={botTable.banners} />}
         overlay={friend.overlay}
         side={reveal.side}
+        sideOpen={reveal.sideOpen}
         felt={
           <Felt>
             <SeatRing view={view} phase={view.room.phase} muted={friend.muted} bots={botTable} />
@@ -197,7 +201,7 @@ export function TableScreen(props: TableScreenProps) {
             notices={snap.notices}
             disabled={snap.conn.reconnecting}
             nextTarget={reveal.slotTarget}
-            act={legal !== null && me !== null ? <ActionBar legal={legal} seat={seat} pot={pot} myBet={me.inHand?.bet ?? 0} bb={view.room.settings.bb} turn={myTurnClock} turnKey={turnKey} shortcuts={shortcuts} onAct={actions.act} /> : null}
+            act={legal !== null && me !== null ? <ActionBar legal={legal} seat={seat} pot={pot} myBet={me.inHand?.bet ?? 0} bb={view.room.settings.bb} turn={myTurnClock} turnKey={turnKey} onAct={actions.act} /> : null}
             pre={inHandNotMyTurn ? <PreActionToggle on={preOn} onChange={setPreOn} /> : null}
           />
         }
@@ -208,8 +212,6 @@ export function TableScreen(props: TableScreenProps) {
         view={view}
         liveOdds={liveOdds}
         onLiveOdds={onLiveOdds}
-        shortcuts={shortcuts}
-        onShortcuts={setShortcuts}
         invite={friend.invite}
         onHelp={friend.onHelp}
         dev={DEV && devTap !== undefined ? <DevPanel tap={devTap} /> : null}

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '../i18n/en';
 import { ja } from '../i18n/ja';
+import { ko } from '../i18n/ko';
 
 interface Codes {
   errors: { id: string; surface: string }[];
@@ -115,6 +116,26 @@ describe('C11 contract codes -> i18n', () => {
       // share.long, storage.quota/blocked, data.import.err.*) are drawn from their canonical err.<CODE> key directly.
       ['err.E-STO-WIPE-FAILED', 'wipe.err'],
     ];
-    for (const d of Object.values(dicts)) for (const [canonical, alias] of aliases) expect(d[alias], alias).toBe(d[canonical]);
+    const all: Record<string, string>[] = [...Object.values(dicts), ko];
+    for (const d of all) for (const [canonical, alias] of aliases) expect(d[alias], alias).toBe(d[canonical]);
+  });
+});
+
+// ko (the operator's local builds only). Its type already requires every key; this checks what the type cannot see.
+describe('ko dictionary', () => {
+  const slots = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort();
+  const pairs = Object.entries(ko)
+    .filter(([key]) => key !== 'lang.name.ko')
+    .map(([key, value]) => [key, value, dicts.en[key]!] as const);
+
+  it('every string is there and has the same {slots} as the English one', () => {
+    expect(pairs.length).toBeGreaterThan(600);
+    expect(pairs.filter(([, value]) => value.trim() === '').map(([key]) => key)).toEqual([]);
+    expect(pairs.filter(([, value, english]) => slots(value).join() !== slots(english).join()).map(([key]) => key)).toEqual([]);
+  });
+
+  it('lists keep their shape: six bot names, the same number of tips', () => {
+    expect(ko['bot.houseNames'].split('|')).toHaveLength(6);
+    for (const key of ['fail.relay.tips', 'fail.room.tips', 'fail.direct.tips', 'fail.seat.tips'] as const) expect(ko[key].split(' · '), key).toHaveLength(en[key].split(' · ').length);
   });
 });

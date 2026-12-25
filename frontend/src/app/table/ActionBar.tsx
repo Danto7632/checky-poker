@@ -3,7 +3,8 @@
 // than a call (format.separateAllIn, lead R0 M2 — otherwise Call is the all-in and the slot stays empty). Only legal
 // actions are drawn (US8 AC1); amounts come from view.me.legal. Above them: "Your turn · 24s" (only "Your turn" when turn === null — practice No limit) and
 // "To call · Pot". A rejected act() shows an inline critical banner above the bar and changes nothing else (US8 AC3);
-// a rejected promise (Worker gone) only releases the buttons. Shortcuts F / C / B·R / Enter / Esc.
+// a rejected promise (Worker gone) only releases the buttons. Shortcuts: the player's
+// keys for fold, call and bet (useActionShortcuts), Enter and Esc.
 // While the sizer is open it brings its own first line (your turn, the presets), so this bar's line steps aside from
 // 768 px on and the sizer fits the slot without moving the table.
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -17,7 +18,7 @@ import { BetSizer } from './BetSizer';
 import { useChipFormat } from './chips';
 import { separateAllIn, sizerRange, type TurnClock } from './format';
 import { secondsOf, useCountdown } from './useCountdown';
-import { useShortcuts } from './useShortcuts';
+import { useActionShortcuts, useKeyHint, useShortcuts } from './useShortcuts';
 
 type ActErrorCode = 'E-ACT-NOT-YOUR-TURN' | 'E-ACT-ILLEGAL' | 'E-ACT-AMOUNT';
 const ERROR_KEY: Record<ActErrorCode, MessageKey> = {
@@ -35,14 +36,13 @@ export interface ActionBarProps {
   bb: number;
   turn: TurnClock | null;
   turnKey: string;
-  shortcuts: boolean;
   onAct: (action: EngineAction) => Promise<Ack>;
 }
 
 /** Check, Call, Raise and All-in share the width Fold leaves; a long amount takes a second line within the same height. */
 const WIDE = 'min-w-0 flex-1 leading-ui max-md:px-2 md:min-h-13';
 
-export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcuts, onAct }: ActionBarProps) {
+export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, onAct }: ActionBarProps) {
   const t = useT();
   const chips = useChipFormat();
   // The action type waiting for its Ack (<= 1 s, DV21): every button is blocked, the pressed one shows a spinner.
@@ -85,8 +85,11 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcut
   const fold = () => legal.fold && send({ seat, type: 'fold' });
   const checkOrCall = () => (legal.check ? send({ seat, type: 'check' }) : legal.call ? send({ seat, type: 'call' }) : undefined);
   const openSizer = () => range !== null && setSizing(true);
-  useShortcuts(shortcuts && !sizing, { f: fold, c: checkOrCall, b: openSizer, r: openSizer });
-  useShortcuts(shortcuts && sizing, { Escape: () => setSizing(false) });
+  useActionShortcuts(!sizing, { fold, call: checkOrCall, raise: openSizer });
+  const foldKey = useKeyHint('fold');
+  const callKey = useKeyHint('call');
+  const raiseKey = useKeyHint('raise');
+  useShortcuts(foldKey !== null && sizing, { Escape: () => setSizing(false) });
 
   const errorText = error === null ? null : error === 'E-ACT-AMOUNT' && range ? t(range.kind === 'raise' ? 'sizer.err.min' : 'sizer.err.minBet', { n: chips.format(range.min) }) : t(ERROR_KEY[error]);
   const turnText = (
@@ -115,16 +118,16 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcut
           <div className="flex gap-2">
             {legal.fold ? (
               <Button variant="ghost" size="xl" className="min-w-24 border border-border max-md:px-2 md:min-h-13 md:min-w-40" disabled={busy && pending !== 'fold'} loading={pending === 'fold'} onClick={fold} data-testid="T-01.fold">
-                {t('table.fold')} {shortcuts ? <Kbd>F</Kbd> : null}
+                {t('table.fold')} {foldKey !== null ? <Kbd>{foldKey}</Kbd> : null}
               </Button>
             ) : null}
             {legal.check ? (
               <Button size="xl" className={WIDE} disabled={busy && pending !== 'check'} loading={pending === 'check'} onClick={checkOrCall} data-testid="T-01.check">
-                {t('table.check')} {shortcuts ? <Kbd>C</Kbd> : null}
+                {t('table.check')} {callKey !== null ? <Kbd>{callKey}</Kbd> : null}
               </Button>
             ) : legal.call ? (
               <Button size="xl" className={WIDE} disabled={busy && pending !== 'call'} loading={pending === 'call'} onClick={checkOrCall} data-testid="T-01.call">
-                <span className="num">{t('table.call', { n: chips.format(legal.call.amount) })}</span> {shortcuts ? <Kbd>C</Kbd> : null}
+                <span className="num">{t('table.call', { n: chips.format(legal.call.amount) })}</span> {callKey !== null ? <Kbd>{callKey}</Kbd> : null}
               </Button>
             ) : null}
             {range ? (
@@ -133,7 +136,7 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, shortcut
                   {t(range.kind === 'raise' ? 'table.raise' : 'table.bet')}
                   <span className="num text-small font-semibold">{t('table.betFrom', { n: chips.format(range.min) })}</span>
                 </span>
-                {shortcuts ? <Kbd onAccent>R</Kbd> : null}
+                {raiseKey !== null ? <Kbd onAccent>{raiseKey}</Kbd> : null}
               </Button>
             ) : separateAllIn(legal, myBet) ? (
               <Button variant="primary" size="xl" className={WIDE} disabled={busy && pending !== 'allin'} loading={pending === 'allin'} onClick={() => send({ seat, type: 'allin', to: legal.allIn.to })} data-testid="T-01.allIn">

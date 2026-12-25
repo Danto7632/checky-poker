@@ -139,17 +139,36 @@ describe('music', () => {
     expect(music()[0]!.paused).toBe(false);
   });
 
-  it('the mute button stops it at once, is stored, and starts it again', async () => {
-    const { storage } = await open();
+  it('the sound button opens mute and the two volumes; mute stops it at once, is stored, and starts it again', async () => {
+    const { storage } = await open({}, <SoundButton testId="T-01.sound" />);
     gesture();
-    const button = screen.getByRole('button', { name: 'Mute sound' });
-    expect(button.getAttribute('aria-pressed')).toBe('false');
+    const button = screen.getByRole('button', { name: 'Sound' });
     fireEvent.click(button);
-    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByRole('dialog', { name: 'Sound' })).toBeTruthy();
+    const mute = screen.getByRole('switch', { name: 'Mute sound' });
+    fireEvent.click(mute);
+    expect(button.getAttribute('aria-label')).toBe('Sound, muted');
     expect(music()[0]!.paused).toBe(true);
     await waitFor(async () => expect((await storage.settings.get()).muted).toBe(true));
-    fireEvent.click(button);
+    fireEvent.click(mute);
+    expect(button.getAttribute('aria-label')).toBe('Sound');
     expect(music()[0]).toMatchObject({ paused: false, volume: 0.4 });
+  });
+
+  it('its two sliders are separate: music alone, then effects alone, whose release plays a card at the new volume', async () => {
+    const { storage } = await open({}, <SoundButton testId="T-01.sound" />);
+    gesture();
+    fireEvent.click(screen.getByTestId('T-01.sound'));
+    fireEvent.change(await screen.findByRole('slider', { name: 'Music volume' }), { target: { value: '10' } });
+    expect(music()[0]!.volume).toBe(0.1);
+    const slider = screen.getByRole('slider', { name: 'Effects volume' });
+    expect((slider as HTMLInputElement).value).toBe('100');
+    fireEvent.change(slider, { target: { value: '30' } });
+    expect(effectPlays()).toBe(0);
+    fireEvent.pointerUp(slider);
+    expect(effects().find((a) => a.plays === 1)).toMatchObject({ src: '/sound/card-place.m4a', volume: 0.3 });
+    expect(music()[0]!.volume).toBe(0.1);
+    await waitFor(async () => expect(await storage.settings.get()).toMatchObject({ musicVolume: 10, effectsVolume: 30, muted: false }));
   });
 
   it('follows the volume, and volume 0 pauses it', async () => {

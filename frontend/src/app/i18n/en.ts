@@ -80,6 +80,7 @@ export const en = {
 
   // ---- sound and chip unit (S-01, TopBar, table HUD — 1.0.4-p10) ----------------------------------------------
   'sound.title': 'Sound',
+  'sound.titleMuted': 'Sound, muted',
   'sound.mute': 'Mute sound',
   'sound.music': 'Music volume',
   'sound.effects': 'Effects volume',
@@ -278,8 +279,21 @@ export const en = {
   'menu.leave': 'Leave table',
   'menu.help': 'Help',
   'menu.shortcuts': 'Keyboard shortcuts',
-  'menu.shortcuts.keys': 'F fold · C check or call · R bet or raise · U chips or BB',
-  'menu.shortcuts.keys.practice': 'F fold · C check or call · R bet or raise · U chips or BB · P pause',
+  // Shortcut names (the table menu lists them after their key) and the key editor (S-01 #shortcuts, T-05 — 1.0.4-p12).
+  'shortcut.call': 'Check or call',
+  'shortcut.raise': 'Bet or raise',
+  'shortcut.unit': 'Chips or BB',
+  'shortcut.pause': 'Pause or resume',
+  'shortcut.thoughts': 'Show or hide bot thoughts',
+  'shortcuts.on': 'Use shortcuts at the table',
+  'shortcuts.note': 'Pausing by key works in practice and when you watch bots.',
+  'shortcuts.edit': 'Change keys',
+  'shortcuts.press': 'Press a key…',
+  'shortcuts.only': 'Use a letter, number or symbol key.',
+  'shortcuts.set': '{action}: {key}',
+  'shortcuts.swapped': '{action}: {key}. That key was in use, so {other} is now {old}.',
+  'shortcuts.reset': 'Reset to defaults',
+  'shortcuts.resetDone': 'The default keys are back.',
 
   // ---- refill (T-06) ---------------------------------------------------------------------------------------
   'refill.title': 'Out of chips',
@@ -469,6 +483,10 @@ export const en = {
   'table.chat.openNew': 'Chat, {n} new',
   'table.thoughts.open': 'Bot thoughts',
   'table.thoughts.openNew': 'Bot thoughts, {n} new',
+  'thoughts.show': 'Show bot thoughts',
+  'thoughts.hide': 'Hide bot thoughts',
+  'panel.show': 'Show side panel',
+  'panel.hide': 'Hide side panel',
   'table.reconnecting': 'Reconnecting… Your seat is kept.',
   'table.offline': "You're offline. Reconnecting when the network is back.", // alias of err.E-NET-OFFLINE
   'table.backInSeat': "You're back in your seat.",

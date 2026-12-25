@@ -19,7 +19,7 @@ const SHORT: LegalActions = { fold: true, check: false, call: { amount: 200, to:
 
 function setup(legal: LegalActions, over: Partial<ActionBarProps> = {}, ack: Ack = { ok: true }) {
   const onAct = vi.fn(() => Promise.resolve(ack));
-  renderI18n(<ActionBar legal={legal} seat={0} pot={1500} myBet={0} bb={100} turn={{ remainingMs: 24000, totalMs: 30000 }} turnKey="h:1" shortcuts onAct={onAct} {...over} />);
+  renderI18n(<ActionBar legal={legal} seat={0} pot={1500} myBet={0} bb={100} turn={{ remainingMs: 24000, totalMs: 30000 }} turnKey="h:1" onAct={onAct} {...over} />);
   return onAct;
 }
 
@@ -70,7 +70,7 @@ describe('ActionBar', () => {
 
   it('a rejected act() promise releases the buttons instead of blocking the turn (review m9)', async () => {
     const onAct = vi.fn(() => Promise.reject(new Error('worker gone')));
-    renderI18n(<ActionBar legal={FACING} seat={0} pot={1500} myBet={0} bb={100} turn={null} turnKey="h:1" shortcuts onAct={onAct} />);
+    renderI18n(<ActionBar legal={FACING} seat={0} pot={1500} myBet={0} bb={100} turn={null} turnKey="h:1" onAct={onAct} />);
     await act(async () => {
       fireEvent.click(screen.getByTestId('T-01.call'));
     });
@@ -97,22 +97,18 @@ describe('ActionBar', () => {
     expect(screen.queryByTestId('T-01.actError')).toBeNull();
   });
 
-  it('keyboard F folds, C calls; ignored while typing; off when shortcuts are off', async () => {
+  it('keyboard F folds, C calls; ignored while typing (other keys and off: shortcuts.test.tsx)', async () => {
     const onAct = setup(FACING);
     await act(async () => {
       fireEvent.keyDown(window, { key: 'f' });
     });
     expect(onAct).toHaveBeenLastCalledWith({ seat: 0, type: 'fold' });
     cleanup();
-    const onAct2 = setup(FACING, { shortcuts: false });
-    fireEvent.keyDown(window, { key: 'c' });
-    expect(onAct2).not.toHaveBeenCalled();
-    cleanup();
-    const onAct3 = setup(FACING);
+    const onAct2 = setup(FACING);
     const input = document.createElement('input');
     document.body.appendChild(input);
     fireEvent.keyDown(input, { key: 'c' });
-    expect(onAct3).not.toHaveBeenCalled();
+    expect(onAct2).not.toHaveBeenCalled();
     input.remove();
   });
 

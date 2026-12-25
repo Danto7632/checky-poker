@@ -6,12 +6,13 @@ import * as RadixPopover from '@radix-ui/react-popover';
 
 export const PopoverClose = RadixPopover.Close;
 
-export function Popover({ trigger, children }: { trigger: ReactElement; children: ReactNode }) {
+/** `label` names the popover for screen readers when its content has no heading of its own. */
+export function Popover({ trigger, label, children }: { trigger: ReactElement; label?: string; children: ReactNode }) {
   return (
     <RadixPopover.Root>
       <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
       <RadixPopover.Portal>
-        <RadixPopover.Content sideOffset={6} className="z-(--z-panel) max-w-xs rounded-md bg-raised p-3 text-small text-foreground shadow-e2">
+        <RadixPopover.Content aria-label={label} sideOffset={6} collisionPadding={8} className="z-(--z-panel) max-w-xs rounded-md bg-raised p-3 text-small text-foreground shadow-e2">
           {children}
         </RadixPopover.Content>
       </RadixPopover.Portal>

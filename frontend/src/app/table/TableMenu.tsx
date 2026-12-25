@@ -1,7 +1,8 @@
 // TableMenu (components.md 3.14, ui-spec T-05). Sections by who is looking (TableActions.role):
 //   practice  Room (blinds, starting chips, time per turn, the play-money line) · Game (the pause row, Live odds, Bot
 //             chatter — setOption, MA-R1-07) · You · Help (Keyboard shortcuts only: the friend-room topics answer
-//             questions about other people's browsers — w5-r1-design-pre 9.7)
+//             questions about other people's browsers — w5-r1-design-pre 9.7). The shortcuts row lists the keys and
+//             opens their editor in place, so nobody has to leave the table to change one
 //   host      Room (+ Copy invite link, seats, the pending blinds, the live-odds status line: one fixed sentence for on
 //             and one for off, 9.7) · Host tools (HostTools.tsx) ·
 //             You · Help (+ Is this fair?, Connection tips)
@@ -27,6 +28,7 @@ import { Hourglass } from 'lucide-react';
 import type { PlayerView } from '@checky/engine/protocol';
 import type { InviteInfo } from '@/session';
 import { useI18n } from '../i18n/useT';
+import { usePreferences } from '../shell/preferences';
 import { copyText } from '../room/copy';
 import { Button } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
@@ -34,7 +36,9 @@ import { dismissToast, showToast, type ToastId } from '../ui/Toast';
 import { Toggle } from '../ui/Toggle';
 import { formatChips, mustRefill, pauseState, type PauseState } from './format';
 import { HostTools } from './HostTools';
+import { SHORTCUT_ACTIONS, SHORTCUT_NAME, ShortcutEditor } from './ShortcutEditor';
 import { useTableActions } from './TableActionsContext';
+import { keyLabel } from './useShortcuts';
 
 export type HelpTopic = 'fair' | 'connect';
 
@@ -44,8 +48,6 @@ export interface TableMenuProps {
   view: PlayerView;
   liveOdds: boolean;
   onLiveOdds: (on: boolean) => void;
-  shortcuts: boolean;
-  onShortcuts: (on: boolean) => void;
   /** Friend room: the invite to copy — useFriendTable's, null while the host's room opens (R-02 loading). Ignored in practice. */
   invite?: InviteInfo | null;
   /** Friend room: open the Help sheet at a topic. */
@@ -194,7 +196,24 @@ function UsageRow({ usage }: { usage: ReactNode }) {
   );
 }
 
-export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, shortcuts, onShortcuts, invite = null, onHelp, dev = null, botsMuted = false, onBotsMuted, usage = null }: TableMenuProps) {
+/** Help: shortcuts on / off with the keys that work here (a friend room has no pause key), and the editor under it. */
+function Shortcuts({ friend }: { friend: boolean }) {
+  const { t } = useI18n();
+  const { prefs, update } = usePreferences();
+  const [editing, setEditing] = useState(false);
+  const keys = SHORTCUT_ACTIONS.filter((a) => !friend || a !== 'pause').map((a) => `${keyLabel(prefs.shortcutKeys[a])} ${t(SHORTCUT_NAME[a])}`);
+  return (
+    <div className="flex flex-col gap-2">
+      <Toggle label={t('menu.shortcuts')} description={keys.join(' · ')} checked={prefs.shortcutsOn} onCheckedChange={(shortcutsOn) => update({ shortcutsOn })} testId="T-05.shortcuts" />
+      <Button size="sm" className="self-start" aria-expanded={editing} onClick={() => setEditing(!editing)} data-testid="T-05.shortcutsEdit">
+        {t('shortcuts.edit')}
+      </Button>
+      {editing ? <ShortcutEditor screen="T-05" /> : null}
+    </div>
+  );
+}
+
+export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, invite = null, onHelp, dev = null, botsMuted = false, onBotsMuted, usage = null }: TableMenuProps) {
   const { t, lang } = useI18n();
   const actions = useTableActions();
   const friend = actions.role !== 'practice';
@@ -287,7 +306,7 @@ export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, shor
             </Button>
           </>
         ) : null}
-        <Toggle label={t('menu.shortcuts')} description={t(friend ? 'menu.shortcuts.keys' : 'menu.shortcuts.keys.practice')} checked={shortcuts} onCheckedChange={onShortcuts} testId="T-05.shortcuts" />
+        <Shortcuts friend={friend} />
         {dev}
       </div>
     </Sheet>

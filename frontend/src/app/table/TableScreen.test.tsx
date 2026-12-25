@@ -142,14 +142,8 @@ describe('TableScreen (practice)', () => {
     expect(client.calls.find((c) => c.method === 'sit')?.args).toEqual(['in']);
   });
 
-  it('keyboard P pauses while running; shortcuts can be switched off in the menu', async () => {
+  it('keyboard P pauses while running', () => {
     const { count } = setup('practice-my-turn');
-    fireEvent.keyDown(window, { key: 'p' });
-    expect(count('pause')).toBe(1);
-    fireEvent.click(screen.getByTestId('T-01.menu'));
-    await act(async () => {
-      fireEvent.click(await screen.findByTestId('T-05.shortcuts'));
-    });
     fireEvent.keyDown(window, { key: 'p' });
     expect(count('pause')).toBe(1);
   });

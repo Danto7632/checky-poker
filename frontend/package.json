@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "vite"
+    "dev": "vite",
+    "dev:ko": "VITE_FEATURE_KO=true vite"
   },
   "dependencies": {
     "@checky/analysis": "*",

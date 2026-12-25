@@ -17,6 +17,7 @@ Everything runs from the repository root (npm workspaces; Node from `.nvmrc`):
 ```bash
 npm ci                                   # install the locked dependencies
 npm run dev -w frontend                  # dev server on http://localhost:5173 (landing at /, app at /app)
+npm run dev:ko -w frontend               # the same with Korean in the language switch (local testing only)
 npm run typecheck && npm run lint && npm test
 npm run build                            # release build into frontend/dist
 node frontend/scripts/scan-dist.mjs --self-test && node frontend/scripts/scan-dist.mjs   # release artifact scan

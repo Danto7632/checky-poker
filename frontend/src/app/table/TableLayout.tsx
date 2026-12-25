@@ -61,13 +61,15 @@ export interface TableLayoutProps {
   overlay?: ReactNode;
   /** The >= 1024 side panel, 360 wide (ChatPanel); below 1024 the screen puts it in a bottom sheet instead. */
   side?: ReactNode;
+  /** Folded, the side panel is a rail as wide as its buttons and the felt takes the room. */
+  sideOpen?: boolean;
   /** A seat shows its cards (kept as data-seat-cards for measurement only — the room no longer depends on it). */
   seatCards: boolean;
   /** Seats on the table (PlayerView.seats.length, empty ones included): picks the A side cap. */
   seatCount: number;
 }
 
-export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners = null, overlay = null, side = null, seatCards, seatCount }: TableLayoutProps) {
+export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners = null, overlay = null, side = null, sideOpen = true, seatCards, seatCount }: TableLayoutProps) {
   const root = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const cover = useRef<HTMLDivElement>(null);
@@ -125,7 +127,7 @@ export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners
           {actionBar}
         </main>
         {side !== null ? (
-          <aside className="hidden w-(--side-panel-w) shrink-0 flex-col border-l border-border bg-surface lg:flex" data-testid="T-01.side">
+          <aside className={`hidden shrink-0 flex-col border-l border-border bg-surface lg:flex ${sideOpen ? 'w-(--side-panel-w)' : 'w-14'}`} data-testid="T-01.side">
             {side}
           </aside>
         ) : null}

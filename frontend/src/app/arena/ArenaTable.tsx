@@ -8,18 +8,19 @@
 // variant (Resume · Stop watching) · E-PROJ-ARENA-DENIED -> ErrorState with "play yourself" and home · paused, pausing,
 // paused while away -> SpectatorBar + PausedAwayCard · a seat refilled by the arena -> "Refilled" for 2 s.
 // Hidden tab: session pauses the arena itself (W.VISIBILITY); this screen only remembers "hidden while it ran" to pick
-// the away wording, sends nothing, and never resumes on its own. P toggles Pause / Resume (not while pausing — no
-// cancel, F-JN-02).
+// the away wording, sends nothing, and never resumes on its own. The pause key toggles Pause / Resume (not while
+// pausing — no cancel, F-JN-02).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import type { PlayerView, RoomSettings } from '@checky/engine/protocol';
 import { defaults } from '@/config';
 import type { ArenaTableClient, BotDecider } from '@/session';
 import { playEffect } from '../audio/sounds';
-import { SoundButton } from '../audio/SoundButton';
+import { SoundButton, useToggleMute } from '../audio/SoundButton';
 import { CallCapNotice } from '../bots/CallCapNotice';
 import { useBotSpeech } from '../bots/useBotSpeech';
 import { useI18n } from '../i18n/useT';
+import { usePreferences } from '../shell/preferences';
 import { AlertScreen } from '../table/AlertScreen';
 import { UnitButton, useToggleChipUnit } from '../table/chips';
 import { Felt } from '../table/Felt';
@@ -32,7 +33,7 @@ import { TableAnnouncer } from '../table/TableAnnouncer';
 import { TableLayout } from '../table/TableLayout';
 import { TableLoading } from '../table/TableLoading';
 import { TableMotion } from '../table/TableMotion';
-import { useShortcuts } from '../table/useShortcuts';
+import { useActionShortcuts } from '../table/useShortcuts';
 import { useTableClient } from '../table/useTableClient';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -148,7 +149,11 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
     // pending: nothing — the arena has no cancel (F-JN-02)
   }, [client]);
   const toggleUnit = useToggleChipUnit();
-  useShortcuts(view !== null, { p: toggle, u: toggleUnit });
+  const toggleMute = useToggleMute();
+  const { prefs, update } = usePreferences();
+  const feedOpen = prefs.thoughtsOpen;
+  const setFeedOpen = (thoughtsOpen: boolean) => update({ thoughtsOpen });
+  useActionShortcuts(view !== null, { pause: toggle, unit: toggleUnit, mute: toggleMute, thoughts: () => setFeedOpen(!feedOpen) });
   const extra = useMemo(() => {
     const m = new Map<number, ReactNode>();
     for (const s of view?.seats ?? []) {
@@ -191,7 +196,7 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
   if (snap.alert !== null) return <AlertScreen code={snap.alert.code} onResume={() => client.resume()} exits={{ kind: 'arena', onLeave }} />;
   if (view === null) return <TableLoading />;
   const feedShare = share.onShare !== undefined && view.result !== null ? { handId: view.result.handId, onShare: share.onShare, note: share.note } : null;
-  const feed = <ArenaThoughtFeed entries={feedEntries} share={feedShare} />;
+  const feed = <ArenaThoughtFeed entries={feedEntries} share={feedShare} open={feedOpen} onOpen={setFeedOpen} stacked={!wide} />;
   return (
     <TableContexts actions={SPECTATOR} bigBlind={view.room.settings.bb}>
       <TableLayout
@@ -214,6 +219,7 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
         banners={decider !== null ? <div className="mx-auto flex w-full max-w-table flex-col gap-2 px-2 pt-2 md:px-4"><CallCapNotice decider={decider} notices={snap.notices} view={view} onOpenKeys={onOpenKeys} /></div> : null}
         overlay={away ? <PausedAwayCard onResume={() => client.resume()} announce={announce} /> : null}
         side={wide ? feed : null}
+        sideOpen={feedOpen}
         felt={
           <Felt>
             <SeatRing view={view} phase={view.room.phase} bots={{ speech, leaving: new Set(), extra, cards }} />

@@ -3,11 +3,12 @@
 // the slot renders that content INTO `topRef` through a portal while the sheet is up, so it exists in one place
 // only — and the RevealPanel follows. Half height (45dvh, the scroll is inside).
 // Not modal: it opens by itself when a hand ends, so it must not take focus or block the table (a half-typed chat
-// line, a screen reader's position). Close (button or Esc) puts the result and the next step back where they were.
+// line, a screen reader's position). Close (button or Esc) puts the result and the next step back where they were,
+// and the next hands leave them there until the player opens the thoughts again (reveal/useReveal `open`).
 // The section can take focus (tabIndex -1, no ring — not a control) so that reopening it from the "Bot thoughts"
 // button lands there (reveal/useTableReveal, design-pre §11.2); `sectionRef` is how the caller does that.
 import type { ReactNode, RefCallback } from 'react';
-import { X } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { IconButton } from '../ui/IconButton';
 
@@ -36,7 +37,7 @@ export function RevealDock({ onClose, topRef, sectionRef, result, panel }: Revea
       data-testid="T-02.sheet"
     >
       <div className="flex justify-end px-2 pt-1">
-        <IconButton label={t('common.close')} icon={<X width={20} height={20} />} onClick={onClose} data-testid="T-02.sheetClose" />
+        <IconButton label={t('thoughts.hide')} icon={<ChevronDown width={20} height={20} />} onClick={onClose} data-testid="T-02.sheetClose" />
       </div>
       <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-[max(var(--s-4),env(safe-area-inset-bottom))]">
         <div className="flex flex-col gap-3" data-testid="T-02.sheetTop">

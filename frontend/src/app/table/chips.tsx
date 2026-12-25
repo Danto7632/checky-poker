@@ -10,6 +10,7 @@ import { useI18n } from '../i18n/useT';
 import { usePreferences } from '../shell/preferences';
 import { IconButton } from '../ui/IconButton';
 import { chipFormatter, type ChipFormat } from './format';
+import { useAriaKey } from './useShortcuts';
 
 const BigBlindContext = createContext<number | null>(null);
 
@@ -34,7 +35,7 @@ export function useBigBlind(): number | null {
   return useContext(BigBlindContext);
 }
 
-/** Switches between chips and BB for every screen (the HUD button, the U key). */
+/** Switches between chips and BB for every screen (the HUD button and its shortcut). */
 export function useToggleChipUnit(): () => void {
   const { prefs, update } = usePreferences();
   const next = prefs.chipUnit === 'bb' ? 'chips' : 'bb';
@@ -49,7 +50,7 @@ export function UnitButton({ testId }: { testId: string }) {
     <IconButton
       label={t('chips.showBb')}
       aria-pressed={on}
-      aria-keyshortcuts="U"
+      aria-keyshortcuts={useAriaKey('unit')}
       onClick={useToggleChipUnit()}
       icon={<span className={clsx('rounded-xs border px-0.5 text-micro font-bold', on ? 'border-foreground bg-foreground text-background' : 'border-border-strong')}>BB</span>}
       data-testid={testId}

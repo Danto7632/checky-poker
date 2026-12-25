@@ -11,12 +11,14 @@
 // The divider of the hand on screen carries "Share this hand" while that hand is COMPLETE (ui-spec A-02 success state,
 // story 4-3 — share/ShareFromResult decides when, and shows share.notSaved under it if the record is missing).
 import { useEffect, useState } from 'react';
+import { clsx } from 'clsx';
 import type { BotEngine, MetricsLite, PlayerView, ProviderId } from '@checky/engine/protocol';
 import { BotAvatar } from '../bots/BotAvatar';
 import { useI18n, type TFunction } from '../i18n/useT';
 import { CalcChips } from '../reveal/CalcChips';
 import { streetLabel } from '../reveal/format';
 import { useChipFormat } from '../table/chips';
+import { FoldButton } from '../table/FoldButton';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { handThoughts } from './thoughts';
@@ -68,17 +70,27 @@ export interface FeedShare {
   note: string | null;
 }
 
-export function ArenaThoughtFeed({ entries, share = null }: { entries: readonly FeedEntry[]; share?: FeedShare | null }) {
+export interface ArenaThoughtFeedProps {
+  entries: readonly FeedEntry[];
+  share?: FeedShare | null;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  /** Under the felt (< 1024): folded, only the heading row stays. In the side panel it is a rail with the button. */
+  stacked: boolean;
+}
+
+export function ArenaThoughtFeed({ entries, share = null, open, onOpen, stacked }: ArenaThoughtFeedProps) {
   const { t } = useI18n();
   const chips = useChipFormat();
   return (
     <section aria-labelledby="A-02-feed" className="flex min-h-0 flex-1 flex-col" data-testid="A-02.thoughtFeed">
-      <header className="flex flex-col gap-2 border-b border-border px-4 py-3">
-        <h2 id="A-02-feed" className="text-small font-semibold">
+      <header className={clsx('flex items-center border-border', open && 'border-b', open || stacked ? 'justify-between pr-1 pl-4' : 'justify-center')}>
+        <h2 id="A-02-feed" className={clsx('text-small font-semibold', !open && !stacked && 'sr-only')}>
           {t('arena.feed')}
         </h2>
+        <FoldButton open={open} onOpen={onOpen} what="thoughts" stacked={stacked} testId="A-02.fold" />
       </header>
-      <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+      <ol hidden={!open} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
         {entries.map((e) =>
           e.kind === 'divider' ? (
             <li key={e.key} className="flex flex-col gap-2 border-t border-border pt-2">

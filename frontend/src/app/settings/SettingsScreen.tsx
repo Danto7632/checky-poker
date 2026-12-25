@@ -1,4 +1,4 @@
-// S-01 settings: #profile, #sound and #table (PreferenceSections), #keys (K-01/K-02, 3-3), #data (S-02 export / import / delete everything, 4-3), #help (S-03,
+// S-01 settings: #profile, #sound, #table and #shortcuts (PreferenceSections), #keys (K-01/K-02, 3-3), #data (S-02 export / import / delete everything, 4-3), #help (S-03,
 // 2-3). The hash scrolls to
 // its section and is never stripped (routes.v1 fragments.section); #keys also moves focus to its heading (story 3-3
 // "scroll and focus"), so a screen reader starts at the keys. The key cards come from their own chunk after S-01 is
@@ -11,7 +11,7 @@ import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { HelpSection } from './HelpSection';
 import { loadDataSection, loadKeysCards } from './load';
-import { SoundSection, TableSection } from './PreferenceSections';
+import { ShortcutsSection, SoundSection, TableSection } from './PreferenceSections';
 import { ProfileSection } from './ProfileSection';
 
 /**
@@ -91,6 +91,7 @@ export function SettingsScreen() {
       {profile !== undefined ? <ProfileSection /> : null}
       <SoundSection />
       <TableSection />
+      <ShortcutsSection />
       <KeysSection onCards={scrollToHash} />
       <DataSlot />
       <section id="help" aria-labelledby="S-03-title" className="flex flex-col gap-4 pt-4">
