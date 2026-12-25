@@ -97,33 +97,43 @@ test('TC-SCOPE-1 no sign-up, store, purchase or ranking entry on any screen', as
   expect(p.foreign()).toEqual([]);
 });
 
-test('TC-PREF-1 sound asks for a file only after a gesture and never while muted; BB and mute survive a reload', async ({ browser }) => {
+test('TC-PREF-1 sound asks for a file only after a gesture and never while muted; BB, mute and volume survive a reload', async ({ browser }) => {
   const p = await person(browser);
   await onboard(p, 'Mina');
   const asked = () => p.log.requests.filter((r) => r.url.includes('/sound/')).length;
-  const mute = p.page.getByRole('button', { name: 'Mute sound' });
+  // The speaker opens the three controls; its own name says when the sound is off.
+  const speaker = p.page.getByRole('button', { name: /^Sound/ });
+  const mute = p.page.getByRole('switch', { name: 'Mute sound' });
+  const music = p.page.getByRole('slider', { name: 'Music volume' });
   const deal = async () => {
     await p.t('PR-01.turnNone').click();
     await p.t('PR-01.dealIn').click();
     await expect(p.t('T-01.holeCards')).toBeVisible();
   };
   await p.go('/practice');
-  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  await expect(speaker).toHaveAccessibleName('Sound');
   let mark = asked();
   await sleep(700);
   expect(asked()).toBe(mark);
   await p.t('PR-01.bots5').click();
   await expect.poll(asked).toBeGreaterThan(mark);
+  await speaker.click();
   await mute.click();
-  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await expect(mute).toBeChecked();
+  await music.focus();
+  await p.page.keyboard.press('Home');
+  await expect(music).toHaveValue('0');
+  await p.page.keyboard.press('Escape');
+  await expect(mute).toHaveCount(0);
+  await expect(speaker).toHaveAccessibleName('Sound, muted');
   await deal();
   await p.t('T-01.unit').click();
   await expect(p.t('T-01.pot')).toContainText('BB');
   await expect(p.page.locator('[data-testid^="T-01.seatStack"]').first()).toContainText('BB');
   // The choices are written after they show; a reload reads what was written.
-  await expect.poll(async () => { const v = (await store(p.page, 'settings'))[0]?.values; return [v?.muted, v?.chipUnit]; }).toEqual([true, 'bb']);
+  await expect.poll(async () => { const v = (await store(p.page, 'settings'))[0]?.values; return [v?.muted, v?.chipUnit, v?.musicVolume, v?.effectsVolume > 0]; }).toEqual([true, 'bb', 0, true]);
   await p.go('/practice');
-  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await expect(speaker).toHaveAccessibleName('Sound, muted');
   mark = asked();
   await deal();
   await expect(p.t('T-01.pot')).toContainText('BB');
@@ -132,4 +142,37 @@ test('TC-PREF-1 sound asks for a file only after a gesture and never while muted
   expect(p.foreign()).toEqual([]);
   expect(p.log.errors).toEqual([]);
   expect(await p.page.evaluate(() => window.__csp)).toEqual([]);
+});
+
+test('TC-PREF-2 folded bot thoughts and a changed shortcut key work at the table and survive a reload', async ({ browser }) => {
+  const p = await person(browser);
+  await onboard(p, 'Mina');
+  const deal = async () => {
+    await p.go('/practice');
+    await p.t('PR-01.turnNone').click();
+    await p.t('PR-01.dealIn').click();
+    await expect(p.t('T-01.actionBar')).toBeVisible({ timeout: 30_000 });
+  };
+  await p.go('/settings#shortcuts');
+  await p.t('S-01.keyFold').click();
+  await p.page.keyboard.press('c'); // taken by check/call: the two swap
+  await expect(p.t('S-01.keyFold')).toContainText('C');
+  await expect(p.t('S-01.keyCall')).toContainText('F');
+  await expect.poll(async () => { const k = (await store(p.page, 'settings'))[0]?.values?.shortcutKeys; return [k?.fold, k?.call]; }).toEqual(['c', 'f']);
+  await deal();
+  await p.page.keyboard.press('t');
+  await expect(p.t('T-02.fold')).toHaveAccessibleName('Show bot thoughts');
+  await expect.poll(async () => (await store(p.page, 'settings'))[0]?.values?.thoughtsOpen).toBe(false);
+  await deal();
+  await expect(p.t('T-02.fold')).toHaveAccessibleName('Show bot thoughts');
+  // The new fold key folds, and the end of the hand leaves the panel folded with a mark on it.
+  await expect(p.t('T-01.fold')).toContainText('C');
+  await p.page.keyboard.press('c');
+  await expect(p.t('T-02.railBadge')).toBeVisible({ timeout: 45_000 });
+  await expect(p.t('T-02.fold')).toHaveAccessibleName('Show bot thoughts');
+  await p.t('T-02.rail').click();
+  await expect(p.t('T-02.fold')).toHaveAccessibleName('Hide bot thoughts');
+  await expect(p.page.getByText('Bots show their cards').first()).toBeVisible();
+  expect(p.foreign()).toEqual([]);
+  expect(p.log.errors).toEqual([]);
 });

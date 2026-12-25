@@ -204,9 +204,11 @@ test('TC-HOST-1 the host vanishes mid-hand: notice, 30 s wait, chips go back, no
   await join(g2, link);
   await start(h);
   await expect(g1.t('T-01.holeCards')).toBeVisible();
-  // put chips in the pot first, so giving them back means something
-  for (let i = 0; i < 6; i++) { for (const p of [h, g1, g2]) await act(p.page); await sleep(150); }
-  const v = views(await tap(g1)).at(-1).view;
+  // Put chips in the pot first, so giving them back means something; stop at the flop, well before the hand can end.
+  const latest = async () => views(await tap(g1)).at(-1).view;
+  for (let i = 0; i < 60 && (await latest()).hand?.street === 'PREFLOP'; i++) { for (const p of [h, g1, g2]) await act(p.page); await sleep(150); }
+  const v = await latest();
+  expect(v.hand.street).toBe('FLOP');
   expect(v.result).toBeNull();
   const starts = v.hand.startStacks.map((s) => s.stack).sort();
   const t0 = Date.now();
