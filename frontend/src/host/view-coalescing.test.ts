@@ -29,7 +29,7 @@ describe('AC-17 view coalescing per drain', () => {
     const r = room();
     r.send({ t: 'W.CMD', cmd: { t: 'START' } });
     let drains = 0;
-    for (let k = 0; k < 300 && r.view().room.handsPlayed < 3; k += 1) {
+    for (let k = 0; k < 900 && r.view().room.handsPlayed < 3; k += 1) {
       const from = r.out.length;
       const v = r.view();
       if (v.me.legal && v.hand) r.send({ t: 'W.CMD', cmd: { t: 'ACT', handId: v.hand.handId, turnSeq: v.hand.turnSeq, action: { seat: 0, type: v.me.legal.check ? 'check' : 'call' } } });

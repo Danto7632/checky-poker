@@ -10,9 +10,12 @@ import { createInProcessHostPort } from '@/host/testing';
 import { createLoopbackNetwork } from '@/net/loopback';
 import { fractionalClock } from '../../../packages/engine/test/helpers/table';
 import { friendRig, settle, until } from './testing';
+import type { TableClient } from './types';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }));
 afterEach(() => vi.useRealTimers());
+
+const stackOf = (c: TableClient): number | undefined => c.getSnapshot().view?.seats.find((s) => s.occupant?.isMe)?.occupant?.stack;
 
 const BOT = { engine: 'rule', style: 'balanced', provider: null, model: null, label: 'Rob' } as const;
 
@@ -37,6 +40,8 @@ describe.each([15, 30, 60] as const)('AC-21 ③ friend room, %i s turns, fractio
       else if (r === 4) host.setOption({ liveEquity: rnd.nextUint32() % 2 === 0 });
       if (host.getSnapshot().view?.room.phase === 'PAUSED' && rnd.nextUint32() % 3 === 0) host.resume();
       for (const c of all) {
+        // They call everything, so the bot can win it all; without chips nobody is left to deal to.
+        if (c.getSnapshot().view?.room.phase !== 'IN_HAND' && stackOf(c) === 0) void c.refill();
         const legal = c.getSnapshot().view?.me.legal;
         if (legal) void c.act(legal.check ? { seat: 0, type: 'check' } : { seat: 0, type: 'call' });
       }
