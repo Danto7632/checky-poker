@@ -123,6 +123,39 @@ test('TC-ARENA-2 six bots: no win chance on the pot, the board or the result, no
   await Promise.all(sizes.map(watch));
 });
 
+test('TC-ARENA-3 two bots in a low window: the top seat keeps its marks in its plate, off the winner, and nothing is said about people', async ({ browser }) => {
+  const p = await person(browser);
+  await p.page.setViewportSize({ width: 1366, height: 657 });
+  await onboard(p, 'Mina');
+  await p.t('H-01.arena').click();
+  await p.t('A-01.count2').click();
+  await expect(p.t('A-01.start')).not.toHaveAttribute('aria-busy', 'true');
+  await p.t('A-01.start').click();
+  await expect(p.t('T-01.felt')).toBeVisible();
+  // Two house bots rarely get to a showdown, whose second line is what a hanging tag would touch, so the rule itself is
+  // checked: no mark of the top seat, "+100" or "Folded", reaches below its block.
+  await p.page.evaluate(() => {
+    const w = (window.__top = { won: 0, open: 0, bad: [] });
+    const box = (s) => document.querySelector(s)?.getBoundingClientRect() ?? null;
+    const look = () => {
+      const mark = document.querySelector('[data-testid="T-01.mark1"]');
+      const seat = box('[data-testid="T-01.seat1"]');
+      if (mark !== null) {
+        if (mark.dataset.mark === 'won') w.won += 1;
+        if (mark.getBoundingClientRect().bottom > seat.bottom + 1) w.bad.push(`${mark.dataset.mark} hangs under the plate`);
+      }
+      for (const x of document.querySelectorAll('[data-testid="T-01.win"] p')) if (x.getBoundingClientRect().top < seat.bottom) w.bad.push('the winner touches the top seat');
+      const result = document.querySelector('[data-testid="T-02.result"]')?.textContent ?? null;
+      if (result !== null && !document.querySelector('[data-testid="T-01.win"] p + p')) w.open += 1; // won without a showdown
+      if (/people/i.test(result ?? '')) w.bad.push('people');
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await expect.poll(() => p.page.evaluate(() => window.__top.won > 0 && window.__top.open > 0), { timeout: 100_000 }).toBe(true);
+  expect([...new Set(await p.page.evaluate(() => window.__top.bad))]).toEqual([]);
+});
+
 test('TC-SCOPE-1 no sign-up, store, purchase or ranking entry on any screen', async ({ browser }) => {
   const p = await person(browser);
   await onboard(p, 'Mina');
