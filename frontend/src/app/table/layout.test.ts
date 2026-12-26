@@ -1,7 +1,8 @@
 // Seat geometry tests: ui-spec T-01 coordinate table, rotation formula, the B places and the A BetPill anchors
 // (w5-r1-design-pre 9.1 ⑤ ⑥).
 import { describe, expect, it } from 'vitest';
-import { B_ME, B_PLACES, feltCap, LAYOUT_A, pillAnchorA, screenPosition, seatPlaceB, seatPointA, sideInset } from './layout';
+import { readRepoFile } from '../testing/node-fs';
+import { B_ME, B_PLACES, feltCap, HIGH_FELT_W, LAYOUT_A, overBoard, pillAnchorA, screenPosition, seatPlaceB, seatPointA, sideInset } from './layout';
 
 describe('layout A matches ui-spec T-01', () => {
   it.each([
@@ -70,6 +71,25 @@ describe('layout A side cap (F-JN-B1, ui-spec T-01 A)', () => {
   ] as const)('%i seats: s = %s -> %s', (count, s, cap) => {
     expect(sideInset(count)).toBe(s);
     expect(feltCap(count)).toBe(cap);
+  });
+});
+
+describe('seats over the board (their hanging mark needs a high felt)', () => {
+  it.each([
+    [2, [1]],
+    [3, []],
+    [4, [2]],
+    [5, [2, 3]],
+    [6, [3]],
+  ] as const)('%i seats: %j', (count, seats) => {
+    expect(Array.from({ length: count }, (_, i) => i).filter((i) => overBoard(i, count))).toEqual(seats);
+  });
+
+  it('`high` asks the felt itself, for the same width as layout.ts, wherever `roomy` holds', () => {
+    const css = readRepoFile('frontend/src/styles/tailwind.css').replace(/\s+/g, ' ');
+    const roomy = /@custom-variant roomy \((@media [^;]+)\);/.exec(css)![1]!;
+    expect(css).toContain(`@custom-variant high { ${roomy} { @container felt (min-width: ${HIGH_FELT_W}px) { @slot; } } }`);
+    expect(readRepoFile('frontend/src/styles/theme.css')).toMatch(/\.table-felt \{\s*container: felt \/ inline-size;/);
   });
 });
 

@@ -19,7 +19,7 @@ import { BotSpeechBubble } from '../chat/BotSpeechBubble';
 import { BetPill } from './BetPill';
 import { winOfView } from './FeltCentre';
 import { handInPlay, seatTurnClock } from './format';
-import { pillAnchorA, screenPosition, seatPlaceB, seatPointA, type PillAnchorA, type PlaceB } from './layout';
+import { overBoard, pillAnchorA, screenPosition, seatPlaceB, seatPointA, type PillAnchorA, type PlaceB } from './layout';
 import { Seat } from './Seat';
 import { SeatEmpty } from './SeatEmpty';
 import { useTableActions } from './TableActionsContext';
@@ -133,6 +133,7 @@ export function SeatRing({ view, phase, muted = null, bots = NO_BOTS }: { view: 
                 cards={bots.cards?.(s.seat)}
                 winning={winning}
                 foot={bots.foot?.get(s.seat)}
+                overBoard={overBoard(position, count)}
               />
             )}
             {bots.speech.has(s.seat) ? <BotSpeechBubble text={bots.speech.get(s.seat)!} lang={room.lang} below={a.y < 50} seat={s.seat} /> : null}

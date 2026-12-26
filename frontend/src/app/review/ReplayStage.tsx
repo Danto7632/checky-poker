@@ -127,7 +127,7 @@ export function ReplayStage({ record, frame }: { record: HandRecordV1; frame: Re
           {frame.thought}
         </p>
       ) : null}
-      {done ? <ResultRows pots={record.pots} returned={record.returned} showdown={record.showdown.length > 0} nameOf={nameOf} rankOf={rankOf} screen="V-02" /> : null}
+      {done ? <ResultRows pots={record.pots} returned={record.returned} showdown={record.showdown.length > 0} people={record.seats.some((s) => s.kind !== 'bot')} nameOf={nameOf} rankOf={rankOf} screen="V-02" /> : null}
     </div>
   );
 }

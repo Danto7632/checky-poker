@@ -29,6 +29,15 @@ export const LAYOUT_A: Readonly<Record<number, readonly Point[]>> = {
   6: [p(50, 104), p(6, 76), p(12, 14), p(50, -4), p(88, 14), p(94, 76)],
 };
 
+/** Layout A seats whose block ends over the board: a mark hanging under the plate stands where the winner's lines go. */
+export const overBoard = (position: number, seatCount: number): boolean => seatPointA(position, seatCount).y < 0;
+/**
+ * From this felt width (px, = 2 x its height) there is room for that mark; below it the mark stays inside the plate
+ * (the `high` variant in tailwind.css, same number). From the board's centre up: 42 half a board + 12 + 48 the lines
+ * + 4 + 20 the mark + 4 + 51 half a block = 181 = 58% of the height for the lowest of these seats (5 seats, y = -2).
+ */
+export const HIGH_FELT_W = 624;
+
 /**
  * Felt budget (px). A: height = clamp(aMinH, 100dvh - aChrome, aMaxH), width = min(side cap, 2 x height); aChrome 414 =
  * HUD 56 + padding above aTop 88 + my area below the felt 150 + column bottom 8 + bottom slot 112. B: width =

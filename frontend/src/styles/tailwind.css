@@ -10,3 +10,13 @@
    but a phone on its side, whose felt is as crowded as one held upright. */
 @custom-variant roomy (@media (min-width: 768px) and (min-height: 500px));
 @custom-variant short (@media (min-width: 768px) and (min-height: 500px) and (max-height: 685px));
+/* `high` = roomy, and the felt itself (the container in theme.css) is high enough for a tag between a seat over the board
+   and the winner's lines. Its width decides: a low window makes it small, and so does the side panel in a narrow one.
+   624 = layout.ts HIGH_FELT_W. */
+@custom-variant high {
+  @media (min-width: 768px) and (min-height: 500px) {
+    @container felt (min-width: 624px) {
+      @slot;
+    }
+  }
+}

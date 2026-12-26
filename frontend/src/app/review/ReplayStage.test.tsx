@@ -39,6 +39,16 @@ const GOLDEN: [string, () => HandRecordV1][] = [
 
 const seatLabel = (seat: number) => screen.getAllByRole('region').find((s) => (s.getAttribute('aria-label') ?? '').startsWith(`Seat ${seat + 1},`));
 
+it('no showdown: people\'s cards are mentioned only when a person played', () => {
+  const record: HandRecordV1 = { ...golden('07-heads-up'), showdown: [] };
+  const last = replayFrames(record).at(-1)!;
+  renderI18n(<ReplayStage record={record} frame={last} />);
+  expect(screen.getByTestId('V-02.result').textContent).toContain('No showdown');
+  cleanup();
+  renderI18n(<ReplayStage record={{ ...record, seats: record.seats.map((s) => ({ ...s, kind: 'bot' })) }} frame={last} />);
+  expect(screen.getByTestId('V-02.result').textContent).not.toContain('No showdown');
+});
+
 describe.each(GOLDEN)('%s', (_, make) => {
   const record = make();
   const frames = replayFrames(record);

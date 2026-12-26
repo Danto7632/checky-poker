@@ -1,5 +1,5 @@
 // HandResult (US10 AC1-AC4, AF-10): pot rows, returned bets, split, rank lines from RankCode + best5, ja without
-// Latin rank words, no-showdown sentence.
+// Latin rank words, no-showdown sentence (only when a person plays).
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PlayerView } from '@checky/engine/protocol';
@@ -44,6 +44,13 @@ describe('HandResult', () => {
   it('no showdown: says people\'s cards stay hidden', () => {
     renderI18n(<HandResult view={fakeView('practice-paused')} />);
     expect(screen.getByText("No showdown — people's cards stay hidden.")).toBeTruthy();
+  });
+
+  it('no showdown between bots only: no word about people', () => {
+    const v = fakeView('practice-paused');
+    const bots: PlayerView = { ...v, seats: v.seats.map((s) => (s.occupant === null ? s : { ...s, occupant: { ...s.occupant, kind: 'bot' } })) };
+    renderI18n(<HandResult view={bots} />);
+    expect(screen.getByTestId('T-02.result').textContent).toMatch(/^Main pot [\d,]+ → \S+(Returned [^.]*)?$/);
   });
 
   it('renders nothing without a result', () => {

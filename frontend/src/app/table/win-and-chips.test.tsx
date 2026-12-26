@@ -32,6 +32,19 @@ describe('the decided hand on the felt', () => {
     expect(banner.children).toHaveLength(2);
   });
 
+  it.each([
+    ['en', / wins [\d,]+$/],
+    ['ja', /が[\d,]+を獲得$/],
+  ] as const)('%s: a long name is a box of its own, so it is cut and the amount is not', (lang, rest) => {
+    const long = 'Professor Owl 12';
+    table((v) => ({ ...v, seats: v.seats.map((s) => (s.seat === winner ? { ...s, occupant: { ...s.occupant!, name: long, isMe: false } } : s)) }), lang);
+    const line = screen.getByTestId('T-01.win').firstElementChild!;
+    expect(line.textContent).toMatch(new RegExp(`^${long}${rest.source}`));
+    const name = [...line.children].find((x) => x.textContent === long)!;
+    expect(name.className).toBe('truncate');
+    expect(name.nextElementSibling!.className).toBe('whitespace-pre'); // on the box itself: a <p> always wraps (tokens.css)
+  });
+
   it('exactly the winning five stand out: on the board, in the hands shown and in mine', () => {
     table((v) => v);
     const board = view.hand!.board;

@@ -55,6 +55,24 @@ describe('one mark per seat', () => {
     expect(stack().className.split(' ')).not.toContain('hidden');
   });
 
+  it('over the board it hangs under the plate on a high felt only (the winner\'s lines are there), and so does the AI badge', () => {
+    seat({ wonAmount: 1200, overBoard: true });
+    expect(stack().className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'high:inline']));
+    expect(mark()!.className.split(' ')).toEqual(expect.arrayContaining(['high:absolute', 'high:top-full']));
+    const block = seat({ overBoard: true }, { bot: { engine: 'llm', provider: 'openai', model: 'gpt-5-mini', label: 'Lena', style: 'tight' } });
+    const badge = [...block.querySelectorAll('span.hidden')].map((x) => x.className.split(' '));
+    expect(badge).toEqual([expect.arrayContaining(['absolute', 'top-full', 'high:inline-flex'])]);
+    expect(badge[0]).not.toContain('roomy:inline-flex');
+  });
+
+  it('the two hanging tags are the same, but for when they hang', () => {
+    const under = (overBoard: boolean) => {
+      seat({ wonAmount: 1200, overBoard });
+      return mark()!.className;
+    };
+    expect(under(true)).toBe(under(false).replaceAll('roomy:', 'high:'));
+  });
+
   it('tones: won = good, reconnecting and backup = warn', () => {
     seat({ wonAmount: 1 });
     expect(mark()!.className).toContain('text-good');

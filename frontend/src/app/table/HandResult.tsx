@@ -1,7 +1,7 @@
 // HandResult (components.md 3.11, ui-spec T-02, US10). One row per pot with its amount and winners, split pots
 // marked "Split" with each share as given, returned bets on their own rows, and the showdown hand-rank line from the
 // engine's RankCode (rank.<code>) with rank names read from best5 (format.rankParts). People's folded or unshown
-// cards never appear here (D16); with no showdown the panel says so.
+// cards never appear here (D16); with no showdown the panel says so, unless only bots play: their cards are open.
 // ResultRows is the same block from plain values, so a hand record's last replay frame (V-02, SH-02) shows exactly the
 // live rows with the same keys (w5-r3-design-pre §7.3): the record has no best5, so its rank parts come from the
 // engine's rankDetail instead (format.rankPartsFromDetail) — the sentence is built by the same useRankSentence.
@@ -30,8 +30,10 @@ export function useRankText(): (entry: ShowdownEntry) => string {
 export interface ResultRowsProps {
   pots: readonly { kind: 'main' | 'side'; amount: number; winners: readonly number[]; shares: readonly number[] }[];
   returned: readonly { seat: number; amount: number }[];
-  /** Whether any hand was shown down (false -> result.noShowdown). */
+  /** Whether any hand was shown down (false -> result.noShowdown, when `people` play). */
   showdown: boolean;
+  /** Someone at the table is a person. */
+  people: boolean;
   nameOf: (seat: number) => string;
   /** The rank sentence of a seat that showed its cards, else null. */
   rankOf: (seat: number) => string | null;
@@ -39,7 +41,7 @@ export interface ResultRowsProps {
   screen: 'T-02' | 'V-02';
 }
 
-export function ResultRows({ pots, returned, showdown, nameOf, rankOf, screen }: ResultRowsProps) {
+export function ResultRows({ pots, returned, showdown, people, nameOf, rankOf, screen }: ResultRowsProps) {
   const { t } = useI18n();
   const chips = useChipFormat();
   const sep = t('common.listSep');
@@ -66,7 +68,7 @@ export function ResultRows({ pots, returned, showdown, nameOf, rankOf, screen }:
           {t('result.returned', { n: chips.format(r.amount), name: nameOf(r.seat) })}
         </p>
       ))}
-      {showdown ? null : <p className="text-muted-foreground">{t('result.noShowdown')}</p>}
+      {showdown || !people ? null : <p className="text-muted-foreground">{t('result.noShowdown')}</p>}
     </section>
   );
 }
@@ -80,5 +82,6 @@ export function HandResult({ view }: { view: PlayerView }) {
     const entry = result.showdown.find((s) => s.seat === seat);
     return entry === undefined ? null : rankText(entry);
   };
-  return <ResultRows pots={result.pots} returned={result.returned} showdown={result.showdown.length > 0} nameOf={nameOf} rankOf={rankOf} screen="T-02" />;
+  const people = view.seats.some((s) => s.occupant !== null && s.occupant.kind !== 'bot');
+  return <ResultRows pots={result.pots} returned={result.returned} showdown={result.showdown.length > 0} people={people} nameOf={nameOf} rankOf={rankOf} screen="T-02" />;
 }

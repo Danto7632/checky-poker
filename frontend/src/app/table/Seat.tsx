@@ -11,7 +11,8 @@
 // button is the small blind and shows D). Everything else that can be said about a seat is ONE mark at a time (seatMark, most important first; the
 // aria-label has them all). On a roomy A table it hangs under the plate, where the block's height does not count it; in B
 // and on a phone held sideways — and with `dense`, a replay's small felt — it takes the stack's line inside the plate,
-// so it never lies on the cards or runs past the screen edge.
+// so it never lies on the cards or runs past the screen edge. So does the mark of a seat over the board (`overBoard`)
+// while the felt is low: hanging there it would lie on the winner's lines (WinBanner), and the AI badge is left out.
 // Friend room, someone else's seat (`menu`): the avatar is a button named after the player that opens the seat
 // Popover — Mute chat / Unmute (my screen only) and, for the host on a person's seat, "Remove from room…"
 // (ui-spec T-01 interaction, US12 AC2, US25 AC3); on a bot's seat the host gets "Remove bot" and "Change model or
@@ -83,6 +84,8 @@ export interface SeatProps {
   foot?: ReactNode;
   /** A small felt (replays): the mark stays inside the plate at every width and an AI bot shows only its tag. */
   dense?: boolean;
+  /** The block ends over the board (layout.ts overBoard): what hangs under the plate needs a high felt. */
+  overBoard?: boolean;
 }
 
 export interface SeatMenuSpec {
@@ -167,8 +170,10 @@ function seatMark(state: SeatVisualState, has: { won: boolean; backup: boolean; 
 const MARK_IN = 'flex w-full items-center justify-center truncate text-micro leading-ui font-semibold';
 const MARK_AI = 'absolute top-full left-1/2 mt-1 -translate-x-1/2';
 const MARK_UNDER = 'md:text-small md:leading-normal roomy:absolute roomy:top-full roomy:left-1/2 roomy:mt-1 roomy:h-5 roomy:w-max roomy:max-w-40 roomy:-translate-x-1/2 roomy:rounded-xs roomy:border roomy:border-border-strong roomy:bg-raised roomy:px-1.5 roomy:text-micro';
+/** The same tag for a seat over the board, on a high felt only (tailwind.css `high`). */
+const MARK_UNDER_HIGH = 'md:text-small md:leading-normal high:absolute high:top-full high:left-1/2 high:mt-1 high:h-5 high:w-max high:max-w-40 high:-translate-x-1/2 high:rounded-xs high:border high:border-border-strong high:bg-raised high:px-1.5 high:text-micro';
 
-export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, isButton, isSB, isBB, wonAmount, menu = null, backup = false, leaving = false, reveal = null, cards: cardsOverride, winning = null, foot = null, dense = false }: SeatProps) {
+export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, isButton, isSB, isBB, wonAmount, menu = null, backup = false, leaving = false, reveal = null, cards: cardsOverride, winning = null, foot = null, dense = false, overBoard = false }: SeatProps) {
   const { t, lang } = useI18n();
   const chips = useChipFormat();
   const state = seatVisualState(occupant, isToAct, inPlay);
@@ -259,7 +264,7 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
           {occupant.isMe ? ` · ${t('seat.you')}` : ''}
         </span>
         <span
-          className={clsx('num text-micro leading-ui md:text-small md:leading-normal', quiet ? 'text-subtle' : 'text-muted-foreground', inPlate && (dense ? 'hidden' : 'hidden roomy:inline'))}
+          className={clsx('num text-micro leading-ui md:text-small md:leading-normal', quiet ? 'text-subtle' : 'text-muted-foreground', inPlate && (dense ? 'hidden' : overBoard ? 'hidden high:inline' : 'hidden roomy:inline'))}
           data-testid={`T-01.seatStack${seat}`}
           data-chips={occupant.stack}
           data-compact=""
@@ -267,12 +272,12 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
           {chips.format(occupant.stack, { compact: true })}
         </span>
         {mark === 'ai' ? (
-          <span className={clsx('hidden roomy:inline-flex', MARK_AI)}>
+          <span className={clsx('hidden', overBoard ? 'high:inline-flex' : 'roomy:inline-flex', MARK_AI)}>
             <BotBadge engine="llm" provider={occupant.bot?.provider ?? null} />
           </span>
         ) : mark !== null ? (
           <span
-            className={clsx(MARK_IN, dense ? 'md:text-small md:leading-normal' : MARK_UNDER, mark === 'won' ? 'num text-good' : mark === 'reconnecting' || mark === 'backup' ? 'text-warn' : mark === 'allIn' ? 'text-foreground' : 'text-muted-foreground')}
+            className={clsx(MARK_IN, dense ? 'md:text-small md:leading-normal' : overBoard ? MARK_UNDER_HIGH : MARK_UNDER, mark === 'won' ? 'num text-good' : mark === 'reconnecting' || mark === 'backup' ? 'text-warn' : mark === 'allIn' ? 'text-foreground' : 'text-muted-foreground')}
             data-mark={mark}
             data-testid={`T-01.mark${seat}`}
           >

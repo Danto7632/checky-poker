@@ -330,6 +330,7 @@
   }
   @media (min-width: 768px) {
     .table-felt {
+      container: felt / inline-size; /* the `high` variant (tailwind.css) */
       aspect-ratio: 2 / 1;
       width: min(var(--felt-cap, 100%), calc(clamp(var(--felt-a-min-h), calc(100dvh - var(--felt-a-chrome) - var(--slot-extra, 0px)), var(--felt-a-max-h)) * 2));
     }
