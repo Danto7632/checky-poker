@@ -248,7 +248,7 @@ describe('R1 fix 1: the services chunk, offline mid-join, history', () => {
     now = 4_000;
     await conn({ stage: 'taking_seat', reconnecting: false, error: null });
     expect(screen.queryByTestId('R-03.offline')).toBeNull();
-    expect(screen.getByTestId('R-03.steps').querySelector('[aria-current="step"]')?.textContent).toBe('Taking a seat');
+    expect(screen.getByTestId('R-03.steps').querySelector('[aria-current="step"]')?.textContent).toBe('Joining the table');
     now = 9_000;
     await conn({ stage: 'failed', error: 'E-NET-SEAT-TIMEOUT' });
     // connecting_host 1 s -> 4 s (the offline spell is part of it), taking_seat 4 s -> 9 s.
@@ -318,20 +318,20 @@ describe('R1 close: R-03 step and banner (w5-r1-design-pre 9.6, 9.2, 9.3)', () =
   const step = () => screen.getByTestId('R-03.steps').querySelector('[aria-current="step"]')?.textContent ?? null;
   const lost = () => ({ startedAtMs: Date.now(), deadlineMs: Date.now() + 30_000 });
 
-  it('ready before the first view: "Taking a seat" is the current step (no "all done"), Cancel, no banner', async () => {
+  it('ready before the first view: "Joining the table" is the current step (no "all done"), Cancel, no banner', async () => {
     await start();
     await conn({ stage: 'ready' });
     expect(screen.getByTestId('R-03.screen')).toBeTruthy();
-    expect(step()).toBe('Taking a seat');
+    expect(step()).toBe('Joining the table');
     expect(screen.getByTestId('R-03.cancel')).toBeTruthy();
     expect(screen.queryByTestId('R-03.offline')).toBeNull();
     expect(screen.queryByTestId('R-03.hostLost')).toBeNull();
   });
 
-  it('host_lost before the first view: "Taking a seat" + the hostLost.title banner (no body), no R-06; then R-04 seat', async () => {
+  it('host_lost before the first view: "Joining the table" + the hostLost.title banner (no body), no R-06; then R-04 seat', async () => {
     await start();
     await conn({ stage: 'host_lost', error: 'E-NET-HOST-LOST', hostLost: lost() });
-    expect(step()).toBe('Taking a seat');
+    expect(step()).toBe('Joining the table');
     const banner = screen.getByTestId('R-03.hostLost');
     expect(banner.textContent).toBe("The host's connection dropped");
     expect(banner.getAttribute('role')).toBe('alert');
@@ -343,12 +343,12 @@ describe('R1 close: R-03 step and banner (w5-r1-design-pre 9.6, 9.2, 9.3)', () =
     expect(fail.querySelector('details')!.textContent).toContain('E-NET-HOST-GONE');
   });
 
-  it('host_lost, then offline: the offline banner wins (one at a time); the step stays "Taking a seat"', async () => {
+  it('host_lost, then offline: the offline banner wins (one at a time); the step stays "Joining the table"', async () => {
     await start();
     const hl = lost();
     await conn({ stage: 'host_lost', error: 'E-NET-HOST-LOST', hostLost: hl });
     await conn({ stage: 'reconnecting', reconnecting: true, error: 'E-NET-OFFLINE', hostLost: hl });
-    expect(step()).toBe('Taking a seat');
+    expect(step()).toBe('Joining the table');
     expect(screen.getByTestId('R-03.offline')).toBeTruthy();
     expect(screen.queryByTestId('R-03.hostLost')).toBeNull();
     await conn({ stage: 'host_lost', reconnecting: false, error: 'E-NET-HOST-LOST', hostLost: hl });
@@ -361,10 +361,10 @@ describe('R1 close: R-03 step and banner (w5-r1-design-pre 9.6, 9.2, 9.3)', () =
   });
 
   // The screen draws the latest snapshot only, so it may never see taking_seat: the rule maps the stage itself.
-  it.each([['ready'], ['host_lost']] as const)('connecting_host straight to %s (no view, taking_seat never drawn): "Taking a seat"', async (to) => {
+  it.each([['ready'], ['host_lost']] as const)('connecting_host straight to %s (no view, taking_seat never drawn): "Joining the table"', async (to) => {
     await start('stage:connecting_host');
     await conn(to === 'ready' ? { stage: 'ready' } : { stage: 'host_lost', error: 'E-NET-HOST-LOST', hostLost: lost() });
-    expect(step()).toBe('Taking a seat');
+    expect(step()).toBe('Joining the table');
   });
 
   it('connecting_host, offline, online again: the same step throughout, the banner only while offline', async () => {

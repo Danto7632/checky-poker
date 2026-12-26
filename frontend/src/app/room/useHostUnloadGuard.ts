@@ -6,8 +6,8 @@
 //   2. In-app back / link: react-router useBlocker (data router) stops the move and the caller opens R-08. Cancel =
 //      reset() (stay); closing the room also stays on /host so the host sees the summary (R-07) — the move the host
 //      tried is not replayed, because a room closing "after this hand" is still running.
-// Both are released as soon as the room is no longer open: closed (RoomSummary arrived) or failed (Worker gone, relay
-// registration failed). The beforeunload question also stands down when "Delete everything" (any tab) sends this tab
+// Both are released as soon as the room is no longer open: closed (RoomSummary arrived), failed (Worker gone, relay
+// registration failed) or handed over (it runs on another device now). The beforeunload question also stands down when "Delete everything" (any tab) sends this tab
 // to /app (shell/leaving.ts — contract wipe_rule); the router blocker is not involved there, that move is a document
 // navigation. The hook reads that from the client itself — the contract signature (api.app.v1
 // `useHostUnloadGuard(client: HostTableClient)`), so a caller cannot guard a room that already ended.
@@ -26,7 +26,7 @@ export interface UnloadGuard {
 
 export function useHostUnloadGuard(client: HostTableClient): UnloadGuard {
   const snap = useTableClient(client);
-  const open = snap.closed === null && snap.conn.stage !== 'failed';
+  const open = snap.closed === null && snap.conn.stage !== 'failed' && (snap.handover ?? null) === null;
   useEffect(() => {
     if (!open) return undefined;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {

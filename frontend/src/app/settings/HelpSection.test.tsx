@@ -26,7 +26,7 @@ describe('HelpSection', () => {
   it('fairness: other players never get your cards · a determined host could · AI bots\' cards can show to the host', () => {
     renderI18n(<HelpSection />);
     const fair = screen.getByTestId('S-03.fair').textContent ?? '';
-    expect(fair).toContain('Other players never receive your cards');
+    expect(fair).toContain('The people you play against never receive your cards');
     expect(fair).toContain('a host who really wanted to could still find them');
     expect(fair).toContain("AI bots' cards can show up in the host's developer tools");
     expect(screen.getByTestId('S-03.host').textContent).toMatch(/On phones, closing the tab may not ask for confirmation first\.$/);

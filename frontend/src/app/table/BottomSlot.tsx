@@ -41,6 +41,8 @@ export interface BottomSlotProps {
   act: ReactNode;
   /** The Check/Fold row while I am in the hand and waiting, else null. */
   pre: ReactNode;
+  /** Play comfort 4 (practice): "Skip to the end" after I folded while the hand runs; shown where nothing else is. */
+  skip?: ReactNode;
   /** My connection is reconnecting (friend room): the slot stays in view but cannot be used (ui-spec T-01 error row). */
   disabled?: boolean;
   /** The < 1024 reveal sheet's top block: `next` content goes there instead (null = here). */
@@ -86,7 +88,7 @@ function MissedLine() {
 }
 
 /** The mode, a key for the content (a new key replays the fade-in) and the content — the table above, in order. */
-function pick({ view, notices, act, pre }: BottomSlotProps, done: number | null): [SlotMode, string, ReactNode] {
+function pick({ view, notices, act, pre, skip }: BottomSlotProps, done: number | null): [SlotMode, string, ReactNode] {
   if (act !== null) return ['act', 'act', act];
   if (pre !== null) return ['pre', 'pre', pre];
   if (done !== null) return ['next', 'done', <RefillDone chips={done} />];
@@ -96,6 +98,7 @@ function pick({ view, notices, act, pre }: BottomSlotProps, done: number | null)
     return stack > 0 ? ['next', 'sitOut', <SitOutCard view={view} notices={notices} />] : ['next', 'missed', <MissedLine />];
   }
   if (view.room.phase === 'BETWEEN_HANDS' || view.room.phase === 'PAUSED') return ['next', 'pill', <BetweenHandsCountdown view={view} />];
+  if (skip !== undefined && skip !== null) return ['next', 'skip', skip];
   return ['empty', 'empty', null];
 }
 

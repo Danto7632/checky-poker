@@ -113,12 +113,12 @@ describe('/join hashchange while this tab holds a client (L2 b)', () => {
     expect(await screen.findByTestId('R-03.screen')).toBeTruthy();
   });
 
-  it('T-01 queued, other room: cancelWait(), no leave(), new client', async () => {
+  it('T-01 queued, other room: no question, one leave() (ux37: cancelWait is gone), new client', async () => {
     const { g, old } = await seated(() => createFakeClient('waiting-next'));
     await editHash(OTHER);
     await waitFor(() => expect(g.createGuest).toHaveBeenCalledTimes(2));
-    expect(count(old, 'cancelWait')).toBe(1);
-    expect(count(old, 'leave')).toBe(0);
+    expect(screen.queryByTestId('R-03.leaveDialog')).toBeNull();
+    expect(count(old, 'leave')).toBe(1);
   });
 
   it('T-01 live hand, other room: the leave.* dialog; Stay keeps the table and drops the code; Leave joins', async () => {

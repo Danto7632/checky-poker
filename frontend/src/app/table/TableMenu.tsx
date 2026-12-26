@@ -35,6 +35,7 @@ import { Sheet } from '../ui/Sheet';
 import { dismissToast, showToast, type ToastId } from '../ui/Toast';
 import { Toggle } from '../ui/Toggle';
 import { formatChips, mustRefill, pauseState, type PauseState } from './format';
+import { HandRanksEntry } from './HandRanks';
 import { HostTools } from './HostTools';
 import { SHORTCUT_ACTIONS, SHORTCUT_NAME, ShortcutEditor } from './ShortcutEditor';
 import { useTableActions } from './TableActionsContext';
@@ -227,7 +228,7 @@ export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, invi
   const pendingToast = usePendingToast(pauseState(view.room.paused, view.room.phase));
   const pauseRow = <PauseRow view={view} close={close} pendingToast={pendingToast} />;
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title={t('table.menu.open')} closeLabel={t('common.close')} testId="T-05.sheet">
+    <Sheet open={open} onOpenChange={onOpenChange} title={t('menu.sheetTitle')} closeLabel={t('common.close')} testId="T-05.sheet">
       <div className="flex flex-col gap-3">
         <SectionTitle>{t('menu.room')}</SectionTitle>
         {friend ? <CopyInvite invite={invite} /> : null}
@@ -285,6 +286,29 @@ export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, invi
         {onBotsMuted !== undefined && view.seats.some((s) => s.occupant?.kind === 'bot') ? (
           <Toggle label={t('chat.muteBots')} checked={botsMuted} onCheckedChange={onBotsMuted} testId="T-05.muteBots" />
         ) : null}
+        {actions.standUp !== undefined && me !== null ? (
+          <Button
+            onClick={() => {
+              close();
+              actions.standUp?.();
+            }}
+            data-testid="T-05.standUp"
+          >
+            {t('watch.standUp')}
+          </Button>
+        ) : null}
+        {actions.bigScreen !== undefined && me === null ? (
+          <Button
+            onClick={() => {
+              close();
+              actions.bigScreen?.toggle();
+            }}
+            aria-pressed={actions.bigScreen.on}
+            data-testid="T-05.bigScreen"
+          >
+            {t(actions.bigScreen.on ? 'big.exit' : 'big.toggle')}
+          </Button>
+        ) : null}
         <Button
           onClick={() => {
             close();
@@ -296,6 +320,7 @@ export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, invi
         </Button>
 
         <SectionTitle>{t('menu.help')}</SectionTitle>
+        <HandRanksEntry />
         {friend && onHelp ? (
           <>
             <Button variant="ghost" className="justify-start" onClick={() => onHelp('fair')} data-testid="T-05.fair">

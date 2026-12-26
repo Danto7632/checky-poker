@@ -82,8 +82,39 @@ export function playEffect(name: EffectName): void {
   }
 }
 
+/**
+ * Play comfort 1: a short two-note chime when my turn starts. Made with WebAudio (no file to download) and, unlike
+ * playEffect, also heard in a hidden tab — that is when it matters. Muted / volume 0 stays silent.
+ */
+let chimeCtx: AudioContext | null = null;
+export function playTurnChime(): void {
+  const Ctx = typeof window === 'undefined' ? undefined : (window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
+  if (level <= 0 || Ctx === undefined) return;
+  try {
+    chimeCtx ??= new Ctx();
+    const ctx = chimeCtx;
+    void ctx.resume?.().catch(() => undefined);
+    const start = ctx.currentTime;
+    for (const [i, freq] of [880, 1320].entries()) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const at = start + i * 0.12;
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.25 * level), at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.25);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.3);
+    }
+  } catch {
+    // Sound is decoration.
+  }
+}
+
 /** Test hook: drop the elements and go back to silent. */
 export function resetEffectsForTest(): void {
   pools.clear();
   level = 0;
+  chimeCtx = null;
 }

@@ -28,9 +28,11 @@ export interface CloseRoomDialogProps {
   /** A hand is being played (IN_HAND or CLOSING_AFTER_HAND). */
   handInPlay: boolean;
   onClose: (mode: CloseMode) => void;
+  /** ux37 item 18: someone could take the room; "Hand over instead" opens the handover sheet. Absent/null = nobody. */
+  onHandover?: (() => void) | null | undefined;
 }
 
-export function CloseRoomDialog({ open, onOpenChange, handInPlay, onClose }: CloseRoomDialogProps) {
+export function CloseRoomDialog({ open, onOpenChange, handInPlay, onClose, onHandover = null }: CloseRoomDialogProps) {
   const t = useT();
   const focus = useReturnFocus();
   const titleTextId = useId();
@@ -77,6 +79,11 @@ export function CloseRoomDialog({ open, onOpenChange, handInPlay, onClose }: Clo
             <AlertDialog.Cancel asChild>
               <Button variant="secondary">{t('common.cancel')}</Button>
             </AlertDialog.Cancel>
+            {onHandover !== null ? (
+              <Button variant="ghost" onClick={onHandover} data-testid="R-08.handover">
+                {t('handover.instead')}
+              </Button>
+            ) : null}
             <AlertDialog.Action asChild>
               <Button variant={chosen === 'now' && handInPlay ? 'danger' : 'primary'} onClick={() => onClose(chosen)} data-testid="R-08.confirm">
                 {t('close.cta')}

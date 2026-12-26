@@ -27,6 +27,7 @@ import { useI18n } from '../i18n/useT';
 import { usePreferences } from '../shell/preferences';
 import { HelpSection, type HelpTopic } from '../settings/HelpSection';
 import type { HudConnection, HudFriend } from '../table/TableHud';
+import { watchCardsKey } from '../table/WatchersChip';
 import { ConfirmDialog } from '../ui/Dialog';
 import { Sheet } from '../ui/Sheet';
 import { showToast } from '../ui/Toast';
@@ -34,6 +35,7 @@ import { useMinWidth } from '../ui/useMinWidth';
 import { FriendBanners } from './FriendBanners';
 import { HostLostOverlay } from './HostLostOverlay';
 import { InviteCard } from './InviteCard';
+import { useSeatChoice } from './SeatChoice';
 import { useFriendToasts } from './useFriendToasts';
 
 export interface FriendRoom {
@@ -61,6 +63,19 @@ export interface FriendTable {
   addHouseBot(seat: SeatIndex | null): void;
   toggleMute(seat: SeatIndex): void;
   askKick(seat: SeatIndex): void;
+  /** ux37: watching -> this empty seat (SeatChoice); seated -> watching; the big screen view (session only). */
+  sitAt(seat: SeatIndex): void;
+  standUp(): void;
+  bigScreen: { on: boolean; toggle: () => void };
+}
+
+const BIG_KEY = 'checky.bigScreen';
+function readBig(): boolean {
+  try {
+    return sessionStorage.getItem(BIG_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -75,8 +90,12 @@ export function hudConnection(snap: ClientSnapshot, role: 'host' | 'guest'): Hud
   return 'connected';
 }
 
-/** Two seats with chips, playing (display rule for Start; the reducer decides — E-ROOM-START-MIN-PLAYERS). */
+/**
+ * Two seats with chips, playing (display rule for Start; the reducer decides — E-ROOM-START-MIN-PLAYERS). After a
+ * tournament Start is "play again": the engine gives those who are out their seats back first.
+ */
 export function canStart(view: PlayerView): boolean {
+  if (view.room.tournament?.finished === true) return true;
   return view.seats.filter((s) => s.occupant !== null && s.occupant.stack > 0 && s.occupant.status === 'ACTIVE').length >= 2;
 }
 
@@ -95,6 +114,23 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
   const [unread, setUnread] = useState(() => memory?.marks.unread ?? 0);
   const seenLines = useRef(memory !== null ? memory.marks.seenLine : (snap.chat.at(-1)?.id ?? null));
   useFriendToasts(snap, room?.role ?? 'guest', room === null ? () => undefined : showToast);
+  const seatChoice = useSeatChoice(client, view);
+  const [big, setBig] = useState(readBig);
+  const bigScreen = useMemo(
+    () => ({
+      on: big,
+      toggle: () =>
+        setBig((b) => {
+          try {
+            sessionStorage.setItem(BIG_KEY, b ? '0' : '1');
+          } catch {
+            // Private mode without storage: the toggle still works for this page.
+          }
+          return !b;
+        }),
+    }),
+    [big],
+  );
   useEffect(() => {
     if (memory === null) return;
     memory.marks.muted = muted;
@@ -151,7 +187,7 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
 
   return useMemo<FriendTable>(() => {
     if (room === null || view === null || memory === null) {
-      return { hud: null, invite: null, banners: null, overlay: null, side: null, layers: null, muted: null, onHelp: undefined, closeOverlays, addHouseBot, toggleMute, askKick };
+      return { hud: null, invite: null, banners: null, overlay: null, side: null, layers: null, muted: null, onHelp: undefined, closeOverlays, addHouseBot, toggleMute, askKick, sitAt: seatChoice.sitAt, standUp: seatChoice.standUp, bigScreen };
     }
     const paused = snap.conn.stage === 'host_lost';
     const panel = (
@@ -197,9 +233,20 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
             setUnread(0);
           },
         },
+        watchers: { list: view.room.watchers ?? [], cards: view.room.settings.spectatorCards ?? 'hidden' },
       },
       invite,
-      banners: <FriendBanners snap={snap} role={room.role} />,
+      banners: (
+        <>
+          {seatChoice.line}
+          {watchCardsKey(view.room.settings.spectatorCards ?? 'hidden') !== null ? (
+            <p className="px-3 text-small text-muted-foreground" data-testid="T-01.watchCards">
+              {t(watchCardsKey(view.room.settings.spectatorCards ?? 'hidden')!)}
+            </p>
+          ) : null}
+          <FriendBanners snap={snap} role={room.role} />
+        </>
+      ),
       overlay,
       side: panel,
       layers: (
@@ -229,6 +276,7 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
             onConfirm={() => kick !== null && host?.kick(kick)}
             testId="T-01.kickDialog"
           />
+          {seatChoice.layers}
           {lost !== null && room.role === 'guest' ? <HostLostOverlay key={lost.deadlineMs} deadlineMs={lost.deadlineMs} onLeave={onLeave} /> : null}
         </>
       ),
@@ -238,6 +286,9 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
       addHouseBot,
       toggleMute,
       askKick,
+      sitAt: seatChoice.sitAt,
+      standUp: seatChoice.standUp,
+      bigScreen,
     };
-  }, [room, view, snap, client, memory, pins, host, muted, kick, help, chatOpen, unread, t, addHouseBot, toggleMute, askKick, openHelp, closeOverlays, onLeave, botsMuted]);
+  }, [room, view, snap, client, memory, pins, host, muted, kick, help, chatOpen, unread, t, addHouseBot, toggleMute, askKick, openHelp, closeOverlays, onLeave, botsMuted, seatChoice, bigScreen]);
 }

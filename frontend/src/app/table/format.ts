@@ -123,6 +123,7 @@ const RANK_VALUE: Record<CardRank, number> = {
 // ---------------------------------------------------------------------------------------------------------------
 export type SeatVisualState =
   | 'waitingNext'
+  | 'waitingBB'
   | 'sittingOut'
   | 'reconnecting'
   | 'folded'
@@ -143,6 +144,7 @@ export function handInPlay(phase: RoomPhase): boolean {
  */
 export function seatVisualState(occupant: Occupant, isToAct: boolean, inPlay: boolean): SeatVisualState {
   if (occupant.status === 'WAITING_NEXT') return 'waitingNext';
+  if (occupant.status === 'WAITING_BB') return 'waitingBB';
   if (occupant.status === 'SITTING_OUT') return 'sittingOut';
   if (occupant.status === 'DISCONNECTED' || !occupant.connected) return 'reconnecting';
   if (occupant.inHand?.folded === true) return 'folded';

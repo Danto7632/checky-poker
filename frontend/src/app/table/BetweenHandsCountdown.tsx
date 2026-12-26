@@ -69,6 +69,11 @@ export function BetweenHandsCountdown({ view }: { view: PlayerView }) {
   return (
     <span className={PILL} data-testid="T-01.countdown">
       <span className="num">{nextHand}</span>
+      {guest || actions.dealNow === undefined ? null : (
+        <Button variant="secondary" size="sm" onClick={actions.dealNow} data-testid="T-01.dealNow">
+          {t('comfort.dealNow')}
+        </Button>
+      )}
       {guest ? null : (
         <Button variant="ghost" size="sm" onClick={actions.pause} data-testid="T-01.pauseCountdown">
           {t('table.pause')}

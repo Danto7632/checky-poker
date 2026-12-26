@@ -13,7 +13,7 @@
 // finished room navigates first and ends the session after the move, so this screen never sees "no room" on its way
 // out (that would redirect to /app with roomGone). Exits replace /host (like JoinScreen's): left in history, browser
 // Back would land on a /host with no room and show roomGone, whose sentence blames a reload that never happened.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import type { PlayerView, RoomSettings, RoomSummary } from '@checky/engine/protocol';
 import { handInPlay } from '../table/format';
@@ -25,6 +25,8 @@ import { ConnectFailure } from './ConnectFailure';
 import { InviteCard } from './InviteCard';
 import { RoomClosedSummary } from './RoomClosedSummary';
 import { useTableSession, type ActiveRoom } from './TableSessionProvider';
+import { useHandoverSwitch } from './useHandoverSwitch';
+import { HandoverSheet, handoverCandidates } from '../table/HandoverSheet';
 import { useGameServices } from './useGameServices';
 import { useHostUnloadGuard } from './useHostUnloadGuard';
 
@@ -49,7 +51,9 @@ function HostRoom({ room }: { room: HostRoomState }) {
   const [game] = useGameServices();
   const snap = useTableClient(room.client);
   const guard = useHostUnloadGuard(room.client);
+  useHandoverSwitch(snap.handover); // after the guard: its blocker must have let go before this one navigates
   const [closeOpen, setCloseOpen] = useState(false);
+  const [handoverOpen, setHandoverOpen] = useState(false);
   // Navigate first, end the room once the router has moved: ending first would re-render this route with no room
   // and redirect to /app (roomGone) over the exit the user chose.
   const leaveTo = (to: string, state?: unknown) => {
@@ -96,12 +100,22 @@ function HostRoom({ room }: { room: HostRoomState }) {
           if (!o) guard.reset();
         }}
         handInPlay={handInPlay(snap.view.room.phase)}
+        onHandover={
+          handoverCandidates(snap.view).length > 0
+            ? () => {
+                setCloseOpen(false);
+                guard.reset();
+                setHandoverOpen(true);
+              }
+            : null
+        }
         onClose={(mode) => {
           room.client.close(mode);
           setCloseOpen(false);
           guard.reset();
         }}
       />
+      <HandoverSheet open={handoverOpen} onOpenChange={setHandoverOpen} view={snap.view} host={room.client} leaveFirst />
     </>
   );
 }
@@ -110,8 +124,12 @@ export default function HostScreen() {
   const navigate = useNavigate();
   const session = useTableSession();
   const room = session.room?.role === 'host' ? session.room : null;
+  // Only a /host opened without a room (a reload) goes home with the notice. A room that was here and is gone now was
+  // left or handed over: that exit has its own way (it may still be loading the next screen while this one shows).
+  const had = useRef(false);
   useEffect(() => {
-    if (room === null) navigate('/app', { replace: true, state: { notice: 'roomGone' } });
+    if (room !== null) had.current = true;
+    else if (!had.current) navigate('/app', { replace: true, state: { notice: 'roomGone' } });
   }, [room, navigate]);
   return room === null ? null : <HostRoom room={room} />;
 }

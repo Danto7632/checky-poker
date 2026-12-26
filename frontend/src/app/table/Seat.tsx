@@ -47,6 +47,7 @@ import { secondsOf } from './useCountdown';
 
 const STATUS_KEY: Partial<Record<SeatVisualState, MessageKey>> = {
   waitingNext: 'seat.joinsNext',
+  waitingBB: 'seat.waitingBB',
   sittingOut: 'seat.sittingOut',
   reconnecting: 'seat.reconnecting',
   folded: 'seat.folded',
@@ -194,7 +195,9 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
   // Only the picture dims (AC-22 ④); the plate's text steps down a tone instead.
   const quiet = state === 'folded' || state === 'sittingOut';
   const dim = clsx('size-full transition-opacity duration-(--dur-base) ease-(--ease-out)', state === 'folded' && 'opacity-50', state === 'sittingOut' && 'opacity-60');
-  const mark = seatMark(state, { won: wonAmount !== null, backup, leaving, ai: occupant.bot?.engine === 'llm' && !dense }, inPlay);
+  const shown = seatMark(state, { won: wonAmount !== null, backup, leaving, ai: occupant.bot?.engine === 'llm' && !dense }, inPlay);
+  // My own wait for the big blind is a full sentence beside my seat (TableScreen): not twice, next to each other.
+  const mark = shown === 'waitingBB' && occupant.isMe ? null : shown;
   // The AI badge is an extra for wide screens and replaces nothing.
   const inPlate = mark !== null && mark !== 'ai';
   const token = isButton ? 'D' : isSB ? 'SB' : isBB ? 'BB' : null;
@@ -296,7 +299,10 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
                 {t('bot.removeAfterHand')}
               </span>
             ) : (
-              <span className="truncate">{t(STATUS_KEY[mark]!)}</span>
+              <span className="truncate" data-testid={mark === 'waitingBB' ? `T-01.waitingBb${seat}` : undefined}>
+                {/* The plate has room for a word or two; the seat's label says it in full. */}
+                {t(mark === 'waitingBB' ? 'seat.waitingBB.short' : STATUS_KEY[mark]!)}
+              </span>
             )}
           </span>
         ) : null}

@@ -62,7 +62,7 @@ export interface GameServices {
    */
   prewarm(): Promise<boolean>;
   /** A-SES-HOST. Rejects CheckyError E-ENG-INVALID-INIT for settings the friend room refuses (never sent by R-01). */
-  createHost(settings: RoomSettings, profile: LocalProfile, decider?: BotDecider): Promise<HostTableClient>;
+  createHost(settings: RoomSettings, profile: LocalProfile, decider?: BotDecider, opts?: { watch?: boolean }): Promise<HostTableClient>;
   /** A-SES-ARENA (I-18). Throws CheckyError E-ENG-INVALID-INIT for 0/1/7+ bots or a bad spec. */
   createArena(settings: RoomSettings, bots: BotSpec[], decider: BotDecider): ArenaTableClient;
   /** A new decider for one room (see the header): mock only in an E2E build with hooks.llm, else the real one. */
@@ -106,7 +106,7 @@ export function createGameServices(services: AppServices): GameServices {
     computeMetrics: (view) => computeMetricsAsync(view, 'display'),
     // Both are called before either is awaited, so the two Worker scripts are fetched in parallel.
     prewarm: () => Promise.all([prewarmPracticeHost(), prewarmMetrics()]).then(([host, metrics]) => host && metrics),
-    createHost: (settings, profile, decider) => createHostClient({ settings, profile, deps: sessionDeps(services, decider) }),
+    createHost: (settings, profile, decider, opts) => createHostClient({ settings, profile, deps: sessionDeps(services, decider), ...(opts?.watch ? { watch: true } : {}) }),
     createArena: (settings, bots, decider) => createArenaClient({ settings, bots, deps: sessionDeps(services, decider) }),
     createRoomDecider,
     ai: { keys, testConnection, models, looksLikeApiKey },

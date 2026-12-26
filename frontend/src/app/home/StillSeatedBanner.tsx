@@ -6,7 +6,7 @@
 // info Banner (role=status — read once when it appears), no close button: it states a condition and leaves with it.
 //   Back to the table (primary)  -> /join, which draws the SAME client (no new createGuestClient)
 //   Leave table (ghost)          -> T-01 Leave's path and rule: my cards live -> the leave.* dialog (Stay / Leave, the
-//                                   all-in line); queued -> cancelWait(); otherwise leave(); then session.end()
+//                                   all-in line); leave() (seated, waiting or watching); then session.end()
 //                                   (dispose once). A rejected leave() still ends (like T-01). Focus then goes to
 //                                   H-01's heading (`onLeft`), not to a button that is gone. The dialog is its own
 //                                   chunk (LeaveConfirm), fetched on that press; if it does not come, a toast says
@@ -47,11 +47,6 @@ function Seated({ client, onLeft }: { client: TableClient; onLeft: () => void })
       session.end();
       onLeft();
     };
-    if (view.me.status === 'WAITING_NEXT') {
-      client.cancelWait();
-      done();
-      return;
-    }
     void client
       .leave()
       .catch(() => undefined)

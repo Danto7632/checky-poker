@@ -23,7 +23,8 @@ import { Star } from 'lucide-react';
 import { Link } from 'react-router';
 import { replayFrames, type HandRecordV1, type ReplayFrame } from '@checky/engine/record';
 import type { HandCoaching, HandStore } from '@/storage';
-import { recordHeader } from '../history/format';
+import { MODE_KEY, recordHeader } from '../history/format';
+import { formatInt } from '../table/format';
 import { useI18n } from '../i18n/useT';
 import { outcomesFromRecord } from '../reveal/format';
 import { RevealPanel } from '../reveal/RevealPanel';
@@ -44,6 +45,12 @@ import { ReplayControls } from './ReplayControls';
 import { ReplayStage } from './ReplayStage';
 import type { ReviewServices } from './services';
 import { useReplay } from './useReplay';
+
+/** The phone title: "Hand #12 · Practice" (the date stays in the full title from 768 px). */
+function shortHeader(record: Parameters<typeof recordHeader>[0], t: Parameters<typeof recordHeader>[1], lang: Parameters<typeof recordHeader>[2]): string {
+  const mode = t(MODE_KEY[record.mode]);
+  return record.no === null ? mode : t('review.header.short', { no: formatInt(record.no, lang), mode });
+}
 
 async function isFavorite(hands: HandStore, id: string): Promise<boolean> {
   let cursor: string | undefined;
@@ -135,9 +142,14 @@ function Review({ record, frames }: { record: HandRecordV1; frames: ReplayFrame[
         <Link to="/history" className="inline-flex min-h-11 items-center px-1 text-small text-info underline" data-testid="V-02.back">
           {t('review.back')}
         </Link>
-        <h1 className="num min-w-0 flex-1 text-title-sm font-semibold" data-testid="V-02.header">
-          {recordHeader(record, t, lang)}
+        {/* Play comfort 6: below 768 px the title takes its own full-width row under back / star / share, and is short. */}
+        <h1 className="num min-w-0 flex-1 text-title-sm font-semibold max-md:order-last max-md:basis-full" data-testid="V-02.header">
+          <span className="max-md:hidden">{recordHeader(record, t, lang)}</span>
+          <span className="md:hidden" data-testid="V-02.headerShort">
+            {shortHeader(record, t, lang)}
+          </span>
         </h1>
+        <span className="flex-1 md:hidden" />
         {fav !== null ? (
           // An action-named button (the name says what a press does), so no aria-pressed: both read as "Remove from
           // favorites, pressed" (w5-r3-design-pre §12.1 ⑤). The filled star is the non-colour cue.

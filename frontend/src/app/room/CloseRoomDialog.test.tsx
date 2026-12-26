@@ -80,4 +80,14 @@ describe('CloseRoomDialog (R-08)', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it('ux37: "Hand over instead" only when somebody could take the room', () => {
+    const onHandover = vi.fn();
+    renderI18n(<CloseRoomDialog open onOpenChange={vi.fn()} handInPlay={false} onClose={vi.fn()} onHandover={onHandover} />);
+    fireEvent.click(screen.getByTestId('R-08.handover'));
+    expect(onHandover).toHaveBeenCalledTimes(1);
+    cleanup();
+    show(false);
+    expect(screen.queryByTestId('R-08.handover')).toBeNull();
+  });
 });

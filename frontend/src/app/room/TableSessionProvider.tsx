@@ -22,14 +22,19 @@ export interface TableSession {
   room: ActiveRoom | null;
   begin(room: ActiveRoom): void;
   end(): void;
+  /**
+   * Host handover: the old client is disposed without leave() (its seat moves with the room); next may be null.
+   * `from`: only while that client is still the session's (the next screen may have begun its own already).
+   */
+  handoff(next: ActiveRoom | null, from?: TableClient): void;
 }
 
 const TableSessionContext = createContext<TableSession | null>(null);
 
 /**
  * Ends a room that a new one replaces (H-01 "Play with friends" while still seated, another room's link on /join). A
- * guest who still holds a place in it gives that place up first, by the H-01 "Leave table" rule: seated -> leave(),
- * queued for the next hand -> cancelWait() (lead R2-L6, 3-3 review O-1). G.LEAVE frees the seat for the others — no
+ * guest who still holds a place in it gives that place up first, by the H-01 "Leave table" rule: leave() whether
+ * seated, waiting for a hand or watching (ux37: cancelWait is gone). G.LEAVE frees the seat for the others — no
  * "disconnected" seat the host waits on — and clears the stored reconnect, so a reload does not rejoin the old room.
  * Not for a guest with no view yet (still joining: nothing to give up, design-pre §4.2 replaces it at once), nor one
  * already gone (closed — a caller that called leave() itself, as /join does before joining — or failed). dispose()
@@ -39,8 +44,8 @@ const TableSessionContext = createContext<TableSession | null>(null);
 function retire(room: ActiveRoom): void {
   const { view, closed, conn } = room.client.getSnapshot();
   if (room.role === 'guest' && view !== null && closed === null && conn.stage !== 'closed' && conn.stage !== 'failed') {
-    if (view.me.status === 'WAITING_NEXT') room.client.cancelWait();
-    else if (view.me.seat !== null) void room.client.leave().catch(() => undefined);
+    // Seated, waiting for a hand or only watching: leave() tells the host, so no seat or watcher is left behind.
+    void room.client.leave().catch(() => undefined);
   }
   room.client.dispose();
 }
@@ -62,6 +67,14 @@ export function TableSessionProvider({ children }: { children: ReactNode }) {
     chatMemory(next.client);
     setRoom(next);
   }, []);
+  const handoff = useCallback((next: ActiveRoom | null, from?: TableClient) => {
+    const old = current.current;
+    if (from !== undefined && old?.client !== from) return;
+    current.current = next;
+    if (old !== null && old.client !== next?.client) old.client.dispose();
+    if (next !== null) chatMemory(next.client);
+    setRoom(next);
+  }, []);
   useEffect(
     () => () => {
       current.current?.client.dispose();
@@ -69,7 +82,7 @@ export function TableSessionProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
-  const value = useMemo(() => ({ room, begin, end }), [room, begin, end]);
+  const value = useMemo(() => ({ room, begin, end, handoff }), [room, begin, end, handoff]);
   return <TableSessionContext.Provider value={value}>{children}</TableSessionContext.Provider>;
 }
 

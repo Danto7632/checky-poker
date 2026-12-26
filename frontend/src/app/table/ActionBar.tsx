@@ -15,6 +15,7 @@ import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { Kbd } from '../ui/Kbd';
 import { BetSizer } from './BetSizer';
+import { FoldFreeDialog } from './FoldFreeDialog';
 import { useChipFormat } from './chips';
 import { separateAllIn, sizerRange, type TurnClock } from './format';
 import { secondsOf, useCountdown } from './useCountdown';
@@ -82,10 +83,13 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, onAct }:
       () => setPending(null),
     );
   };
-  const fold = () => legal.fold && send({ seat, type: 'fold' });
+  // Play comfort 8: a fold while checking is free (button or shortcut) asks first; the dialog's Fold anyway sends it.
+  const [askFold, setAskFold] = useState(false);
+  const foldNow = () => legal.fold && send({ seat, type: 'fold' });
+  const fold = () => (legal.check && legal.fold ? !busy && setAskFold(true) : foldNow());
   const checkOrCall = () => (legal.check ? send({ seat, type: 'check' }) : legal.call ? send({ seat, type: 'call' }) : undefined);
   const openSizer = () => range !== null && setSizing(true);
-  useActionShortcuts(!sizing, { fold, call: checkOrCall, raise: openSizer });
+  useActionShortcuts(!sizing && !askFold, { fold, call: checkOrCall, raise: openSizer });
   const foldKey = useKeyHint('fold');
   const callKey = useKeyHint('call');
   const raiseKey = useKeyHint('raise');
@@ -106,6 +110,7 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, onAct }:
   );
   return (
     <div ref={bar} className="motion-turn flex flex-col gap-2 border-t-2 border-primary bg-surface px-3 pt-3 pb-[max(var(--s-3),env(safe-area-inset-bottom))] md:px-6" data-testid="T-01.actionBar" data-motion="move">
+      <FoldFreeDialog open={askFold} onOpenChange={setAskFold} onCheck={() => send({ seat, type: 'check' })} onFold={foldNow} />
       {errorText ? <Banner tone="critical" testId="T-01.actError">{errorText}</Banner> : null}
       {sizing && range ? (
         <BetSizer legal={legal} range={range} seat={seat} pot={pot} myBet={myBet} bb={bb} busy={busy} onAct={send} onBack={() => setSizing(false)} head={turnText} facts={facts} />

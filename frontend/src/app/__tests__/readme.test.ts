@@ -45,7 +45,7 @@ describe('frontend/README.md', () => {
     const limits = readme.slice(readme.indexOf('## Honest limits')).replace(/\s+/g, ' '); // lines wrap in the file
     expect(limits).toContain("AI bots' cards can show up in the host's developer tools");
     expect(limits).toContain('A determined host could find other players\' cards');
-    expect(limits).toContain('If the host leaves, the room ends');
+    expect(limits).toContain('If the host leaves without handing the room over, the room ends');
     expect(limits).toContain('relays the encrypted game data through Cloudflare when it can');
     expect(limits).toContain('diagnostics');
   });

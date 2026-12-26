@@ -59,13 +59,13 @@ describe('TableSessionProvider', () => {
     expect(guest.calls.map((c) => c.method).filter((m) => m === 'leave' || m === 'dispose')).toEqual(['leave', 'dispose']);
   });
 
-  it('begin() over a guest queued for the next hand: cancelWait() then dispose(), no leave() (the H-01 Leave rule)', () => {
+  it('begin() over a guest queued for the next hand: leave() then dispose() (ux37: cancelWait is gone)', () => {
     const { session } = mount();
     const queued = createFakeClient('waiting-next');
     expect(queued.getSnapshot().view?.me.status).toBe('WAITING_NEXT');
     act(() => session().begin({ role: 'guest', client: queued, code: 'K7M2Q9XRT4' }));
     act(() => session().begin({ role: 'host', client: createFakeClient('waiting'), settings: SETTINGS }));
-    expect(queued.calls.map((c) => c.method).filter((m) => m === 'leave' || m === 'cancelWait' || m === 'dispose')).toEqual(['cancelWait', 'dispose']);
+    expect(queued.calls.map((c) => c.method).filter((m) => m === 'leave' || m === 'cancelWait' || m === 'dispose')).toEqual(['leave', 'dispose']);
   });
 
   it('begin() over a guest still joining (no view): dispose() only — nothing to give up (design-pre 4.2)', () => {
@@ -95,5 +95,20 @@ describe('TableSessionProvider', () => {
     act(() => session().begin({ role: 'host', client: c, settings: SETTINGS }));
     unmount();
     expect(disposed(c)).toBe(1);
+  });
+
+  it('handoff() (host handover): the old guest is disposed without leave(), the new host client stays live', () => {
+    const { session } = mount();
+    const guest = createFakeClient('my-turn');
+    const host = createFakeClient('waiting');
+    act(() => session().begin({ role: 'guest', client: guest, code: 'ABC' }));
+    act(() => session().handoff({ role: 'host', client: host, settings: SETTINGS }));
+    expect(guest.calls.filter((x) => x.method === 'leave')).toHaveLength(0);
+    expect(disposed(guest)).toBe(1);
+    expect(disposed(host)).toBe(0);
+    expect(session().room?.client).toBe(host);
+    act(() => session().handoff(null));
+    expect(disposed(host)).toBe(1);
+    expect(session().room).toBeNull();
   });
 });

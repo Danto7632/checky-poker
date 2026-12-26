@@ -14,7 +14,7 @@
 // icon and loses its word (it stays in the accessible name).
 // No refill button (R0-L25).
 import { ArrowLeft, Menu, MessageCircle } from 'lucide-react';
-import type { PlayerView } from '@checky/engine/protocol';
+import type { PlayerView, SpectatorCards, WatcherView } from '@checky/engine/protocol';
 import { SoundButton } from '../audio/SoundButton';
 import { useI18n } from '../i18n/useT';
 import { Button } from '../ui/Button';
@@ -24,6 +24,7 @@ import { UnitButton } from './chips';
 import { formatChips, mustRefill } from './format';
 import { PauseControl } from './PauseControl';
 import { useTableActions } from './TableActionsContext';
+import { WatchersChip } from './WatchersChip';
 
 export type HudConnection = 'connected' | 'reconnecting' | 'opening';
 
@@ -39,6 +40,8 @@ export interface HudFriend {
   connection: HudConnection;
   /** < 1024: the chat bottom sheet. */
   chat: { unread: number; onOpen: () => void };
+  /** ux37: who watches, and what the room shows them of the cards (the chip and its plain sentence). */
+  watchers?: { list: readonly WatcherView[]; cards: SpectatorCards };
 }
 
 const CHIP = 'num truncate rounded-pill border border-border px-3 py-1 text-small text-muted-foreground max-xs:px-1.5';
@@ -65,7 +68,7 @@ export function TableHud({ view, onOpenMenu, friend = null }: { view: PlayerView
           {wide ? room : `${sb}/${bb}`}
         </button>
       )}
-      <div className="flex items-center gap-1 md:gap-2">
+      <div className="flex shrink-0 items-center md:gap-2">
         {friend === null ? (
           <PauseControl paused={view.room.paused} phase={view.room.phase} mustRefill={mustRefill(view)} onPause={actions.pause} onResume={actions.resume} />
         ) : (
@@ -74,6 +77,7 @@ export function TableHud({ view, onOpenMenu, friend = null }: { view: PlayerView
               <span aria-hidden="true" className={`size-2 rounded-pill ${DOT[friend.connection].dot}`} />
               <span className="sr-only md:not-sr-only">{t(DOT[friend.connection].key)}</span>
             </span>
+            {friend.watchers !== undefined && (friend.watchers.list.length > 0 || friend.watchers.cards !== 'hidden') ? <WatchersChip list={friend.watchers.list} cards={friend.watchers.cards} /> : null}
             <span className="relative lg:hidden">
               <IconButton
                 label={unread > 0 ? t('table.chat.openNew', { n: new Intl.NumberFormat(lang).format(unread) }) : t('table.chat.open')}

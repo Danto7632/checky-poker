@@ -25,7 +25,7 @@ describe('ConnectStepper', () => {
     renderI18n(<ConnectStepper step={step} />);
     expect(states()).toEqual(expected);
     expect(items().filter((li) => li.getAttribute('aria-current') === 'step')).toHaveLength(1);
-    expect(items().map((li) => li.textContent)).toEqual(['Finding the room', 'Connecting to the host', 'Taking a seat']);
+    expect(items().map((li) => li.textContent)).toEqual(['Finding the room', 'Connecting to the host', 'Joining the table']);
   });
 
   it('never shows the reserved "Trying another route" step (TURN has no step of its own, U-R1-7) — en and ja', () => {
@@ -34,7 +34,7 @@ describe('ConnectStepper', () => {
     cleanup();
     renderI18n(<JoiningScreen step="connect" display="K7M2Q-9XRT4" onCancel={vi.fn()} />, 'ja');
     expect(screen.queryByText('別の経路を試しています')).toBeNull();
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['ルームを探しています', 'ホストに接続しています', '席を確保しています']);
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['ルームを探しています', 'ホストに接続しています', 'テーブルに参加しています']);
   });
 
   it('the screen shows the code in XXXXX-XXXXX form and Cancel', () => {

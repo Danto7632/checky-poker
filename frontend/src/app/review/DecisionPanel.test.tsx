@@ -160,6 +160,9 @@ describe('V-02 screen', () => {
     await act(async () => undefined);
     expect(compute.mock.calls.map((c) => c[1])).toEqual([mine[0]!.i, mine[1]!.i]);
     expect(screen.getByTestId('V-02.header').textContent).toMatch(/^Hand #\d+ · Practice · /);
+    // Play comfort 6: the phone title is short (no date) and its row is full width.
+    expect(screen.getByTestId('V-02.headerShort').textContent).toMatch(/^Hand #\d+ · Practice$/);
+    expect(screen.getByTestId('V-02.header').className).toContain('max-md:basis-full');
     expect(screen.getByTestId('V-02.share')).toBeTruthy();
   });
 

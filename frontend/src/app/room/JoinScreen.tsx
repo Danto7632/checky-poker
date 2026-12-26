@@ -46,6 +46,7 @@ import { rejectVariant } from './reject-variant';
 import { decideJoin } from './join-request';
 import { RoomClosedSummary } from './RoomClosedSummary';
 import { useTableSession, type ActiveRoom } from './TableSessionProvider';
+import { useHandoverSwitch } from './useHandoverSwitch';
 import { useGameServices } from './useGameServices';
 
 type GuestRoom = Extract<ActiveRoom, { role: 'guest' }>;
@@ -99,6 +100,7 @@ function GuestRoomView({ room, game, covered }: { room: GuestRoom; game: GameSer
   const session = useTableSession();
   const { profile } = useServices();
   const snap = useTableClient(room.client);
+  useHandoverSwitch(snap.handover);
   const { stages, step } = useStageTimes(room.client, snap);
   const leaveTo = (to: string, state?: unknown) => {
     void Promise.resolve(navigate(to, { replace: true, state })).then(session.end);
@@ -150,7 +152,7 @@ function GuestRoomView({ room, game, covered }: { room: GuestRoom; game: GameSer
         host: null,
         onCloseRoom: () => undefined,
         onCancelWait: () => {
-          room.client.cancelWait();
+          void room.client.leave().catch(() => undefined);
           leaveTo('/app');
         },
       }}
@@ -244,7 +246,7 @@ export default function JoinScreen() {
           setPending(null);
           const old = live!.client;
           if (action.via === 'cancelWait') {
-            // Queued: begin() gives the place up (cancelWait) as it replaces the client — TableSessionProvider retire().
+            // Not dealt in: begin() gives the place up (leave) as it replaces the client — TableSessionProvider retire().
             join(raw);
           } else {
             // T-01 / R-06 Leave: leave() resolves by contract; a rejection (transport gone) still moves on.

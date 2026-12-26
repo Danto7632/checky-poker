@@ -20,6 +20,7 @@ import type { InviteInfo } from '@/session';
 import type { Ack } from '@/session';
 import { useT } from '../i18n/useT';
 import { Button } from '../ui/Button';
+import { QrCode } from '../ui/QrCode';
 import { Skeleton } from '../ui/Skeleton';
 import { showToast } from '../ui/Toast';
 import { COPIED_MS, copyText } from './copy';
@@ -130,6 +131,15 @@ export function InviteCard({ invite, compact, canStart, onStart, onAddBot }: Inv
               </Button>
             ) : null}
           </div>
+          {/* A QR code for phones to join by camera: from 640 px only, so the phone layout keeps its height. */}
+          {compact ? null : (
+            <div className="hidden items-center gap-3 sm:flex" data-testid="R-02.qr">
+              <QrCode text={invite.link} label={t('qr.scan')} className="w-32" />
+              <span aria-hidden="true" className="text-small text-muted-foreground">
+                {t('qr.scan')}
+              </span>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-col">
               <span className="text-small text-muted-foreground">{t('invite.code')}</span>

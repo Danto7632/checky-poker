@@ -53,7 +53,7 @@ describe('AppHome', () => {
     await act(async () => fireEvent.click(open));
     await screen.findByText('host screen');
     // The third argument is the room's own decider (3-3 AC-12, one per room).
-    expect(mocks.createHost).toHaveBeenCalledWith(expect.objectContaining({ seatCount: 6, sb: 50, bb: 100, startStack: 10000, turnSeconds: 30 }), expect.objectContaining({ nickname: 'Mina' }), expect.objectContaining({ setCap: expect.any(Function) }));
+    expect(mocks.createHost).toHaveBeenCalledWith(expect.objectContaining({ seatCount: 6, sb: 50, bb: 100, startStack: 10000, turnSeconds: 30 }), expect.objectContaining({ nickname: 'Mina' }), expect.objectContaining({ setCap: expect.any(Function) }), { watch: false });
     expect(h.router.state.location.pathname).toBe('/host');
     expect((await h.storage.settings.get()).lastRoomSettings).toMatchObject({ seatCount: 6 });
   });
@@ -233,12 +233,12 @@ describe('AC-20 "Back to the table" (H-01)', () => {
     await waitFor(() => expect(screen.queryByTestId('H-01.stillSeated')).toBeNull());
   });
 
-  it('Leave while queued for the next hand: cancelWait(), no leave()', async () => {
+  // ux37: the waiting list is gone (cancelWait removed); a seat dealt in from the next hand leaves like any seat.
+  it('Leave while dealt in from the next hand: leave() + dispose once', async () => {
     const client = createFakeClient('waiting-next');
     renderRoutes(seatedRoutes(client), '/app');
     await act(async () => fireEvent.click(await screen.findByTestId('H-01.leaveTable')));
-    expect(count(client, 'cancelWait')).toBe(1);
-    expect(count(client, 'leave')).toBe(0);
+    expect(count(client, 'leave')).toBe(1);
     expect(count(client, 'dispose')).toBe(1);
   });
 

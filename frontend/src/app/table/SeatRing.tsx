@@ -107,7 +107,7 @@ export function SeatRing({ view, phase, muted = null, bots = NO_BOTS }: { view: 
               </>
             ) : null}
             {s.occupant === null ? (
-              <SeatEmpty seat={s.seat} />
+              <SeatEmpty seat={s.seat} canSit={room.seatsOpen === true && me.seat === null} canAdd={room.seatsOpen !== false} />
             ) : (
               <Seat
                 seat={s.seat}

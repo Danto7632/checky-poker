@@ -10,7 +10,7 @@ import { liveClient, patchView, withView, type LiveClient } from '../testing/tab
 import { parseMs } from '../ui/motion';
 import { TableScreen } from './TableScreen';
 
-vi.mock('../audio/sounds', () => ({ playEffect: vi.fn() }));
+vi.mock('../audio/sounds', () => ({ playEffect: vi.fn(), playTurnChime: vi.fn() }));
 
 interface Played {
   el: HTMLElement;

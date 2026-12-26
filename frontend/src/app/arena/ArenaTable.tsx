@@ -35,6 +35,7 @@ import { TableLoading } from '../table/TableLoading';
 import { TableMotion } from '../table/TableMotion';
 import { useActionShortcuts } from '../table/useShortcuts';
 import { useTableClient } from '../table/useTableClient';
+import { useWakeLock } from '../table/usePlayComfort';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { ErrorState } from '../ui/ErrorState';
@@ -134,6 +135,8 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
   const navigate = useNavigate();
   const snap = useTableClient(client);
   const view = snap.view;
+  // Play comfort 2: the screen stays on while the bots play.
+  useWakeLock(view !== null && (view.room.phase === 'IN_HAND' || view.room.phase === 'BETWEEN_HANDS'));
   const wide = useMinWidth(1024);
   const refilled = useRefilled(view);
   const { away, announce } = useAway(view);
@@ -237,7 +240,7 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
             {wide ? null : <div className="flex max-h-80 w-full flex-col overflow-hidden rounded-md bg-surface">{feed}</div>}
           </>
         }
-        actionBar={<SpectatorBar view={view} away={away} onPause={() => client.pause()} onResume={() => client.resume()} onLeave={onLeave} />}
+        actionBar={<SpectatorBar view={view} away={away} onPause={() => client.pause()} onResume={() => client.resume()} onLeave={onLeave} onDealNow={() => client.dealNow()} />}
       />
       <TableAnnouncer view={view} myTurn={null} />
       {share.layer}

@@ -20,7 +20,8 @@ import type { RoomSettings } from '@checky/engine/protocol';
 import { flags } from '@/config';
 import { loadGameServices } from '../composition';
 import { useT } from '../i18n/useT';
-import type { CreateRoomSheetProps } from '../room/CreateRoomSheet';
+import { BIG_SCREEN_KEY } from '../room/big-screen';
+import type { CreateRoomSheetProps, OpenRoomOptions } from '../room/CreateRoomSheet';
 import { loadCreateRoomSheet } from '../room/load';
 import { useTableSession } from '../room/TableSessionProvider';
 import { useServices } from '../shell/ServicesProvider';
@@ -102,15 +103,22 @@ export function AppHome() {
     };
   }, []);
 
-  const openRoom = async (settings: RoomSettings) => {
+  const openRoom = async (settings: RoomSettings, opts: OpenRoomOptions = { watch: false }) => {
     if (!profile) return;
     setOpenError(null);
+    // Big screen (ux37 item 12): the host view reads this flag to draw the watch-only layout for this tab.
+    try {
+      if (opts.watch) sessionStorage.setItem(BIG_SCREEN_KEY, '1');
+      else sessionStorage.removeItem(BIG_SCREEN_KEY);
+    } catch {
+      // storage blocked: the room still opens, drawn as a normal table
+    }
     try {
       const game = await loadGameServices(services);
       if (!mounted.current) return; // the user left: make no room
       // One decider per room (A-AI-BOT.lifetime): the host's AI bots, usage and cap belong to this room.
       const decider = game.createRoomDecider();
-      const client = await game.createHost(settings, { ...profile }, decider);
+      const client = await game.createHost(settings, { ...profile }, decider, { watch: opts.watch });
       if (!mounted.current) {
         client.dispose(); // the user left while the room was being made: no session owns it, so end it here
         return;

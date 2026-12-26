@@ -346,11 +346,14 @@ describe('closing after this hand, the guest waiting for the next hand (AC-8, US
     expect(screen.getByTestId('T-01.pot')).toBeTruthy();
   });
 
-  it('WAITING_NEXT: "You\'ll join from the next hand." + Cancel -> onCancelWait', () => {
-    const { onCancelWait } = show(createFakeClient('waiting-next'), 'guest');
+  it('WAITING_NEXT: "You\'ll join from the next hand." + Cancel -> back to watching (ux37 standUp, not leave)', () => {
+    const { onCancelWait, count } = show(createFakeClient('waiting-next'), 'guest');
     expect(screen.getByTestId('T-01.waitingNext').textContent).toContain("You'll join from the next hand.");
     fireEvent.click(screen.getByTestId('T-01.cancelWait'));
-    expect(onCancelWait).toHaveBeenCalledTimes(1);
+    // Not dealt in: nothing folds, so no question — straight back to watching.
+    expect(screen.queryByTestId('T-05.standUpConfirm')).toBeNull();
+    expect(count('standUp')).toBe(1);
+    expect(onCancelWait).not.toHaveBeenCalled();
   });
 });
 

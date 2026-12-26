@@ -34,8 +34,8 @@ export function decideJoin(current: { code: string; snap: ClientSnapshot } | nul
   if (next === current.code) return { kind: 'ignore' };
   if (snap.view === null) return { kind: 'join' };
   if (snap.conn.stage === 'host_lost') return { kind: 'leave', via: 'leave' };
-  // Queued for the next hand: not dealt in, nothing to lose — T-01's Cancel (cancelWait), no question.
-  if (snap.view.me.status === 'WAITING_NEXT') return { kind: 'leave', via: 'cancelWait' };
+  // Watching or waiting for a hand: not dealt in, nothing to lose — no question (retire() sends the leave).
+  if (snap.view.me.seat === null || snap.view.me.status === 'WAITING_NEXT' || snap.view.me.status === 'WAITING_BB') return { kind: 'leave', via: 'cancelWait' };
   if (inLiveHand(snap.view)) return { kind: 'confirm' };
   return { kind: 'leave', via: 'leave' };
 }

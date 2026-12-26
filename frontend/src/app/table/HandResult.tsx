@@ -5,9 +5,14 @@
 // ResultRows is the same block from plain values, so a hand record's last replay frame (V-02, SH-02) shows exactly the
 // live rows with the same keys (w5-r3-design-pre §7.3): the record has no best5, so its rank parts come from the
 // engine's rankDetail instead (format.rankPartsFromDetail) — the sentence is built by the same useRankSentence.
+// Phones (play comfort 5): below 768 px the live panel is compact — the first pot's line only, the rest behind a
+// chevron (aria-expanded) — so the reveal sheet stays short and does not cover my seat plate and cards.
+import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { PlayerView, ShowdownEntry } from '@checky/engine/protocol';
 import { useI18n, type MessageKey } from '../i18n/useT';
 import { Badge } from '../ui/Badge';
+import { IconButton } from '../ui/IconButton';
 import { useChipFormat } from './chips';
 import { rankParts, rankVarKeys, type RankParts } from './format';
 
@@ -39,14 +44,24 @@ export interface ResultRowsProps {
   rankOf: (seat: number) => string | null;
   /** Test-id screen prefix: 'T-02' on the table, 'V-02' in a replay. */
   screen: 'T-02' | 'V-02';
+  /** Phone-compact: details behind a chevron below 768 px (the live table only). */
+  compact?: boolean;
 }
 
-export function ResultRows({ pots, returned, showdown, people, nameOf, rankOf, screen }: ResultRowsProps) {
+export function ResultRows({ pots, returned, showdown, people, nameOf, rankOf, screen, compact = false }: ResultRowsProps) {
   const { t } = useI18n();
   const chips = useChipFormat();
   const sep = t('common.listSep');
+  const [open, setOpen] = useState(false);
+  // Rows after the first pot's line: hidden on phones until the chevron opens them.
+  const more = compact && !open ? 'max-md:hidden' : '';
   return (
-    <section className="motion-fade-in-base flex w-full max-w-sm flex-col gap-2 rounded-lg bg-raised/95 p-4 text-small shadow-e2" data-testid={`${screen}.result`}>
+    <section className={`motion-fade-in-base relative flex w-full max-w-sm flex-col gap-2 rounded-lg bg-raised/95 p-4 text-small shadow-e2 ${compact ? 'max-md:gap-1 max-md:py-2 max-md:pr-12' : ''}`} data-testid={`${screen}.result`} data-compact={compact && !open}>
+      {compact ? (
+        <span className="absolute top-0 right-0 md:hidden">
+          <IconButton label={t('result.details')} icon={<ChevronDown width={20} height={20} className={open ? 'rotate-180' : ''} />} aria-expanded={open} onClick={() => setOpen(!open)} data-testid="T-02.resultMore" />
+        </span>
+      ) : null}
       {pots.map((pot, i) => {
         const split = pot.winners.length > 1;
         const winners = pot.winners
@@ -54,21 +69,21 @@ export function ResultRows({ pots, returned, showdown, people, nameOf, rankOf, s
           .join(sep);
         const ranks = pot.winners.map(rankOf).filter((r): r is string => r !== null);
         return (
-          <div key={i} className="flex flex-col gap-0.5" data-testid={`${screen}.pot${i}`}>
+          <div key={i} className={`flex flex-col gap-0.5 ${i > 0 ? more : ''}`} data-testid={`${screen}.pot${i}`}>
             <p className="num flex flex-wrap items-center gap-2 font-semibold text-foreground">
               {t(pot.kind === 'main' ? 'result.main' : 'result.side', { n: chips.format(pot.amount), winners })}
               {split ? <Badge tone="info">{t('result.split')}</Badge> : null}
             </p>
-            {ranks.length > 0 ? <p className="text-muted-foreground">{[...new Set(ranks.map((rank) => t('result.handRank', { rank })))].join(sep)}</p> : null}
+            {ranks.length > 0 ? <p className={`text-muted-foreground ${more}`}>{[...new Set(ranks.map((rank) => t('result.handRank', { rank })))].join(sep)}</p> : null}
           </div>
         );
       })}
       {returned.map((r) => (
-        <p key={`r${r.seat}`} className="num text-muted-foreground" data-testid={`${screen}.returned${r.seat}`}>
+        <p key={`r${r.seat}`} className={`num text-muted-foreground ${more}`} data-testid={`${screen}.returned${r.seat}`}>
           {t('result.returned', { n: chips.format(r.amount), name: nameOf(r.seat) })}
         </p>
       ))}
-      {showdown || !people ? null : <p className="text-muted-foreground">{t('result.noShowdown')}</p>}
+      {showdown || !people ? null : <p className={`text-muted-foreground ${more}`}>{t('result.noShowdown')}</p>}
     </section>
   );
 }
@@ -83,5 +98,5 @@ export function HandResult({ view }: { view: PlayerView }) {
     return entry === undefined ? null : rankText(entry);
   };
   const people = view.seats.some((s) => s.occupant !== null && s.occupant.kind !== 'bot');
-  return <ResultRows pots={result.pots} returned={result.returned} showdown={result.showdown.length > 0} people={people} nameOf={nameOf} rankOf={rankOf} screen="T-02" />;
+  return <ResultRows pots={result.pots} returned={result.returned} showdown={result.showdown.length > 0} people={people} nameOf={nameOf} rankOf={rankOf} screen="T-02" compact />;
 }

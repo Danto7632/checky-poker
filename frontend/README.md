@@ -119,9 +119,9 @@ These are the same facts the in-app help says:
 1. **AI bots' cards can show up in the host's developer tools.** The host's browser sends each AI bot's cards to the AI
    provider, so a host watching the network tab can see them.
 2. **A determined host could find other players' cards.** Messages for other players pass through the host's browser
-   as bytes it does not interpret, and other players never receive your cards, but a host using developer-tools
+   as bytes it does not interpret, and the people you play against never receive your cards, but a host using developer-tools
    breakpoints or the worker debugger could still look. Play with people you trust.
-3. **If the host leaves, the room ends.** When the host closes the tab or is disconnected for more than 30 seconds, the
+3. **If the host leaves without handing the room over, the room ends.** When the host closes the tab or is disconnected for more than 30 seconds, the
    hand in progress is cancelled for everyone. On phones, closing the tab may not ask for confirmation first.
 4. **Some networks block direct connections.** On those, Checky Poker relays the encrypted game data through
    Cloudflare when it can; if that relay isn't available either, it can't connect there. The failure screen explains

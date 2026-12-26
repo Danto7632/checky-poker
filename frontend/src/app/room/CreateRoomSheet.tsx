@@ -6,8 +6,10 @@
 // (or a value the sheet does not offer) falls back to the default, so this sheet never sends null (AF-01).
 // Open room = loading "Opening…" until onOpen settles; the caller creates the host client and moves to /host.
 // Live odds start off in a friend room (DV27); the host turns them on from the table menu.
+// Modes (ux37): Game Normal / Tournament (+ minutes per blind level), what watchers see of the cards (default Live
+// for a tournament, After each hand otherwise, until the host picks one), and "Open on a big screen" (host watches).
 import { useEffect, useState } from 'react';
-import type { RoomSettings } from '@checky/engine/protocol';
+import { TOURNAMENT_MINUTES, type RoomSettings, type SpectatorCards, type TournamentMinutes } from '@checky/engine/protocol';
 import { defaults } from '@/config';
 import { useI18n } from '../i18n/useT';
 import { formatChips } from '../table/format';
@@ -15,19 +17,41 @@ import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { Segmented } from '../ui/Segmented';
 import { Sheet } from '../ui/Sheet';
+import { Toggle } from '../ui/Toggle';
 import { BLIND_PRESETS } from './presets';
-
 
 interface Choice {
   seats: number;
   blinds: number; // index into BLIND_PRESETS
   stackBb: number; // DV3 option
   turn: number; // DV4.friend option
+  tournament: boolean;
+  minutes: TournamentMinutes;
+  /** null = the default for the game (live for a tournament, after each hand otherwise). */
+  spectator: SpectatorCards | null;
+}
+
+const DEFAULT_MINUTES: TournamentMinutes = 5;
+const SPECTATOR_OPTIONS: readonly SpectatorCards[] = ['live', 'after', 'hidden'];
+const SPECTATOR_TEST_IDS: Record<SpectatorCards, string> = { live: 'R-01.watchLive', after: 'R-01.watchAfter', hidden: 'R-01.watchHidden' };
+const isMinutes = (m: unknown): m is TournamentMinutes => (TOURNAMENT_MINUTES as readonly unknown[]).includes(m);
+
+/** What watchers see when the host has not picked: live cards for a tournament, after each hand for a normal game. */
+export function spectatorFor(choice: Pick<Choice, 'tournament' | 'spectator'>): SpectatorCards {
+  return choice.spectator ?? (choice.tournament ? 'live' : 'after');
 }
 
 function defaultChoice(): Choice {
   const blinds = BLIND_PRESETS.findIndex(([sb, bb]) => sb === defaults.DV2.sb && bb === defaults.DV2.bb);
-  return { seats: defaults.DV1.default, blinds: Math.max(0, blinds), stackBb: defaults.DV3.defaultBb, turn: defaults.DV4.friend.default };
+  return {
+    seats: defaults.DV1.default,
+    blinds: Math.max(0, blinds),
+    stackBb: defaults.DV3.defaultBb,
+    turn: defaults.DV4.friend.default,
+    tournament: false,
+    minutes: DEFAULT_MINUTES,
+    spectator: null,
+  };
 }
 
 /** The sheet's choice for a prefill; every value the sheet cannot show falls back to its default. */
@@ -42,6 +66,9 @@ export function choiceFrom(prefill: RoomSettings | null): Choice {
     blinds: blinds < 0 ? d.blinds : blinds,
     stackBb: (defaults.DV3.bbOptions as readonly number[]).includes(stackBb) ? stackBb : d.stackBb,
     turn: turn !== null && (defaults.DV4.friend.options as readonly number[]).includes(turn) ? turn : d.turn,
+    tournament: isMinutes(prefill.tournamentMinutes),
+    minutes: isMinutes(prefill.tournamentMinutes) ? prefill.tournamentMinutes : d.minutes,
+    spectator: prefill.spectatorCards !== undefined && SPECTATOR_OPTIONS.includes(prefill.spectatorCards) ? prefill.spectatorCards : null,
   };
 }
 
@@ -59,7 +86,14 @@ export function settingsFrom(choice: Choice): RoomSettings {
     turnSeconds: turn,
     liveEquity: defaults.DV27.friend,
     botChatter: true,
+    spectatorCards: spectatorFor(choice),
+    ...(choice.tournament ? { tournamentMinutes: choice.minutes } : {}),
   };
+}
+
+export interface OpenRoomOptions {
+  /** Open on a big screen: the host only watches (HostOptions.watch). */
+  watch: boolean;
 }
 
 export interface CreateRoomSheetProps {
@@ -68,7 +102,7 @@ export interface CreateRoomSheetProps {
   /** "Same settings" values, or null for the defaults. */
   prefill: RoomSettings | null;
   /** Creates the room; the sheet shows "Opening…" until it settles. */
-  onOpen: (settings: RoomSettings) => Promise<void>;
+  onOpen: (settings: RoomSettings, opts: OpenRoomOptions) => Promise<void>;
   /** Shown above the buttons when opening failed before a room existed. */
   error: string | null;
 }
@@ -77,6 +111,7 @@ export function CreateRoomSheet({ open, onOpenChange, prefill, onOpen, error }: 
   const { t, lang } = useI18n();
   const [choice, setChoice] = useState(() => choiceFrom(prefill));
   const [busy, setBusy] = useState(false);
+  const [bigScreen, setBigScreen] = useState(false);
   useEffect(() => {
     if (open) setChoice(choiceFrom(prefill));
   }, [open, prefill]);
@@ -86,7 +121,7 @@ export function CreateRoomSheet({ open, onOpenChange, prefill, onOpen, error }: 
   const submit = () => {
     if (busy) return;
     setBusy(true);
-    void onOpen(settingsFrom(choice)).finally(() => setBusy(false));
+    void onOpen(settingsFrom(choice), { watch: bigScreen }).finally(() => setBusy(false));
   };
   return (
     <Sheet open={open} onOpenChange={(o) => !busy && onOpenChange(o)} title={t('create.title')} closeLabel={t('common.close')} testId="R-01.sheet" variant="modal">
@@ -95,6 +130,34 @@ export function CreateRoomSheet({ open, onOpenChange, prefill, onOpen, error }: 
           <p className="text-small text-muted-foreground" data-testid="R-01.same">
             {t('create.same')}
           </p>
+        ) : null}
+        <div className="flex flex-col gap-1">
+          <Segmented
+            label={t('create.game')}
+            value={choice.tournament ? 'tournament' : 'normal'}
+            onChange={(v) => set({ tournament: v === 'tournament' })}
+            options={[
+              { value: 'normal', label: t('create.game.normal'), testId: 'R-01.gameNormal' },
+              { value: 'tournament', label: t('create.game.tournament'), testId: 'R-01.gameTournament' },
+            ]}
+          />
+          {choice.tournament ? <p className="text-small text-muted-foreground">{t('create.game.help')}</p> : null}
+        </div>
+        {choice.tournament ? (
+          <Segmented
+            label={t('create.levelMinutes')}
+            value={String(choice.minutes)}
+            onChange={(v) => {
+              const m = Number(v);
+              if (isMinutes(m)) set({ minutes: m });
+            }}
+            options={TOURNAMENT_MINUTES.map((m) => ({
+              value: String(m),
+              label: t('create.levelMinutes.opt', { m: n(m) }),
+              srLabel: t('create.levelMinutes.opt.sr', { m: n(m) }),
+              testId: `R-01.level${m}`,
+            }))}
+          />
         ) : null}
         <div className="flex flex-col gap-1">
           <Segmented
@@ -135,6 +198,22 @@ export function CreateRoomSheet({ open, onOpenChange, prefill, onOpen, error }: 
             srLabel: t('create.turn.opt.sr', { s: n(s) }),
             testId: `R-01.turn${s}`,
           }))}
+        />
+        <Segmented
+          label={t('create.spectator')}
+          value={spectatorFor(choice)}
+          onChange={(v) => {
+            const c = SPECTATOR_OPTIONS.find((o) => o === v);
+            if (c) set({ spectator: c });
+          }}
+          options={SPECTATOR_OPTIONS.map((o) => ({ value: o, label: t(`create.spectator.${o}`), testId: SPECTATOR_TEST_IDS[o] }))}
+        />
+        <Toggle
+          label={t('create.bigScreen')}
+          description={t('create.bigScreen.help')}
+          checked={bigScreen}
+          onCheckedChange={setBigScreen}
+          testId="R-01.bigScreen"
         />
         <Banner tone="info">{t('create.keepOpen')}</Banner>
         {error !== null ? (

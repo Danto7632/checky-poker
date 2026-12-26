@@ -1,7 +1,7 @@
 // The < 1024 reveal sheet (ui-spec T-02: "bottom sheet, half open", components 5.1). It covers my area and the bottom slot, so its
 // top block takes the hand result and the slot's next step (countdown or pause pill, or the T-06 / sit-out card) —
 // the slot renders that content INTO `topRef` through a portal while the sheet is up, so it exists in one place
-// only — and the RevealPanel follows. Half height (45dvh, the scroll is inside).
+// only — and the RevealPanel follows. Half height (38dvh, the scroll is inside).
 // Not modal: it opens by itself when a hand ends, so it must not take focus or block the table (a half-typed chat
 // line, a screen reader's position). Close (button or Esc) puts the result and the next step back where they were,
 // and the next hands leave them there until the player opens the thoughts again (reveal/useReveal `open`).
@@ -33,7 +33,7 @@ export function RevealDock({ onClose, topRef, sectionRef, result, panel }: Revea
       onKeyDown={(e) => {
         if (e.key === 'Escape') onClose();
       }}
-      className="motion-fade-in-base fixed inset-x-0 outline-none bottom-0 z-(--z-sheet) flex max-h-[min(var(--sheet-max-h),45dvh)] flex-col rounded-t-lg bg-surface shadow-e3 lg:hidden"
+      className="motion-fade-in-base fixed inset-x-0 outline-none bottom-0 z-(--z-sheet) flex max-h-[min(var(--sheet-max-h),38dvh)] flex-col rounded-t-lg bg-surface shadow-e3 lg:hidden"
       data-testid="T-02.sheet"
     >
       <div className="flex justify-end px-2 pt-1">

@@ -69,16 +69,17 @@ describe('sections by role', () => {
     expect(within(sheet).queryByTestId('T-05.liveOdds')).toBeNull();
   });
 
-  it('practice Help is Keyboard shortcuts only (no Is this fair?, no Connection tips — 9.7 8)', async () => {
+  it('practice Help is Hand ranks + Keyboard shortcuts (no Is this fair?, no Connection tips — 9.7 8, play comfort 9)', async () => {
     show(createFakeClient('practice-my-turn'), 'practice');
     const { sheet } = await openMenu();
     const heading = within(sheet).getByRole('heading', { level: 3, name: 'Help' });
     const after: Element[] = [];
     for (let n = heading.nextElementSibling; n !== null && n.tagName !== 'H3'; n = n.nextElementSibling) after.push(n);
     const rows = after.filter((n) => n.querySelector('[role="switch"], button') !== null || n.matches('button'));
-    expect(rows).toHaveLength(1);
+    expect(rows).toHaveLength(2);
+    expect((rows[0] as HTMLElement).dataset.testid).toBe('T-05.handRanks');
     const description = 'F Fold · C Check or call · R Bet or raise · U Chips or BB · P Pause or resume · M Mute sound · T Show or hide bot thoughts';
-    expect(within(rows[0] as HTMLElement).getByRole('switch', { name: 'Keyboard shortcuts', description })).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).getByRole('switch', { name: 'Keyboard shortcuts', description })).toBeTruthy();
     expect(within(sheet).queryByTestId('T-05.connectTips')).toBeNull();
     expect(within(sheet).queryByTestId('T-05.liveOddsStatus')).toBeNull();
   });

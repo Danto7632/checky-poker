@@ -38,6 +38,14 @@ export interface TableActions {
   editBot(seat: SeatIndex): void;
   /** Whether the host's add-seat menu offers "AI bot" and if a key is saved; null = not offered. */
   aiItem: { hasKey: boolean } | null;
+  /** Play comfort 3: between hands, deal at once (practice, arena, friend host); absent = not offered. */
+  dealNow?: (() => void) | undefined;
+  /** Friend room, watching: take this empty seat (asks now / next big blind once a game runs). Absent elsewhere. */
+  sitAt?: ((seat: SeatIndex) => void) | undefined;
+  /** Friend room, seated: stand up and watch (confirms when it folds a hand). Absent elsewhere. */
+  standUp?: () => void;
+  /** Friend room: the big screen view of the table (session only). Absent elsewhere. */
+  bigScreen?: { on: boolean; toggle: () => void };
 }
 
 export const TableActionsContext = createContext<TableActions | null>(null);

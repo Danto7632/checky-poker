@@ -40,7 +40,10 @@ describe('CreateRoomSheet (R-01)', () => {
     fireEvent.click(screen.getByTestId('R-01.turn60'));
     expect(screen.getByTestId('R-01.stackHelp').textContent).toBe('= 40,000 chips');
     fireEvent.click(screen.getByTestId('R-01.open'));
-    expect(onOpen).toHaveBeenCalledWith({ seatCount: 4, sb: 100, bb: 200, startStack: 40000, turnSeconds: 60, liveEquity: false, botChatter: true });
+    expect(onOpen).toHaveBeenCalledWith(
+      { seatCount: 4, sb: 100, bb: 200, startStack: 40000, turnSeconds: 60, liveEquity: false, botChatter: true, spectatorCards: 'after' },
+      { watch: false },
+    );
     expect(screen.getByTestId('R-01.open').textContent).toBe('Opening…');
     expect(screen.getByTestId('R-01.open').getAttribute('aria-busy')).toBe('true');
     fireEvent.click(screen.getByTestId('R-01.open'));
@@ -58,12 +61,35 @@ describe('CreateRoomSheet (R-01)', () => {
 
   it('values the sheet does not offer fall back to the defaults; the sheet never produces turnSeconds null', () => {
     const odd: RoomSettings = { seatCount: 9, sb: 30, bb: 60, startStack: 777, turnSeconds: null, liveEquity: false, botChatter: true };
-    expect(settingsFrom(choiceFrom(odd))).toEqual({ seatCount: 6, sb: 50, bb: 100, startStack: 10000, turnSeconds: 30, liveEquity: false, botChatter: true });
+    expect(settingsFrom(choiceFrom(odd))).toEqual({ seatCount: 6, sb: 50, bb: 100, startStack: 10000, turnSeconds: 30, liveEquity: false, botChatter: true, spectatorCards: 'after' });
   });
 
   it('ja labels', () => {
     renderI18n(<CreateRoomSheet open onOpenChange={vi.fn()} prefill={null} onOpen={vi.fn(() => Promise.resolve())} error={null} />, 'ja');
     expect(screen.getByRole('dialog', { name: 'ルームを作る' })).toBeTruthy();
     expect(screen.getByTestId('R-01.stackHelp').textContent).toBe('= 10,000チップ');
+  });
+
+  it('modes: tournament shows minutes per level (default 5) and watchers see live cards unless the host picks', () => {
+    const onOpen = show();
+    expect(screen.queryByTestId('R-01.level5')).toBeNull();
+    expect(checked('R-01.watch')).toBe('R-01.watchAfter');
+    fireEvent.click(screen.getByTestId('R-01.gameTournament'));
+    expect(checked('R-01.level')).toBe('R-01.level5');
+    expect(checked('R-01.watch')).toBe('R-01.watchLive');
+    fireEvent.click(screen.getByTestId('R-01.level10'));
+    fireEvent.click(screen.getByTestId('R-01.watchHidden'));
+    fireEvent.click(screen.getByTestId('R-01.bigScreen'));
+    fireEvent.click(screen.getByTestId('R-01.open'));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ tournamentMinutes: 10, spectatorCards: 'hidden' }), { watch: true });
+  });
+
+  it('modes: a remembered tournament comes back with its minutes and watcher choice', () => {
+    const last: RoomSettings = { seatCount: 6, sb: 50, bb: 100, startStack: 10000, turnSeconds: 30, liveEquity: false, botChatter: true, tournamentMinutes: 15, spectatorCards: 'after' };
+    expect(settingsFrom(choiceFrom(last))).toEqual(last);
+    const { tournamentMinutes: _m, spectatorCards: _c, ...plain } = last;
+    const normal = settingsFrom(choiceFrom(plain));
+    expect(normal.tournamentMinutes).toBeUndefined();
+    expect(normal.spectatorCards).toBe('after');
   });
 });

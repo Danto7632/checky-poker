@@ -23,9 +23,11 @@ export interface SpectatorBarProps {
   onPause: () => void;
   onResume: () => void;
   onLeave: () => void;
+  /** Play comfort 3: between hands, deal at once. */
+  onDealNow?: (() => void) | undefined;
 }
 
-export function SpectatorBar({ view, away, onPause, onResume, onLeave }: SpectatorBarProps) {
+export function SpectatorBar({ view, away, onPause, onResume, onLeave, onDealNow }: SpectatorBarProps) {
   const { t, lang } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   useToastsAbove(ref);
@@ -40,6 +42,11 @@ export function SpectatorBar({ view, away, onPause, onResume, onLeave }: Spectat
         </span>
       </p>
       <div className="grid grid-cols-2 gap-2 md:flex">
+        {onDealNow !== undefined && state === 'running' && view.room.phase === 'BETWEEN_HANDS' ? (
+          <Button variant="primary" size="lg" className="col-span-2 max-md:min-h-15" onClick={onDealNow} data-testid="T-01.dealNow">
+            {t('comfort.dealNow')}
+          </Button>
+        ) : null}
         {state === 'paused' ? (
           <Button variant={away ? 'secondary' : 'primary'} size="lg" className="max-md:min-h-15" onClick={onResume} data-testid="A-02.resume">
             {t('table.resume')}

@@ -44,9 +44,13 @@ import { TableLayout } from './TableLayout';
 import { TableLoading } from './TableLoading';
 import { TableMenu } from './TableMenu';
 import { TableMotion } from './TableMotion';
+import { ReactionBubbles, ReactionPicker, ShowCardsButton, TournamentOut, TournamentRanking, TournamentStrip } from './TableModes';
 import { useActionShortcuts } from './useShortcuts';
 import { useTableClient } from './useTableClient';
 import { useTimeoutToast } from './useTimeoutToast';
+import { useTurnAlert, useWakeLock } from './usePlayComfort';
+import { BigScreen } from '../room/BigScreen';
+import { showToast } from '../ui/Toast';
 
 interface Common {
   computeMetrics: ComputeMetrics | undefined;
@@ -123,8 +127,10 @@ export function TableScreen(props: TableScreenProps) {
       removeBot: botTable.removeBot,
       editBot: botTable.editBot,
       aiItem: botTable.aiItem,
+      dealNow: controller ? () => controller.dealNow() : undefined,
+      ...(room !== null ? { sitAt: friend.sitAt, standUp: friend.standUp, bigScreen: friend.bigScreen } : {}),
     }),
-    [client, controller, room, onLeave, friend.addHouseBot, friend.toggleMute, friend.askKick, botTable.addAiBot, botTable.removeBot, botTable.editBot, botTable.aiItem],
+    [client, controller, room, onLeave, friend.sitAt, friend.standUp, friend.bigScreen, friend.addHouseBot, friend.toggleMute, friend.askKick, botTable.addAiBot, botTable.removeBot, botTable.editBot, botTable.aiItem],
   );
 
   const hand = view?.hand ?? null;
@@ -135,7 +141,12 @@ export function TableScreen(props: TableScreenProps) {
   const toggleMute = useToggleMute();
   const actPre = useCallback((a: Parameters<TableActions['act']>[0]) => void client.act(a), [client]);
   useTimeoutToast(view);
-  const [preOn, setPreOn] = usePreAction({ handId: hand?.handId ?? '', legal, turnKey, seat, onAct: actPre });
+  // Play comfort 7: what a call costs me while I wait (capped by my stack) drives the Check / Call N pre-actions.
+  const waitMe = view?.seats.find((s) => s.occupant?.isMe)?.occupant ?? null;
+  const waitToCall = Math.max(0, Math.min((hand?.currentBet ?? 0) - (waitMe?.inHand?.bet ?? 0), waitMe?.stack ?? 0));
+  const [preChoice, setPreChoice] = usePreAction({ handId: hand?.handId ?? '', legal, turnKey, seat, toCall: waitToCall, onAct: actPre });
+  useTurnAlert(legal !== null, turnKey);
+  useWakeLock(view !== null && (view.room.phase === 'IN_HAND' || view.room.phase === 'BETWEEN_HANDS'));
   useActionShortcuts(view !== null, {
     unit: toggleUnit,
     mute: toggleMute,
@@ -160,7 +171,27 @@ export function TableScreen(props: TableScreenProps) {
   const inHandNotMyTurn = legal === null && inLiveHand(view) && me?.inHand?.allIn !== true;
   // Practice: the player's toggle; friend room: the host's room setting (SS21 — each player sees only their own).
   const oddsOn = room === null ? liveOdds : view.room.settings.liveEquity;
-  const waitingNext = room?.role === 'guest' && view.me.status === 'WAITING_NEXT';
+  const waitingNext = room !== null && view.me.status === 'WAITING_NEXT';
+  // ux37 big screen: a watcher's TV view (room/BigScreen) — no hole cards, no action area, the same menu to leave it.
+  // No "Sit here" on it: people sit down on their own phones.
+  if (room !== null && friend.bigScreen.on && view.me.seat === null) {
+    return (
+      <TableContexts actions={{ ...actions, sitAt: undefined }} bigBlind={view.room.settings.bb}>
+        <BigScreen
+          view={view}
+          invite={friend.invite}
+          onOpenMenu={() => setMenuOpen(true)}
+          start={room.host === null ? null : () => void room.host?.start()}
+          layers={
+            <>
+              <TableMenu open={menuOpen} onOpenChange={setMenuOpen} view={view} liveOdds={liveOdds} onLiveOdds={onLiveOdds} invite={friend.invite} onHelp={friend.onHelp} />
+              {friend.layers}
+            </>
+          }
+        />
+      </TableContexts>
+    );
+  }
 
   return (
     <TableContexts actions={actions} bigBlind={view.room.settings.bb}>
@@ -168,7 +199,12 @@ export function TableScreen(props: TableScreenProps) {
         seatCards={view.seats.some((s) => (s.occupant?.inHand?.cards ?? null) !== null)}
         seatCount={view.seats.length}
         hud={<TableHud view={view} onOpenMenu={() => setMenuOpen(true)} friend={friend.hud} />}
-        banners={<TableBanners friend={friend.banners} bots={botTable.banners} />}
+        banners={
+          <>
+            {room !== null ? <TournamentStrip view={view} /> : null}
+            <TableBanners friend={friend.banners} bots={botTable.banners} />
+          </>
+        }
         overlay={friend.overlay}
         side={reveal.side}
         sideOpen={reveal.sideOpen}
@@ -185,10 +221,23 @@ export function TableScreen(props: TableScreenProps) {
             <LiveOdds view={view} compute={computeMetrics} enabled={oddsOn} />
             {reveal.heroResult}
             {reveal.reopen}
+            {room !== null ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <TournamentOut view={view} />
+                <ShowCardsButton view={view} onShow={() => client.showCards()} />
+                <ReactionPicker onReact={(code) => client.react(code)} />
+              </div>
+            ) : null}
+            {room !== null && view.me.status === 'WAITING_BB' ? (
+              <p className="text-body text-muted-foreground" data-testid="T-01.waitingBb">
+                {t('seat.waitingBB')}
+              </p>
+            ) : null}
             {waitingNext ? (
               <div className="flex items-center gap-3" data-testid="T-01.waitingNext">
                 <p className="text-body text-muted-foreground">{t('table.waitingNext')}</p>
-                <Button size="sm" onClick={room.onCancelWait} data-testid="T-01.cancelWait">
+                {/* ux37: Cancel goes back to watching (standUp), it no longer leaves the room. */}
+                <Button size="sm" onClick={friend.standUp} data-testid="T-01.cancelWait">
                   {t('table.cancelWait')}
                 </Button>
               </div>
@@ -202,7 +251,14 @@ export function TableScreen(props: TableScreenProps) {
             disabled={snap.conn.reconnecting}
             nextTarget={reveal.slotTarget}
             act={legal !== null && me !== null ? <ActionBar legal={legal} seat={seat} pot={pot} myBet={me.inHand?.bet ?? 0} bb={view.room.settings.bb} turn={myTurnClock} turnKey={turnKey} onAct={actions.act} /> : null}
-            pre={inHandNotMyTurn ? <PreActionToggle on={preOn} onChange={setPreOn} /> : null}
+            pre={inHandNotMyTurn ? <PreActionToggle choice={preChoice} toCall={waitToCall} onChange={setPreChoice} /> : null}
+            skip={
+              room === null && me?.inHand?.folded === true && view.room.phase === 'IN_HAND' && hand !== null && hand.street !== 'COMPLETE' && hand.street !== 'VOIDED' ? (
+                <Button onClick={() => props.room === undefined && props.client.fastForward()} data-testid="T-01.fastForward">
+                  {t('comfort.skip')}
+                </Button>
+              ) : null
+            }
           />
         }
       />
@@ -223,6 +279,8 @@ export function TableScreen(props: TableScreenProps) {
       {share.layer}
       {friend.layers}
       {botTable.layers}
+      {room !== null ? <TournamentRanking view={view} onAgain={room.host !== null ? () => void room.host?.start().then((ack) => (ack.ok ? undefined : showToast(t('invite.start.disabled')))) : null} /> : null}
+      {room !== null ? <ReactionBubbles lines={snap.reactions ?? []} /> : null}
       <TableAnnouncer view={view} myTurn={legal !== null ? myTurnClock : null} />
       <ConfirmDialog
         open={leaveOpen}

@@ -14,8 +14,10 @@ export function fakeView(scenario: string): PlayerView {
   return view;
 }
 
-type Commands = Omit<TableActions, 'role' | 'host' | 'aiItem'>;
-export type StubActions = { [K in keyof Commands]: Mock<Commands[K]> } & Pick<TableActions, 'role' | 'host' | 'aiItem'>;
+/** Optional commands (only some tables have them: sitAt, standUp, bigScreen, dealNow…) — a test adds them itself. */
+type OptionalKeys = { [K in keyof TableActions]-?: undefined extends TableActions[K] ? K : never }[keyof TableActions];
+type Commands = Omit<TableActions, 'role' | 'host' | 'aiItem' | OptionalKeys>;
+export type StubActions = { [K in keyof Commands]: Mock<Commands[K]> } & Pick<TableActions, 'role' | 'host' | 'aiItem' | OptionalKeys>;
 
 export function stubActions(over: Partial<Pick<TableActions, 'role' | 'host' | 'aiItem'>> = {}): StubActions {
   return {

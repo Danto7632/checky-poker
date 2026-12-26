@@ -107,4 +107,15 @@ describe('InviteCard (R-02)', () => {
     expect(screen.queryByTestId('R-02.addBot')).toBeNull();
     expect(screen.getByTestId('R-02.start')).toBeTruthy();
   });
+
+  it('the full card has the invite link as a QR code, shown from 640 px only; the compact card has none', () => {
+    show();
+    const qr = screen.getByTestId('T-09.qr');
+    expect(qr.getAttribute('aria-label')).toBe('Scan to join');
+    expect(screen.getByTestId('R-02.qr').className).toContain('hidden');
+    expect(screen.getByTestId('R-02.qr').className).toContain('sm:flex');
+    cleanup();
+    show({ compact: true });
+    expect(screen.queryByTestId('T-09.qr')).toBeNull();
+  });
 });
