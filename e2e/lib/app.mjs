@@ -89,10 +89,17 @@ export const dump = (page) => page.evaluate(async () => {
 });
 
 /** One step of play. style: 'passive' = check or small call, else fold; 'fold' = fold when facing a bet; 'shove' = all-in. */
-export const act = (page, style = 'passive') => page.evaluate((s) => {
+export const act = (page, style = 'passive') => page.evaluate(async (s) => {
   const q = (id) => { const e = document.querySelector(`[data-testid="${id}"]`); return e && !e.disabled && e.getAttribute('aria-disabled') !== 'true' ? e : null; };
   const hit = (id) => { const e = q(id); if (!e) return null; e.click(); return id.slice(5); };
-  if (s === 'shove') return hit('T-01.allIn') ?? hit('T-01.call') ?? hit('T-01.check');
+  if (s === 'shove') {
+    const direct = hit('T-01.allIn');
+    if (direct) return direct;
+    if (!hit('T-01.raise') && !hit('T-01.bet')) return hit('T-01.call') ?? hit('T-01.check');
+    const frame = () => new Promise((r) => setTimeout(r, 60));
+    await frame(); hit('T-01.presetAllIn'); await frame();
+    return hit('T-01.sizerConfirm');
+  }
   const c = hit('T-01.check');
   if (c) return c;
   const call = Number((q('T-01.call')?.innerText ?? '').replace(/[^0-9]/g, ''));
@@ -185,20 +192,39 @@ export async function lastFrame(p, screen) {
 
 // ---- friend room (E2E build, local relay) -----------------------------------------------------------------------------
 /** Opens a room from home and returns {code, link}. */
-export async function openRoom(h, { seats, turn } = {}) {
+export async function openRoom(h, { seats, turn, more = [] } = {}) {
   await h.go('/app');
   await h.t('H-01.friends').click();
+  for (const id of more) await h.t(`R-01.${id}`).click();
   if (seats) await h.t(`R-01.seats${seats}`).click();
   if (turn) await h.t(`R-01.turn${turn}`).click();
   await h.t('R-01.open').click();
-  await expect(h.t('R-02.code')).toHaveText(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/, { timeout: 20_000 });
-  const code = (await h.t('R-02.code').innerText()).trim();
+  const shown = h.t(more.includes('bigScreen') ? 'T-09.code' : 'R-02.code');
+  await expect(shown).toHaveText(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/, { timeout: 20_000 });
+  const code = (await shown.innerText()).trim();
   return { code, link: `/join#${code.replace('-', '')}` };
 }
-/** Opens the link with an existing profile and sits down; resolves when the table is on screen. */
-export async function join(g, link) {
+/** Opens the link with an existing profile and takes the first empty seat; resolves when the seat is mine. */
+export async function join(g, link, { entry = 'now' } = {}) {
+  await watchRoom(g, link);
+  await sit(g, { entry });
+}
+/** Opens the link and stays watching, which is how everybody comes in. */
+export async function watchRoom(g, link) {
   await g.go(link);
   await clickThrough(g);
+  await expect(g.t('T-01.watching')).toBeVisible();
+}
+/** Takes an empty seat (the first one, or `seat`). Two people may aim at the same seat: the one who is late tries the next. */
+export async function sit(g, { seat = null, entry = 'now' } = {}) {
+  const mine = async () => views(await tap(g)).at(-1)?.view.me.seat ?? null;
+  await expect(async () => {
+    if ((await mine()) !== null) return;
+    await (seat === null ? g.page.locator('[data-testid^="T-01.sit"]').and(g.page.locator('button')).first() : g.t(`T-01.sit${seat}`)).click({ timeout: 2_000 });
+    const ask = g.t(entry === 'now' ? 'T-08.now' : 'T-08.nextBb');
+    if (await ask.isVisible({ timeout: 300 }).catch(() => false)) await ask.click();
+    await expect.poll(mine, { timeout: 2_500 }).not.toBeNull();
+  }).toPass({ timeout: 25_000 });
 }
 export async function clickThrough(g) {
   const felt = g.t('T-01.felt');

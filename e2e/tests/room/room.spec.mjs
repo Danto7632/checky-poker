@@ -1,7 +1,7 @@
 // Friend rooms over real WebRTC data channels: E2E build, signalling through the loopback relay only.
 // US4-US17, US24-US27; SC1, SC2, SC5, SC9, SC13.
 import { test, expect } from '@playwright/test';
-import { person, onboard, openRoom, join, clickThrough, addBot, start, play, records, store, tap, views, cardsIn, act, sleep, HOOKS, E2E, tid, shareLink, decodeLink } from '../../lib/app.mjs';
+import { person, onboard, openRoom, join, sit, watchRoom, clickThrough, addBot, start, play, records, store, tap, views, cardsIn, act, sleep, HOOKS, E2E, tid, shareLink, decodeLink } from '../../lib/app.mjs';
 
 const people = async (browser, names, hooks = HOOKS) => Promise.all(names.map(async (n) => { const p = await person(browser, { base: E2E, hooks }); await onboard(p, n); p.name = n; return p; }));
 const hands = (p) => store(p.page, 'hands').then((h) => h.length);
@@ -25,6 +25,7 @@ test('TC-ROOM-1 host + 2 guests + AI bot + house bot: 3 hands, and no device eve
   await g2.t('H-01.code').fill(code.toLowerCase());
   await g2.t('H-01.codeJoin').click();
   await clickThrough(g2);
+  await sit(g2);
   await addBot(h, 'ai');
   await addBot(h, 'house');
   for (const g of [g1, g2]) await expect(g.page.locator(`${tid('R-02.start')}, [data-testid^="T-01.addSeat"], ${tid('T-01.pauseButton')}`)).toHaveCount(0);
@@ -109,21 +110,28 @@ test('TC-ROOM-1 host + 2 guests + AI bot + house bot: 3 hands, and no device eve
   test.info().annotations.push({ type: 'measured', description: JSON.stringify({ ...stats, domChecks, botInputs: inputs.length, hands: recs.Mina.length }) });
 });
 
-test('TC-ROOM-2 six browsers fill the table and finish a hand; the seventh is told it is full', async ({ browser }) => {
+test('TC-ROOM-2 six browsers fill the table and finish a hand; the seventh comes in and watches', async ({ browser }) => {
   test.setTimeout(240_000);
   const all = await people(browser, ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7']);
   const late = all.pop();
   const [h, ...guests] = all;
   const { link } = await openRoom(h);
   await Promise.all(guests.map((g) => join(g, link)));
-  await late.go(link);
-  await late.t('P-01.takeSeat').click();
-  await expect(late.t('R-05.full')).toBeVisible({ timeout: 25_000 });
+  await watchRoom(late, link);
+  await expect(late.page.locator('[data-testid^="T-01.sit"]').and(late.page.locator('button'))).toHaveCount(0); // nothing to sit on
+  for (const p of all) await expect(p.t('T-01.watchers')).toBeVisible();
   await start(h);
   await play(all, async () => (await Promise.all(all.map(hands))).every((n) => n >= 1), { ms: 120_000 });
   const ends = await Promise.all(all.map(async (p) => (await records(p.page))[0]));
   for (const r of ends) expect(r.endStacks).toEqual(ends[0].endStacks);
   expect(sum(ends[0].endStacks)).toBe(60_000);
+  // default of a normal game: cards for watchers only after the hand
+  for (const { view } of views(await tap(late))) {
+    expect(view.me.role).toBe('spectator');
+    expect(view.me.holeCards).toBeNull();
+    if (view.hand && view.result === null && !['SHOWDOWN', 'RUNOUT', 'COMPLETE'].includes(view.hand.street)) expect([...cardsIn(view)].filter((c) => !view.hand.board.includes(c))).toEqual([]);
+  }
+  expect(await hands(late)).toBe(0);
 });
 
 test('TC-ROOM-3 lock, remove, chat as plain text, rate limit, duplicate names', async ({ browser }) => {
@@ -170,6 +178,7 @@ test('TC-ROOM-3 lock, remove, chat as plain text, rate limit, duplicate names', 
   await expect(late.t('R-05.locked')).toBeVisible({ timeout: 25_000 });
   await g1.page.reload();
   await clickThrough(g1);
+  await expect(g1.t('T-01.watching')).toHaveCount(0); // the seat is still theirs
 });
 
 test('TC-REJOIN-1 a guest reloads mid-hand and gets the same seat, chips and cards; late joiner waits', async ({ browser }) => {
@@ -182,7 +191,8 @@ test('TC-REJOIN-1 a guest reloads mid-hand and gets the same seat, chips and car
   const last = async () => views(await tap(g)).at(-1).view;
   const pick = (v) => ({ hand: v.hand.handId, cards: v.me.holeCards, seat: v.seats.find((s) => s.occupant?.isMe).seat, stack: v.seats.find((s) => s.occupant?.isMe).occupant.stack, toAct: v.hand.toAct });
   const before = pick(await last());
-  await join(late, link);
+  await watchRoom(late, link);
+  await sit(late);
   await expect(late.t('T-01.waitingNext')).toBeVisible();
   const lateViews = views(await tap(late));
   expect(lateViews.length).toBeGreaterThan(0);
