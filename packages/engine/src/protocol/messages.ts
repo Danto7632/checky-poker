@@ -10,11 +10,14 @@ import type {
   EngineAction,
   Lang,
   Nickname,
+  Reaction,
   RoomKind,
   RoomSettings,
   RoomSummary,
+  SeatEntry,
   SeatIndex,
   SeatStatus,
+  TournamentPlace,
   Transport,
 } from './view-types';
 import type { PlayerView } from '../projection/brand';
@@ -29,7 +32,11 @@ export const GUEST_MESSAGE_TYPES = [
   'G.SIT',
   'G.REFILL',
   'G.LEAVE',
-  'G.CANCEL_WAIT',
+  'G.TAKE_SEAT',
+  'G.STAND_UP',
+  'G.SHOW',
+  'G.REACT',
+  'G.HANDOVER_OK',
   'G.CHAT',
   'G.RESYNC',
   'G.HB',
@@ -44,6 +51,9 @@ export const HOST_MESSAGE_TYPES = [
   'H.CHAT',
   'H.NOTICE',
   'H.CLOSED',
+  'H.REACT',
+  'H.HANDOVER',
+  'H.MOVED',
   'H.HB',
 ] as const;
 export const MESSAGE_TYPES = [...GUEST_MESSAGE_TYPES, ...HOST_MESSAGE_TYPES] as const;
@@ -61,12 +71,21 @@ export interface MessageBodies {
   'G.SIT': { mode: 'out' | 'in' };
   'G.REFILL': Record<string, never>;
   'G.LEAVE': Record<string, never>;
-  'G.CANCEL_WAIT': Record<string, never>;
+  /** Watching -> seated. H.ACK / H.NACK like G.ACT (E-ROOM-SEATS-FULL when the seat is gone). */
+  'G.TAKE_SEAT': { seat: SeatIndex; entry: SeatEntry };
+  /** Seated -> watching. A running hand is folded, as with G.LEAVE; the connection stays. */
+  'G.STAND_UP': Record<string, never>;
+  /** Show my cards of the hand that just ended to everyone. */
+  'G.SHOW': Record<string, never>;
+  'G.REACT': { code: Reaction };
+  /** The chosen guest runs the room now (answer to H.HANDOVER). */
+  'G.HANDOVER_OK': Record<string, never>;
   'G.CHAT': { text: string };
   'G.RESYNC': { last: number };
   'G.HB': Record<string, never>;
   'H.PROOF': { pub: string; sig: string };
-  'H.WELCOME': { seat: SeatIndex | null; status: SeatStatus; reconnected: boolean };
+  /** seat null + status null: in the room, watching. */
+  'H.WELCOME': { seat: SeatIndex | null; status: SeatStatus | null; reconnected: boolean };
   'H.REJECT': { code: RejectCode; hostProto: string };
   'H.VIEW': { view: PlayerView };
   'H.ACK': { c: number };
@@ -74,6 +93,12 @@ export interface MessageBodies {
   'H.CHAT': { line: ChatLine };
   'H.NOTICE': { code: NoticeCode; p: Record<string, unknown> };
   'H.CLOSED': { summary: RoomSummary };
+  /** seat null = someone watching. */
+  'H.REACT': { seat: SeatIndex | null; name: string; code: Reaction };
+  /** To the chosen guest only, never during a hand: the room without cards and the room's signing key (PKCS#8, base64url). */
+  'H.HANDOVER': { state: RoomHandover; key: { pkcs8: string; pub: string } };
+  /** To the other guests: another device runs this room now; find it under the same code again. */
+  'H.MOVED': Record<string, never>;
   'H.HB': { vs: number };
 }
 
@@ -88,6 +113,30 @@ export type Envelope<T extends MessageType = MessageType> = {
 // ---------------------------------------------------------------------------------------------------------------
 // protocol.worker.v1 — TableConfig and HostCommand
 // ---------------------------------------------------------------------------------------------------------------
+/** A friend room between two hands, as another device can go on with it. It holds no card and no bot thought. */
+export interface RoomHandover {
+  settings: RoomSettings;
+  lang: Lang;
+  /** The seat of the device that receives it. */
+  hostSeat: SeatIndex;
+  locked: boolean;
+  buttonSeat: SeatIndex | null;
+  handNo: number;
+  handsPlayed: number;
+  kicked: string[];
+  seats: ({
+    seat: SeatIndex;
+    kind: 'human' | 'bot';
+    rpk: string | null;
+    nick: string;
+    avatarSeed: number;
+    status: SeatStatus;
+    stack: number;
+    bot: BotSpec | null;
+  } | null)[];
+  tournament: null | { level: number; levelMs: number; entrants: number; places: TournamentPlace[]; baseSb: number; baseBb: number };
+}
+
 export interface TableConfig {
   kind: RoomKind;
   transport: Transport;
@@ -105,6 +154,10 @@ export interface TableConfig {
   thoughtMaxLen: number;
   botChatTail: number;
   arenaSeats?: BotSpec[];
+  /** Friend rooms: the host starts watching instead of on seat 0 (the big-screen room). */
+  hostWatches?: true;
+  /** Friend rooms: go on with a room another device handed over. */
+  resume?: RoomHandover;
 }
 
 /** W.INIT.host: the identity of the person on this device (null for an arena spectator). */
@@ -130,7 +183,18 @@ export type HostCommand =
   | { t: 'ACT'; handId: string; turnSeq: number; action: EngineAction }
   | { t: 'SIT'; mode: 'out' | 'in' }
   | { t: 'REFILL' }
-  | { t: 'CHAT'; text: string };
+  | { t: 'CHAT'; text: string }
+  /** The host's own seat, as G.TAKE_SEAT / G.STAND_UP / G.SHOW / G.REACT for a guest. */
+  | { t: 'TAKE_SEAT'; seat: SeatIndex; entry: SeatEntry }
+  | { t: 'STAND_UP' }
+  | { t: 'SHOW' }
+  | { t: 'REACT'; code: Reaction }
+  /** Between hands, any room kind: deal the next hand now instead of waiting for the countdown. */
+  | { t: 'DEAL_NOW' }
+  /** Practice, after I folded: the bots play the rest of this hand without thinking pauses. */
+  | { t: 'FAST_FORWARD' }
+  /** Give the room to the guest on this seat. During a hand it happens when the hand ends. `leave`: my seat goes too. */
+  | { t: 'HANDOVER'; seat: SeatIndex; leave: boolean };
 
 // ---------------------------------------------------------------------------------------------------------------
 // protocol.worker.v1 — messages
@@ -160,6 +224,8 @@ export type WorkerOutbound =
   | { t: 'W.BOT_CANCEL'; reqId: string }
   | { t: 'W.FATAL'; code: ErrorCode }
   | { t: 'W.ERROR'; code: ErrorCode }
+  /** HOST_CMD HANDOVER took effect: the main thread adds the key and sends H.HANDOVER to `conn`. */
+  | { t: 'W.HANDOVER'; conn: string; state: RoomHandover }
   | { t: 'W.DISPOSED' };
 
-export const WORKER_OUTBOUND_TYPES = ['W.OUT', 'W.BOT_REQ', 'W.BOT_CANCEL', 'W.FATAL', 'W.ERROR', 'W.DISPOSED'] as const;
+export const WORKER_OUTBOUND_TYPES = ['W.OUT', 'W.BOT_REQ', 'W.BOT_CANCEL', 'W.FATAL', 'W.ERROR', 'W.HANDOVER', 'W.DISPOSED'] as const;

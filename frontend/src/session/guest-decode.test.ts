@@ -138,7 +138,7 @@ describe('AC-19 ⑤ / AC-3 guest receive path', () => {
       { kind: 'friend', transport: 'p2p', settings: { seatCount: 2, sb: 50, bb: 100, startStack: 1000, turnSeconds: 30, liveEquity: false, botChatter: false }, lang: 'en', nextHandDelayMs: 5000, nextHandDelayWithRevealMs: 8000, maxTimeoutStrikes: 3, hostReconnectWaitMs: 30000, botThinkMs: [800, 1500], llmDecisionTimeoutMs: 10000, chatMaxLen: 200, chatPerSec: 1, botChatMaxLen: 120, thoughtMaxLen: 200, botChatTail: 10 },
       { rpk: 'h', nick: 'Host', avatarSeed: 1, lang: 'en' },
     );
-    s.H.send(bytes({ v: 1, t: 'H.VIEW', s: 2, b: { view: projectView(t, { kind: 'waiting', conn: 'g' }) } }), 'g');
+    s.H.send(bytes({ v: 1, t: 'H.VIEW', s: 2, b: { view: projectView(t, { kind: 'watcher', conn: 'g' }) } }), 'g');
     await settle(20);
     expect(calls.order).toEqual(['decode', 'validate:to_guest', 'apply:H.VIEW']);
     expect(s.guest.getSnapshot().view?.room.kind).toBe('friend');

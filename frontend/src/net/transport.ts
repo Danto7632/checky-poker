@@ -22,7 +22,8 @@ export interface RoomConnection {
   send(bytes: ArrayBuffer | Uint8Array, to: string | string[]): void;
   /** Relay sockets: `open` = readyState OPEN now, `total` = configured. */
   relayStatus(): { open: number; total: number };
-  leave(): void;
+  /** Resolves (when it returns a promise) once the room is left and its links are closed: only then join it again. */
+  leave(): void | Promise<void>;
 }
 
 export interface SignalingTransport {

@@ -101,7 +101,7 @@ function runSeed(seed: number, stats: Stats): void {
     t.seats.forEach((s, seat) => {
       if (s !== null) viewers.push({ v: s.kind === 'human' ? { kind: 'seat', seat } : { kind: 'bot', seat }, id: idOf(t, seat)! });
     });
-    for (const w of t.waiting) if (w.conn !== null) viewers.push({ v: { kind: 'waiting', conn: w.conn }, id: `h:${w.rpk}` });
+    for (const [conn, c] of Object.entries(t.conns)) if (c.seat === null) viewers.push({ v: { kind: 'watcher', conn }, id: `h:${c.rpk}` });
     if (hand !== null) {
       for (const { v, id } of viewers) {
         stats.views += 1;

@@ -10,6 +10,7 @@ export { RELAYS, relayOrigins } from './relays';
 export type { RelayList } from './relays';
 export type { JoinErrorCode } from './errors';
 export type { SilenceWatch } from './heartbeat';
+export type { HostSigningIdentity } from './host-identity';
 export type { RelayConfig, RoomConnection, SignalingTransport } from './transport';
 
 export type NetRuntime = typeof import('./runtime');

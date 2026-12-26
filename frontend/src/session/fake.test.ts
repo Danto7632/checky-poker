@@ -12,8 +12,9 @@ import type { HostTableClient } from './types';
 
 const REQUIRED = ['waiting', 'my-turn', 'showdown', 'bot-reveal', 'host-lost', 'closed'] as const;
 const METHODS = [
-  'getSnapshot', 'subscribe', 'act', 'sit', 'refill', 'leave', 'cancelWait', 'chat', 'inviteInfo', 'dispose',
+  'getSnapshot', 'subscribe', 'act', 'sit', 'refill', 'leave', 'takeSeat', 'standUp', 'showCards', 'react', 'chat', 'inviteInfo', 'dispose',
   'start', 'pause', 'resume', 'close', 'lock', 'kick', 'setBlinds', 'setOption', 'addBot', 'updateBot', 'removeBot', 'invite',
+  'dealNow', 'fastForward', 'handover',
 ] as const;
 
 /** Cards this viewer may legitimately see: own hole cards, the dealt board, showdown and bot reveals. */

@@ -5,7 +5,7 @@
 // unknown result changes nothing; no retry. The BotInput's chat tail names humans by seat label only.
 import { describe, expect, it } from 'vitest';
 import { computeMetrics, type BotInput } from '@checky/analysis';
-import type { BotSpec, PlayerView, WorkerInbound } from '@checky/engine/protocol';
+import { PROTOCOL_VERSION, type BotSpec, type PlayerView, type WorkerInbound } from '@checky/engine/protocol';
 import { createSeededRng } from '@checky/engine/util';
 import { HOST, llmBot, ruleBot, tableConfig } from '../../../packages/engine/test/helpers/table';
 import { toMetricsLite } from './bot-bridge';
@@ -121,20 +121,21 @@ describe('AC-3 LLM bot deadline, fallback and correction (Worker side)', () => {
 });
 
 describe('AC-18 chatTail labels (bot.io.v1 chatTail.from)', () => {
-  it('humans are Seat N, a waiting guest Guest, bots by name; no system line; no human nickname in the BotInput', () => {
+  it('humans are Seat N, a watching guest Guest, bots by name; no system line; no human nickname in the BotInput', () => {
     const config = tableConfig('friend', { seatCount: 4 });
     const r = rig('chat-tail');
     r.send({ t: 'W.INIT', config, host: HOST }); // host Mina, seat 0
     r.send({ t: 'W.ONLINE', online: true });
-    const hello = (conn: string, nick: string): WorkerInbound => ({ t: 'W.PEER_IN', conn, env: { v: 1, t: 'G.HELLO', s: 1, b: { proto: '1.0', rpk: `rpk-${conn}`.padEnd(22, 'A'), nick, avatarSeed: 1, lang: 'en' } } });
-    r.send(hello('c1', 'Kenji')); // seat 1
+    const hello = (conn: string, nick: string): WorkerInbound => ({ t: 'W.PEER_IN', conn, env: { v: 1, t: 'G.HELLO', s: 1, b: { proto: PROTOCOL_VERSION, rpk: `rpk-${conn}`.padEnd(22, 'A'), nick, avatarSeed: 1, lang: 'en' } } });
+    r.send(hello('c1', 'Kenji'));
+    r.send({ t: 'W.PEER_IN', conn: 'c1', env: { v: 1, t: 'G.TAKE_SEAT', s: 2, b: { seat: 1, entry: 'now' } } }); // seat 1
     r.send({ t: 'W.CMD', cmd: { t: 'ADD_BOT', seat: null, bot: llmBot('House 1') } }); // seat 2
     r.send({ t: 'W.CMD', cmd: { t: 'START' } });
     // The bot may already be on turn: answer it so the tail below is read by a later request.
     for (const q of r.reqs()) r.send({ t: 'W.BOT_RESULT', reqId: q.reqId, decision: null, code: null });
-    r.send(hello('w1', 'Ryo')); // waiting (seat 3 kept for it)
+    r.send(hello('w1', 'Ryo')); // watching: no seat
     r.advance(1100);
-    r.send({ t: 'W.PEER_IN', conn: 'c1', env: { v: 1, t: 'G.CHAT', s: 2, b: { text: 'nice hand' } } });
+    r.send({ t: 'W.PEER_IN', conn: 'c1', env: { v: 1, t: 'G.CHAT', s: 3, b: { text: 'nice hand' } } });
     r.advance(1100);
     r.send({ t: 'W.PEER_IN', conn: 'w1', env: { v: 1, t: 'G.CHAT', s: 2, b: { text: 'waiting here' } } });
     r.advance(1100);
@@ -156,8 +157,7 @@ describe('AC-18 chatTail labels (bot.io.v1 chatTail.from)', () => {
       { from: 'Guest', kind: 'human', text: 'waiting here' },
       { from: 'Seat 1', kind: 'human', text: 'hello Kenji' }, // the text is passed as said (SH-01 residual risk)
     ]);
-    // Ryo is seated at seat 3 once a new hand starts (the waiting list), and then is 'Seat 4' too.
-    expect(input.view.seats.map((s) => s.occupant?.name ?? null)).toEqual(['Seat 1', 'Seat 2', 'House 1', input.view.seats[3]!.occupant === null ? null : 'Seat 4']);
+    expect(input.view.seats.map((s) => s.occupant?.name ?? null)).toEqual(['Seat 1', 'Seat 2', 'House 1', null]);
     const json = JSON.stringify({ ...input, chatTail: input.chatTail.map((c) => ({ ...c, text: '' })) });
     for (const nick of ['Mina', 'Kenji', 'Ryo']) expect(json).not.toContain(nick);
   });

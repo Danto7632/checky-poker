@@ -1,7 +1,7 @@
 // Story 2-1 AC-17 (protocol.p2p.v1 limits, exceptions 2.5): what the host's main thread does with an abusive guest
 // connection before anything reaches the Worker — oversize frames, floods, malformed frames, probe storms.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { encodeEnvelope, type Envelope, type WorkerInbound } from '@checky/engine/protocol';
+import { PROTOCOL_VERSION, encodeEnvelope, type Envelope, type WorkerInbound } from '@checky/engine/protocol';
 import { createInProcessHostPort } from '@/host/testing';
 import { createLoopbackNetwork } from '@/net/loopback';
 import { friendRig, settle, until } from './testing';
@@ -31,7 +31,9 @@ async function seatedRaw() {
   const heard: Envelope[] = [];
   x.onMessage((_p, f) => heard.push(JSON.parse(new TextDecoder().decode(f)) as Envelope));
   await settle(50);
-  x.send(enc({ v: 1, t: 'G.HELLO', s: 1, b: { proto: '1.0', rpk: 'raw-guest-rpk-00000000', nick: 'Raw', avatarSeed: 1, lang: 'en' } }), 'host');
+  x.send(enc({ v: 1, t: 'G.HELLO', s: 1, b: { proto: PROTOCOL_VERSION, rpk: 'raw-guest-rpk-00000000', nick: 'Raw', avatarSeed: 1, lang: 'en' } }), 'host');
+  await until(() => heard.some((e) => e.t === 'H.WELCOME'));
+  x.send(enc({ v: 1, t: 'G.TAKE_SEAT', s: 2, b: { seat: 1, entry: 'now' } }), 'host');
   await until(() => (host.getSnapshot().view?.seats ?? []).some((s) => s.occupant?.name === 'Raw'));
   const seatOfRaw = () => host.getSnapshot().view!.seats.find((s) => s.occupant?.name === 'Raw')!;
   const peerInFromX = () => posted.filter((m) => m.t === 'W.PEER_IN' && m.conn === 'x').length;
@@ -63,7 +65,7 @@ describe('AC-17 host-side limits', () => {
 
   it('21 frames a second: the excess is dropped (E-PROTO-RATE); kept up for 30 s, the conn is ignored and its seat disconnected', async () => {
     const t = await seatedRaw();
-    let s = 2;
+    let s = 3;
     for (let sec = 0; sec < 31; sec += 1) {
       for (let i = 0; i < 21; i += 1) t.x.send(enc({ v: 1, t: 'G.HB', s: (s += 1), b: {} }), 'host');
       await settle(sec === 30 ? 100 : 1_000, 100);

@@ -9,7 +9,7 @@ import type { RelayConfig, SignalingTransport } from './transport';
 export { diagnose } from './diagnostics';
 export type { Diagnosis, NatHint } from './diagnostics';
 export * as heartbeat from './heartbeat'; // contract runtime_lazy name: heartbeat.{startHeartbeat, watchSilence}
-export { createHostIdentity } from './host-identity';
+export { createHostIdentity, importHostIdentity } from './host-identity';
 export type { HostSigningIdentity } from './host-identity';
 export { getIceServers } from './ice';
 export { createNonce, signHostProof, verifyHostProof } from './proof';

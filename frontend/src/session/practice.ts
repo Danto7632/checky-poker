@@ -73,7 +73,13 @@ export function createPracticeClientWith(opts: PracticeOptions, acquire: SharedH
     refill: () => room.send({ t: 'W.CMD', cmd: { t: 'REFILL' } }),
     // R-10: leave() = CLOSE now (a running hand is voided, no record), resolves on H.CLOSED.
     leave: () => room.leave(),
-    cancelWait: () => undefined, // practice has no waiting list
+    // Practice has one seat that is always mine: taking or leaving a seat is not a practice action.
+    takeSeat: () => Promise.resolve({ ok: false, code: 'E-ROOM-BAD-TRANSITION' }),
+    standUp: () => undefined,
+    showCards: () => room.send({ t: 'W.CMD', cmd: { t: 'SHOW' } }),
+    react: (code) => room.send({ t: 'W.CMD', cmd: { t: 'REACT', code } }),
+    dealNow: () => room.send({ t: 'W.CMD', cmd: { t: 'DEAL_NOW' } }),
+    fastForward: () => room.send({ t: 'W.CMD', cmd: { t: 'FAST_FORWARD' } }),
     // Practice has no chat UI; the Worker answers E-ROOM-BAD-TRANSITION (human chat is a friend-room feature).
     chat: (text) => room.command({ t: 'CHAT', text }),
     inviteInfo: () => null,

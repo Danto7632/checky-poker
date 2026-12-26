@@ -188,7 +188,7 @@ function removedFolder(when: 'mid-hand' | 'between', before: (f: Friend) => void
   return { f, hole, handId };
 }
 
-const VIEWERS: Viewer[] = [{ kind: 'seat', seat: 0 }, { kind: 'seat', seat: 3 }, { kind: 'waiting', conn: 'c2' }];
+const VIEWERS: Viewer[] = [{ kind: 'seat', seat: 0 }, { kind: 'seat', seat: 3 }, { kind: 'watcher', conn: 'c2' }];
 
 describe('M-1 (R2 fix): a removed bot that folded is revealed and every hand-end view passes verifyView', () => {
   it.each(['mid-hand', 'between'] as const)('removed %s: host, seated guest and waiting guest get the end view with its reveal', (when) => {

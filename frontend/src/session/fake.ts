@@ -68,6 +68,12 @@ export const FAKE_SCENARIOS = [
   // I-18 (story 3-1): the arena spectator (A-02) — a hand in progress, and the same hand paused after the tab was hidden.
   'arena',
   'arena-paused-away',
+  // ux37: a guest who came in watching (empty seats to take), a room with watchers, a tournament, show cards, reactions.
+  'watching',
+  'watchers',
+  'tournament',
+  'can-show',
+  'reactions',
 ] as const;
 
 // Fixed clock values keep snapshots deterministic in tests and stories.
@@ -693,10 +699,55 @@ function snapshot(over: Partial<ClientSnapshot>): ClientSnapshot {
 
 const HOST = { invite: INVITE, selfOnline: true };
 
+const WATCHERS = [
+  { name: 'Yui', avatarSeed: 21, isMe: false, isHost: false },
+  { name: 'Theo', avatarSeed: 22, isMe: false, isHost: false },
+  { name: 'Noor', avatarSeed: 23, isMe: false, isHost: false },
+];
+
+/** A guest watching a room that has not started: seats 0 and 1 are taken, the rest can be taken. */
+function watchingView(): PlayerView {
+  const v = waitingView(0, [0, 1]);
+  return view({
+    ...v,
+    room: { ...v.room, seatsOpen: true, watchers: [{ name: 'Mina', avatarSeed: 7, isMe: true, isHost: false }] },
+    me: { role: 'spectator', seat: null, status: null, holeCards: null, legal: null, canRefill: false, timeoutStrikes: 0 },
+  });
+}
+
+const REACTION_LINES = [
+  { id: 1, seat: 3, name: 'Ada', code: 'clap' as const, atMs: T0 - 1500 },
+  { id: 2, seat: null, name: 'Yui', code: 'wow' as const, atMs: T0 - 800 },
+  { id: 3, seat: 2, name: 'Sora', code: 'laugh' as const, atMs: T0 - 200 },
+];
+
 function build(scenario: string): Built {
   switch (scenario) {
     case 'waiting':
       return { snapshot: snapshot({ view: waitingView(0, [0]), host: HOST }), invite: INVITE };
+    case 'watching':
+      return { snapshot: snapshot({ view: watchingView() }), invite: INVITE };
+    case 'watchers':
+      return { snapshot: snapshot({ view: friendFlopView(0, { roomExtra: { watchers: WATCHERS, seatsOpen: true } }), host: HOST }), invite: INVITE };
+    case 'tournament':
+      return {
+        snapshot: snapshot({
+          view: friendFlopView(0, {
+            roomExtra: {
+              seatsOpen: false,
+              tournament: { running: true, finished: false, level: 2, next: { sb: 150, bb: 300 }, levelMs: 125000, entrants: 6, places: [] },
+            },
+          }),
+          host: HOST,
+        }),
+        invite: INVITE,
+      };
+    case 'can-show': {
+      const v = friendAfterView(0, 5000, RESULT);
+      return { snapshot: snapshot({ view: view({ ...v, me: { ...v.me, canShow: true } }), host: HOST }), invite: INVITE };
+    }
+    case 'reactions':
+      return { snapshot: snapshot({ view: friendFlopView(0), host: HOST, reactions: REACTION_LINES }), invite: INVITE };
     case 'guest-waiting':
       return { snapshot: snapshot({ view: waitingView(1, [0, 1]) }), invite: INVITE };
     case 'my-turn':
@@ -874,7 +925,13 @@ export function createFakeClient(scenario: string): FakeClient {
       record('leave', []);
       return Promise.resolve();
     },
-    cancelWait: () => record('cancelWait', []),
+    takeSeat: (seat, entry) => ok('takeSeat', [seat, entry]),
+    standUp: () => record('standUp', []),
+    showCards: () => record('showCards', []),
+    react: (code) => record('react', [code]),
+    dealNow: () => record('dealNow', []),
+    fastForward: () => record('fastForward', []),
+    handover: (seat, opts) => ok('handover', [seat, opts]),
     chat: (text) => ok('chat', [text]),
     inviteInfo: () => invite,
     dispose: () => record('dispose', []),

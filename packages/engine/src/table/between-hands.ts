@@ -25,9 +25,11 @@ import { CheckyError } from '../util/checky-error';
 import { randomId } from '../util/ids';
 import { randomInt } from '../util/rng';
 import { assembleReveals } from './reveal';
-import { removeLeavers, seatWaiting } from './seating';
-import { NEXT_HAND_TIMER, RUNOUT_DELAYS_MS, cancelTurnTimer, runoutTimerId, scheduleTurn } from './timers';
-import { connOfSeat, dealableSeats, emptyBotMemory, humanSeats, type Effect, type ReduceCtx, type TableState } from './state';
+import { removeLeavers } from './seating';
+import { runHandover } from './handover';
+import { NEXT_HAND_TIMER, botTimerId, cancelTurnTimer, runoutDelayMs, runoutTimerId, scheduleTurn } from './timers';
+import { connOfSeat, dealableSeats, emptyBotMemory, humanSeats, type Effect, type ReduceCtx, type TableSeat, type TableState } from './state';
+import { finishTournament, inTournament, onDeal, stopLevelClock, tournamentDealable, tournamentHandEnd, tournamentOver } from './tournament';
 
 /** `to`: 'all', 'local' (this device), or a guest conn (a target notice — notices.v1 `to: target`). */
 export function notice(fx: Effect[], code: NoticeCode, p: Record<string, unknown> = {}, to: 'local' | 'all' | string = 'all'): void {
@@ -55,9 +57,12 @@ function nextButton(t: TableState, dealable: number[], ctx: ReduceCtx): number {
  * the room with the alert like any other hand-engine call instead of crashing the Worker (R0 m4).
  */
 export function startHand(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
-  // Friend rooms (2-1): seats left mid-hand go, waiting guests sit down, pending blinds apply — then deal.
+  // Friend rooms (2-1): seats left mid-hand go, pending blinds apply — then deal.
   removeLeavers(t);
-  seatWaiting(t);
+  if (tournamentOver(t)) {
+    finishTournament(t, fx);
+    return;
+  }
   // UPDATE_BOT during the last hand takes effect now (US29 AC3): the hand it was played in kept the old spec.
   for (const s of t.seats) {
     if (s?.nextBot === undefined) continue;
@@ -69,7 +74,9 @@ export function startHand(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
     t.config = { ...t.config, settings: { ...t.config.settings, ...t.pendingSettings } };
     t.pendingSettings = null;
   }
-  const dealable = dealableSeats(t);
+  if (inTournament(t)) onDeal(t);
+  const entry = inTournament(t) ? { seats: tournamentDealable(t), button: null } : withWaitingBb(t, ctx);
+  const dealable = entry.seats;
   if (dealable.length < 2) {
     enterPaused(t, fx, false);
     fx.push({ t: 'ERROR', code: 'E-ENG-INVALID-INIT' });
@@ -77,11 +84,14 @@ export function startHand(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
   }
   guardInvariant(t, fx, () => {
     for (const s of dealable) if (s.status === 'WAITING_NEXT') s.status = 'ACTIVE';
-    const button = nextButton(
-      t,
-      dealable.map((s) => s.seat),
-      ctx,
-    );
+    // Chosen already when somebody waits for the big blind: that seat follows from the button.
+    const button =
+      entry.button ??
+      nextButton(
+        t,
+        dealable.map((s) => s.seat),
+        ctx,
+      );
     const handId = randomId(ctx.rng, 16);
     const { settings } = t.config;
     const { state, events } = createHandWithEvents(
@@ -109,6 +119,8 @@ export function startHand(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
     t.appliedActs = [];
     t.voidedHandId = null;
     t.bots = emptyBotMemory();
+    t.shown = [];
+    t.fastForward = false;
     afterHand(t, fx, ctx, events);
   });
 }
@@ -124,7 +136,7 @@ export function afterHand(t: TableState, fx: Effect[], ctx: ReduceCtx, events: E
     cancelTurnTimer(t, fx);
     t.pendingBot = null;
     const first = events.some((e) => e.t === 'RunoutStarted');
-    fx.push({ t: 'TIMER_START', id: runoutTimerId(hand.handId), ms: first ? RUNOUT_DELAYS_MS[0] : RUNOUT_DELAYS_MS[1] });
+    fx.push({ t: 'TIMER_START', id: runoutTimerId(hand.handId), ms: runoutDelayMs(t, first) });
     return;
   }
   if (t.paused && t.config.kind === 'arena') {
@@ -161,6 +173,7 @@ function settleSeatsAfterHand(t: TableState): void {
 }
 
 export function enterPaused(t: TableState, fx: Effect[], announce: boolean): void {
+  stopLevelClock(t);
   cancelTurnTimer(t, fx);
   t.pendingBot = null;
   if (t.countdownDeadline !== null) fx.push({ t: 'TIMER_CANCEL', id: NEXT_HAND_TIMER });
@@ -182,6 +195,7 @@ export function handEnd(t: TableState, fx: Effect[]): void {
   // its cards through `handBots`, not through the seat that is emptied next.
   const reveals = assembleReveals(t, hand);
   t.bots = { ...t.bots, reveals };
+  tournamentHandEnd(t); // places the busted and the leavers, before the leavers' seats go
   removeLeavers(t); // a guest who left or was kicked mid-hand takes its end stack with it
   t.handsPlayed += 1;
   for (const s of humanSeats(t)) {
@@ -197,7 +211,8 @@ export function handEnd(t: TableState, fx: Effect[]): void {
   settleSeatsAfterHand(t);
   // DV5: 8,000 ms when bots were revealed (time to read them), else 5,000 ms.
   const ms = reveals.length > 0 ? t.config.nextHandDelayWithRevealMs : t.config.nextHandDelayMs;
-  if (t.paused || practiceHumanSittingOut(t, false)) {
+  // A handover asked for during the hand waits for the countdown, paused or not: everybody gets to read the result.
+  if ((t.paused && t.handover === null) || practiceHumanSittingOut(t, false)) {
     // pause_rule / sitout_rule.practice: stop right here, no countdown; hand and result stay on screen (R0-L1).
     // The arena keeps the countdown it did not run, so RESUME continues "from the stage it stopped at".
     enterPaused(t, fx, true);
@@ -211,6 +226,7 @@ export function handEnd(t: TableState, fx: Effect[]): void {
 
 export function countdownEnd(t: TableState, fx: Effect[], ctx: ReduceCtx): void {
   t.countdownDeadline = null;
+  if (runHandover(t, fx)) return; // this room stops here; the other device goes on with it
   // A pause between hands is immediate in every room kind, so here only the practice sit-out rule can stop the deal.
   if (t.paused || practiceHumanSittingOut(t, true)) {
     enterPaused(t, fx, true);
@@ -275,4 +291,67 @@ export function guardInvariant(t: TableState, fx: Effect[], run: () => void): vo
     }
     throw e;
   }
+}
+
+/** DEAL_NOW: between hands, deal the next hand at once. false = not now. */
+export function dealNow(t: TableState, fx: Effect[], ctx: ReduceCtx): boolean {
+  if (t.phase !== 'BETWEEN_HANDS') return false;
+  if (t.countdownDeadline !== null) fx.push({ t: 'TIMER_CANCEL', id: NEXT_HAND_TIMER });
+  countdownEnd(t, fx, ctx);
+  return true;
+}
+
+/**
+ * FAST_FORWARD: practice, once my seat folded in the running hand — the bots play the rest of this hand without a
+ * thinking pause and the runout goes at 150 ms a street. The pause already running is cut short too. false = not now.
+ */
+export function fastForward(t: TableState, fx: Effect[], _ctx: ReduceCtx): boolean {
+  const hand = t.hand;
+  if (t.config.kind !== 'practice' || t.fastForward || hand === null || t.hostSeat === null) return false;
+  if (hand.street === 'COMPLETE' || hand.street === 'VOIDED') return false;
+  const me = hand.seats.find((p) => p.seat === t.hostSeat);
+  if (me === undefined || !me.folded) return false;
+  t.fastForward = true;
+  const pb = t.pendingBot;
+  if (pb !== null && !pb.thinkDone) {
+    fx.push({ t: 'TIMER_CANCEL', id: botTimerId(pb.reqId) });
+    fx.push({ t: 'TIMER_START', id: botTimerId(pb.reqId), ms: 0 });
+  }
+  if (hand.street === 'RUNOUT') {
+    fx.push({ t: 'TIMER_CANCEL', id: runoutTimerId(hand.handId) });
+    fx.push({ t: 'TIMER_START', id: runoutTimerId(hand.handId), ms: runoutDelayMs(t, false) });
+  }
+  return true;
+}
+
+/** The seat a hand dealt to these seats (sorted) with this button puts the big blind on (heads-up: not the button). */
+function bigBlindOf(seats: number[], button: number): number {
+  const after = seats.filter((s) => s > button).concat(seats.filter((s) => s <= button));
+  return seats.length === 2 ? after[0]! : after[1]!;
+}
+
+/**
+ * Who is dealt the next hand, with at most one person who asked to come in on their big blind (WAITING_BB, ux37 rule 3).
+ * The button moves among the people already playing; the person whose turn at the big blind that makes it comes in, on
+ * that seat and never as the button. So every waiter is in within one round, whatever the table's size: in a
+ * two-player game the newcomer posts the big blind of the first three-handed deal.
+ * Fewer than two others: there is no blind to wait for, so everybody who waits comes in now.
+ */
+function withWaitingBb(t: TableState, ctx: ReduceCtx): { seats: TableSeat[]; button: number | null } {
+  const dealable = dealableSeats(t);
+  const waiting = t.seats.filter((s): s is TableSeat => s !== null && s.status === 'WAITING_BB' && s.stack > 0 && s.leaving !== true);
+  if (waiting.length === 0) return { seats: dealable, button: null };
+  if (dealable.length < 2) {
+    for (const w of waiting) w.status = 'ACTIVE';
+    return { seats: dealableSeats(t), button: null };
+  }
+  const playing = dealable.map((s) => s.seat);
+  const button = nextButton(t, playing, ctx);
+  const after = (seat: number) => (seat - button + 64) % 64;
+  for (const w of [...waiting].sort((a, b) => after(a.seat) - after(b.seat))) {
+    if (bigBlindOf([...playing, w.seat].sort((a, b) => a - b), button) !== w.seat) continue;
+    w.status = 'ACTIVE';
+    break;
+  }
+  return { seats: dealableSeats(t), button };
 }

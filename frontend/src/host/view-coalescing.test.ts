@@ -5,14 +5,16 @@
 // ③ G.HELLO reply: H.WELCOME{s:1} -> H.CHAT joined -> H.VIEW; per-connection s strictly +1, no gap
 // Nothing is left pending when handle() returns (no timer — there is no 16 ms window).
 import { describe, expect, it } from 'vitest';
-import { decodeEnvelope, validateEnvelope, type Envelope, type WorkerInbound, type WorkerOutbound } from '@checky/engine/protocol';
+import { PROTOCOL_VERSION, decodeEnvelope, validateEnvelope, type Envelope, type WorkerInbound, type WorkerOutbound } from '@checky/engine/protocol';
 import { HOST, ruleBot, tableConfig } from '../../../packages/engine/test/helpers/table';
 import { scriptedShell } from './testing';
 
 const guestEnvs = (out: WorkerOutbound[], conn: string): Envelope[] =>
   out.flatMap((m) => (m.t === 'W.OUT' && m.to !== 'local' && m.to.includes(conn) ? [validateEnvelope(decodeEnvelope(new Uint8Array(m.bytes)), 'to_guest')] : []));
 const localEnvs = (out: WorkerOutbound[]): Envelope[] => out.flatMap((m) => (m.t === 'W.OUT' && m.to === 'local' ? [m.env] : []));
-const hello = (conn: string): WorkerInbound => ({ t: 'W.PEER_IN', conn, env: { v: 1, t: 'G.HELLO', s: 1, b: { proto: '1.0', rpk: `rpk-${conn}`.padEnd(22, 'A'), nick: `N${conn}`, avatarSeed: 1, lang: 'en' } } });
+const hello = (conn: string): WorkerInbound => ({ t: 'W.PEER_IN', conn, env: { v: 1, t: 'G.HELLO', s: 1, b: { proto: PROTOCOL_VERSION, rpk: `rpk-${conn}`.padEnd(22, 'A'), nick: `N${conn}`, avatarSeed: 1, lang: 'en' } } });
+/** Joining is watching (ux37 rule 1); a seat is a message of its own. */
+const seat = (conn: string, at: number): WorkerInbound => ({ t: 'W.PEER_IN', conn, env: { v: 1, t: 'G.TAKE_SEAT', s: 2, b: { seat: at, entry: 'now' } } });
 
 function room() {
   const r = scriptedShell('coalesce');
@@ -20,6 +22,7 @@ function room() {
   r.send({ t: 'W.INIT', config, host: HOST });
   r.send({ t: 'W.ONLINE', online: true });
   r.send(hello('c1'));
+  r.send(seat('c1', 1));
   r.send({ t: 'W.CMD', cmd: { t: 'ADD_BOT', seat: null, bot: ruleBot('Rex') } });
   return r;
 }
@@ -77,6 +80,7 @@ describe('AC-17 view coalescing per drain', () => {
       ['H.CHAT', 2],
       ['H.VIEW', 3],
     ]);
+    r.send(seat('c2', 3));
     r.send({ t: 'W.CMD', cmd: { t: 'START' } });
     r.playUntil(() => r.view().room.handsPlayed >= 2);
     for (const conn of ['c1', 'c2']) {

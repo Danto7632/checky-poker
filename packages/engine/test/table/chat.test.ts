@@ -38,7 +38,7 @@ describe('AC-11 human chat', () => {
     expect(sentTo(r.effects, 'c1')[0]).toMatchObject({ t: 'H.ACK', b: { c: 4 } });
   });
 
-  it('a kicked guest still connected is answered E-CHAT-BLOCKED; a waiting guest may chat (seat null)', () => {
+  it('a kicked guest still connected is answered E-CHAT-BLOCKED; a watching guest may chat (seat null)', () => {
     const f = new Friend();
     f.hello('c1');
     f.cmd({ t: 'KICK', seat: f.seatOf('c1')! });
@@ -46,7 +46,7 @@ describe('AC-11 human chat', () => {
     expect(sentTo(r.effects, 'c1')).toEqual([{ v: 1, t: 'H.NACK', s: 0, b: { c: 9, code: 'E-CHAT-BLOCKED' } }]);
     f.hello('c2');
     f.cmd({ t: 'START' });
-    f.hello('w1');
+    f.watch('w1');
     const w = f.msg('w1', 'G.CHAT', { text: 'waiting' }, 1);
     expect(chatOf(sentTo(w.effects, 'all'))[0]).toMatchObject({ seat: null, name: 'Nw1', handId: f.table.hand!.handId });
   });

@@ -50,6 +50,8 @@ import { createJoinErrorRule } from './conn-stages';
 import { createDevTap } from './dev-tap';
 import { createE2ETap, type TapRow } from './e2e-tap';
 import { createRecordSink } from './record-sink';
+import { createHostClientWith } from './host';
+import { acquireTabHost, type SharedHost } from './shared-host';
 import type { Ack, ClientSnapshot, GuestOptions, InviteInfo, TableClient } from './types';
 
 const ACK_WAIT_MS = 2000; // ack_rules: G.ACT resend after 2 s, give up 2 s later; G.CHAT gives up after 2 s
@@ -60,6 +62,9 @@ const RELAY_POLL_MS = 250;
 // ponytail: G.LEAVE gets a fixed 500 ms before the channel closes, unacknowledged; if hosts report leavers shown as
 // "disconnected" (the frame lost), have the host ack G.LEAVE (contract change -> @Paul).
 const LEAVE_GRACE_MS = 500;
+// Host handover: G.HANDOVER_OK gets this long to leave before this page leaves the room as a guest and joins it
+// again as its host (one page joins a room once: the guest connection goes first).
+const HANDOVER_GRACE_MS = 200;
 
 type Stage = ClientSnapshot['conn']['stage'];
 
@@ -96,7 +101,7 @@ export function createGuestClient(opts: GuestOptions): TableClient {
  * `transport` null = the release Trystero transport from the net runtime; tests pass a Loopback one. Throws
  * CheckyError('E-JOIN-CODE-FORMAT') for a bad code before anything connects.
  */
-export function createGuestClientWith(opts: GuestOptions, transport: SignalingTransport | null): TableClient {
+export function createGuestClientWith(opts: GuestOptions, transport: SignalingTransport | null, acquire: SharedHost['acquire'] = acquireTabHost): TableClient {
   const code = parseRoomCode(opts.code);
   const { deps, profile } = opts;
   const d = deps.config.defaults;
@@ -132,6 +137,8 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
   let hostGone: ReturnType<typeof setTimeout> | null = null;
   let seatTimers: ReturnType<typeof setTimeout>[] = [];
   let relayPoll: ReturnType<typeof setInterval> | null = null;
+  let tr: SignalingTransport | null = null; // the transport this page joined with (a handover joins it again as host)
+  const known = new Set<string>(); // peers in the room now: after H.MOVED each one may be the new host
 
   const stage = (): Stage => store.getSnapshot().conn.stage;
   const after = (ms: number, fn: () => void): ReturnType<typeof setTimeout> => {
@@ -177,6 +184,7 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     pending.clear();
   };
   /** No more traffic: every timer stops, the transport is left (after `graceMs`). */
+  let left: Promise<void> = Promise.resolve(); // settles when stop() has really left the room
   function stop(graceMs = 0): void {
     if (ended) return;
     ended = true;
@@ -191,8 +199,8 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     removeOnline();
     const c = conn;
     if (c !== null) {
-      if (graceMs > 0) setTimeout(() => c.leave(), graceMs);
-      else c.leave();
+      if (graceMs > 0) left = new Promise((resolve) => setTimeout(() => resolve(c.leave()), graceMs));
+      else left = Promise.resolve(c.leave());
     }
   }
   /** A join or room failure (AC-9): the code, elapsed ms and relay counts are logged (numbers only). */
@@ -362,7 +370,8 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     }
     try {
       const env = validateEnvelope(decodeEnvelope(frame), 'to_guest');
-      if (row !== undefined) row.decoded = env; // the value this path decoded anyway: the tap adds no decode (D29)
+      // The value this path decoded anyway: the tap adds no decode (D29). H.HANDOVER carries the room's key: never kept.
+      if (row !== undefined && env.t !== 'H.HANDOVER') row.decoded = env;
       return env;
     } catch (e) {
       drop(e instanceof CheckyError ? e.code : 'E-PROTO-MALFORMED', row);
@@ -417,6 +426,15 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
   /** Applies one host frame; true when it was taken (H.WELCOME, or s above the last one), false when dropped. */
   function handle(env: Envelope): boolean {
     if (env.t === 'H.PROOF') return false; // a stray proof after the pin carries nothing
+    // Sent by the host's main thread (s = 0, outside its count) and only taken from the pinned host (checked above).
+    if (env.t === 'H.HANDOVER') {
+      void takeOver(env.b);
+      return false;
+    }
+    if (env.t === 'H.MOVED') {
+      moved();
+      return false;
+    }
     if (env.t === 'H.WELCOME') {
       lastS = env.s;
       lastViewS = 0; // the host restarted this conn's count: its H.HB.vs is 0 until the next H.VIEW (ordering.guest_resync)
@@ -493,6 +511,49 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     return true;
   }
 
+  // ---- host handover (brief rule 9) ------------------------------------------------------------------------------
+  /** Another device runs the room now: find it under the same code (same key), then G.HELLO takes my place back. */
+  function moved(): void {
+    if (ended) return;
+    host = null;
+    settleAll({ ok: false, code: 'E-ACT-STALE' });
+    silence?.stop();
+    silence = null; // armed again by the new host's first frame
+    setPhase('reconnecting');
+    for (const peer of known) probe(peer);
+    // No device proved the code in time: the usual host-lost path (30 s, then the local void).
+    after(d.DV19.findHostMs, () => {
+      if (!ended && host === null && phase === 'reconnecting') hostLost();
+    });
+  }
+  /** I was chosen: import the key, answer G.HANDOVER_OK, leave as a guest, open the room as its host. */
+  async function takeOver(b: MessageBodies['H.HANDOVER']): Promise<void> {
+    if (ended || net === null) return;
+    let identity: Awaited<ReturnType<NetRuntime['importHostIdentity']>>;
+    try {
+      identity = await net.importHostIdentity(b.key);
+    } catch {
+      log('E-JOIN-HOST-PROOF');
+      return;
+    }
+    if (identity.code !== code || ended) {
+      log('E-JOIN-HOST-PROOF'); // a key of another room: refused, I stay a guest
+      return;
+    }
+    sendToHost('G.HANDOVER_OK', {});
+    forget(); // this tab is the host of the room now, not a guest coming back to it
+    const via = tr;
+    stop(HANDOVER_GRACE_MS);
+    // One page is in a room once (Trystero): joining before the old connection is gone would share its end.
+    await left;
+    try {
+      const client = await createHostClientWith({ settings: b.state.settings, profile, deps }, acquire, via, { identity, resume: b.state });
+      store.patch((s) => ({ ...s, handover: { kind: 'become_host', client, settings: b.state.settings } }));
+    } catch (e) {
+      setPhase('failed', e instanceof CheckyError ? e.code : 'E-ENG-INVALID-INIT');
+    }
+  }
+
   // ---- wiring ----------------------------------------------------------------------------------------------------
   after(d.DV19.relayMs, () => {
     if (relayPoll !== null && host === null) fail('E-NET-RELAY-UNREACHABLE');
@@ -504,16 +565,18 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     try {
       net = await loadNetRuntime();
       rpk = await deps.device.roomPlayerKey(code);
-      const tr = transport ?? net.createTransport({ iceServers: await net.getIceServers(), relays: deps.config.getE2EHooks()?.relays ?? RELAYS });
+      tr = transport ?? net.createTransport({ iceServers: await net.getIceServers(), relays: deps.config.getE2EHooks()?.relays ?? RELAYS });
       if (ended) return;
       const c = tr.join(roomIdOf(code));
       conn = c;
       c.onPeerJoin((peer) => {
+        known.add(peer);
         joinRule.seen(peer);
         relaysOpened(); // a peer arrived through a relay
         if (host === null) probe(peer);
       });
       c.onPeerLeave((peer) => {
+        known.delete(peer);
         probes.delete(peer);
         if (peer !== host || ended) return;
         host = null; // a returning host must prove itself again (same key -> same code)
@@ -536,6 +599,25 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
       fail('E-NET-RELAY-UNREACHABLE'); // the runtime chunk or the device key could not load
     }
   })();
+
+  /**
+   * A request answered with H.ACK / H.NACK{c = its s}, outside a turn (G.TAKE_SEAT): 2 s, the same bytes once more
+   * (the host applies an s once), 2 s again, then E-ACT-STALE.
+   */
+  function askOnce<T extends GuestMessageType>(t: T, body: MessageBodies[T]): Promise<Ack> {
+    const s = sendToHost(t, body);
+    return new Promise<Ack>((resolve) => {
+      const timer = setTimeout(() => {
+        sendToHost(t, body, s);
+        const p = pending.get(s);
+        if (p !== undefined) p.timer = setTimeout(() => {
+          pending.delete(s);
+          resolve({ ok: false, code: 'E-ACT-STALE' });
+        }, ACK_WAIT_MS);
+      }, ACK_WAIT_MS);
+      pending.set(s, { resolve, handId: null, turnSeq: null, timer });
+    });
+  }
 
   const client: TableClient = {
     getSnapshot: () => store.getSnapshot(),
@@ -560,12 +642,13 @@ export function createGuestClientWith(opts: GuestOptions, transport: SignalingTr
     },
     sit: (mode) => void (stage() === 'ready' && sendToHost('G.SIT', { mode })),
     refill: () => void (stage() === 'ready' && sendToHost('G.REFILL', {})),
-    cancelWait() {
-      // Leaving the queue (O-11, lead R3 L2): the host is told when it can be (ready); either way this tab forgets the
-      // room, so a /join without a fragment (Back, reload) does not walk back into it. The app disposes next (O-12).
-      if (stage() === 'ready') sendToHost('G.CANCEL_WAIT', {});
-      forget();
+    takeSeat(seat, entry) {
+      if (ended || stage() !== 'ready') return Promise.resolve({ ok: false, code: 'E-ACT-STALE' });
+      return askOnce('G.TAKE_SEAT', { seat, entry });
     },
+    standUp: () => void (stage() === 'ready' && sendToHost('G.STAND_UP', {})),
+    showCards: () => void (stage() === 'ready' && sendToHost('G.SHOW', {})),
+    react: (code) => void (stage() === 'ready' && sendToHost('G.REACT', { code })),
     chat(text) {
       if (stage() === 'host_lost') return Promise.resolve({ ok: false, code: 'E-CHAT-BLOCKED' });
       if (ended || stage() !== 'ready') return Promise.resolve({ ok: false, code: 'E-ACT-STALE' });

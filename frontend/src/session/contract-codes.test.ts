@@ -43,8 +43,8 @@ describe('contract codes and enums', () => {
     expect(STREETS).toEqual(['PREFLOP', 'FLOP', 'TURN', 'RIVER', 'RUNOUT', 'SHOWDOWN', 'COMPLETE', 'VOIDED']);
   });
 
-  it("PROTOCOL_VERSION is '1.0' (T-023)", () => {
-    expect(PROTOCOL_VERSION).toBe('1.0');
+  it("PROTOCOL_VERSION is '1.1' (T-023; ux37 bumped it)", () => {
+    expect(PROTOCOL_VERSION).toBe('1.1');
   });
 
   it('engine constants that mirror config defaults stay equal (max envelope bytes, runout pacing)', () => {

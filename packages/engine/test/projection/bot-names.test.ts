@@ -14,7 +14,7 @@ function room() {
   f.cmd({ t: 'ADD_BOT', seat: null, bot: llmBot('House 1') });
   f.cmd({ t: 'ADD_BOT', seat: null, bot: ruleBot('Rex') });
   f.cmd({ t: 'START' });
-  f.hello('w1', { nick: 'Ryo' }); // a hand is running: the waiting list (seat 4 stays empty for now)
+  f.watch('w1', { nick: 'Ryo' }); // watching (seat 4 stays empty)
   return f;
 }
 const names = (f: Friend, v: Viewer) => projectView(f.table, v).seats.map((s) => s.occupant?.name ?? null);
@@ -22,7 +22,7 @@ const names = (f: Friend, v: Viewer) => projectView(f.table, v).seats.map((s) =>
 describe('AC-18 bot viewer: human seats are seat labels', () => {
   it('bot views: Seat 1, Seat 2, bot names as they are; verifyView passes; no human nickname anywhere in the view', () => {
     const f = room();
-    expect(f.table.waiting.map((w) => w.nick)).toEqual(['Ryo']);
+    expect(Object.values(f.table.conns).filter((c) => c.seat === null).map((c) => c.nick)).toEqual(['Ryo']);
     for (const seat of [2, 3]) {
       const v = projectView(f.table, { kind: 'bot', seat });
       expect(v.seats.map((s) => s.occupant?.name ?? null)).toEqual(['Seat 1', 'Seat 2', 'House 1', 'Rex', null]);
@@ -37,6 +37,7 @@ describe('AC-18 bot viewer: human seats are seat labels', () => {
     const real = ['Mina', 'Kenji', 'House 1', 'Rex', null];
     expect(names(f, { kind: 'seat', seat: 0 })).toEqual(real);
     expect(names(f, { kind: 'seat', seat: 1 })).toEqual(real);
-    expect(names(f, { kind: 'waiting', conn: 'w1' })).toEqual(real);
+    expect(names(f, { kind: 'watcher', conn: 'w1' })).toEqual(real);
+    expect(projectView(f.table, { kind: 'watcher', conn: 'w1' }).room.watchers?.map((w) => w.name)).toEqual(['Ryo']);
   });
 });

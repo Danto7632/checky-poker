@@ -49,7 +49,7 @@ export function toMetricsLite(m: DecisionMetrics): MetricsLite {
 /**
  * The chat tail a bot reads (bot.io.v1 chatTail, R1-L4): the last botChatTail human and bot lines, never system lines.
  * Speakers are labels, never nicknames — a bot line keeps the bot's name, a seated human is 'Seat N' (the screen's
- * seat.sr number), a waiting guest is 'Guest'. Text is passed as it was said.
+ * seat.sr number), a guest who only watches is 'Guest'. Text is passed as it was said.
  */
 export function chatTailOf(table: TableState): BotInput['chatTail'] {
   return table.chatTail

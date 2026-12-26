@@ -1,5 +1,5 @@
 // Design-pre W5 R3 §3 (MS run 2 O-3 — Jonnathan's decision, story 4-1): a friend-room device keeps a record only of
-// hands its person was dealt into. A guest who takes a seat between hands, waits in the queue, or sits out is shown
+// hands its person was dealt into. A guest who takes a seat between hands or during one, or sits out is shown
 // the finished hand, and its device saves nothing for it; the next hand it is dealt adds exactly one record.
 // Loopback, real shell, fake clock; every device has its own hand store.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,12 +50,12 @@ describe('O-3: only hands this device was dealt into are saved (practice/friend)
     expect(qDeps.hands.saved[0]!.me.seat).toBe(q.getSnapshot().view!.me.seat);
   }, 60_000);
 
-  it('queued during a hand: that hand saves 0 on its device; the next (dealt) hand saves 1', async () => {
+  it('seated during a hand: that hand saves 0 on its device; the next (dealt) hand saves 1', async () => {
     const { rig, host, code, g } = await room();
     await until(() => no(host) === 1);
     const qDeps = testDeps('device-q');
     const q = rig.guest(code, { selfId: 'q', deps: qDeps }).client;
-    await until(() => q.getSnapshot().view?.me.role === 'waiting');
+    await until(() => q.getSnapshot().view?.me.status === 'WAITING_NEXT');
     await playPassively([host, g], () => ended(q, 1));
     await settle(200);
     expect(qDeps.hands.saved).toHaveLength(0);
@@ -67,7 +67,7 @@ describe('O-3: only hands this device was dealt into are saved (practice/friend)
   it('sitting out: the hand played without it saves 0; after sitting in, the next dealt hand saves 1', async () => {
     const { rig, host, code, g, gDeps } = await room();
     const r = rig.guest(code, { selfId: 'r' }).client; // joins mid-hand 1, dealt from hand 2: the table goes on without g
-    await until(() => r.getSnapshot().view?.me.role === 'waiting');
+    await until(() => r.getSnapshot().view?.me.status === 'WAITING_NEXT');
     await playPassively([host, g], () => ended(host, 1));
     await settle(200);
     expect(gDeps.hands.saved.map((x) => x.no)).toEqual([1]);

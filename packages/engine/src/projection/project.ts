@@ -9,6 +9,8 @@
 //                           seat (else DENIED); thoughts until the hand is COMPLETE, then only in result.botReveals
 //   bot thoughts            result.botReveals once the hand is COMPLETE (sealed BotMemory, D16); never during a hand
 //                           except to the arena spectator (arena.bots[].thoughts, fitted to one envelope)
+//   shown (SHOW)            at COMPLETE the seats in TableState.shown, to every viewer but a bot (ux37 rule 6)
+//   friend watchers         settings.spectatorCards: 'live' every dealt seat, 'after' from COMPLETE, else as a player
 //   never                   the deck, undealt board cards, folded or unshown human cards, rpk, keys
 // A hand's per-seat data belongs to the occupant dealt into it (TableSeat.dealt): a seat retaken between hands shows
 // none of the finished hand as the newcomer's.
@@ -21,7 +23,9 @@ import { collectedPots } from '../hand/pots';
 import type { HandSeatState, HandState } from '../hand/state';
 import { envelope } from '../protocol/envelope';
 import { MAX_ENVELOPE_BYTES } from '../protocol/validate';
-import type { ArenaView, BotReveal, Card, HandResult, HandView, MetricsLite, Occupant, PlayerViewShape, SeatIndex } from '../protocol/view-types';
+import type { ArenaView, BotReveal, Card, HandResult, HandView, MetricsLite, Occupant, PlayerViewShape, SeatIndex, WatcherView } from '../protocol/view-types';
+import { canShow } from '../table/seating';
+import { seatsOpen, tournamentView } from '../table/tournament';
 import type { TableState, Viewer } from '../table/state';
 import { CheckyError } from '../util/checky-error';
 import { utf8Encode } from '../util/utf8';
@@ -46,15 +50,39 @@ function handSeatOf(t: TableState, hand: HandState | null, seat: SeatIndex): Han
   return t.seats[seat]?.dealt === true ? hand?.seats.find((p) => p.seat === seat) : undefined;
 }
 
-/** Seats whose cards everyone may see at this point of the hand. */
-function revealedSeats(t: TableState): Set<SeatIndex> {
+/** Seats whose cards this viewer may see at this point of the hand. */
+function revealedSeats(t: TableState, viewer: Viewer): Set<SeatIndex> {
   const hand = t.hand;
   const out = new Set<SeatIndex>();
-  if (hand === null) return out;
+  if (hand === null || hand.street === 'VOIDED') return out;
   if (hand.street === 'SHOWDOWN') for (const p of hand.seats) if (!p.folded) out.add(p.seat);
   if (hand.street === 'COMPLETE') {
     for (const x of hand.result?.showdown ?? []) out.add(x.seat);
     for (const p of hand.seats) if (t.seats[p.seat]?.kind === 'bot') out.add(p.seat);
+    // SHOW (ux37 rule 6): for every person; a bot viewer gets nothing it did not get before.
+    if (viewer.kind !== 'bot') for (const seat of t.shown) out.add(seat);
+  }
+  // Watching a friend room (ux37 rule 4): 'live' every dealt seat now, 'after' every dealt seat once COMPLETE.
+  const cards = spectatorCards(t, viewer);
+  if (cards === 'live' || (cards === 'after' && hand.street === 'COMPLETE')) for (const p of hand.seats) out.add(p.seat);
+  return out;
+}
+
+/** The spectatorCards setting that applies to this viewer: only a person watching a friend room has one. */
+function spectatorCards(t: TableState, viewer: Viewer): 'live' | 'after' | 'hidden' {
+  if (viewer.kind !== 'watcher' || t.config.kind !== 'friend') return 'hidden';
+  return t.config.settings.spectatorCards ?? 'hidden';
+}
+
+/** Friend rooms: the people watching, the host first when it watches. Never for a bot viewer (bot_names). */
+function watchersOf(t: TableState, viewer: Viewer): WatcherView[] {
+  const out: WatcherView[] = [];
+  if (t.hostSeat === null && t.hostId !== null) {
+    out.push({ name: t.hostId.nick, avatarSeed: t.hostId.avatarSeed, isMe: viewer.kind === 'watcher' && viewer.conn === null, isHost: true });
+  }
+  for (const [conn, c] of Object.entries(t.conns)) {
+    if (c.seat !== null || t.kicked.includes(c.rpk)) continue;
+    out.push({ name: c.nick, avatarSeed: c.avatarSeed, isMe: viewer.kind === 'watcher' && viewer.conn === conn, isHost: false });
   }
   return out;
 }
@@ -124,7 +152,7 @@ export function projectView(t: TableState, viewer: Viewer): PlayerView {
   const meSeat = viewer.kind === 'seat' || viewer.kind === 'bot' ? viewer.seat : null;
   const hand = t.hand;
   const liveHand = hand !== null && hand.street !== 'VOIDED' ? hand : null;
-  const revealed = revealedSeats(t);
+  const revealed = revealedSeats(t, viewer);
   const arena = viewer.kind === 'arena';
   // A hand is being played (CLOSING_AFTER_HAND = IN_HAND that ends the room; an arena hand paused mid-way). Otherwise
   // `liveHand` is only the finished hand kept on screen (R0-L1), and stacks may have moved since: REFILL, D-P4 bot
@@ -182,17 +210,26 @@ export function projectView(t: TableState, viewer: Viewer): PlayerView {
       handsPlayed: t.handsPlayed,
       countdownMs: t.phase === 'BETWEEN_HANDS' ? remaining(t.countdownDeadline, t.nowMs) : null,
       hostSeat: t.hostSeat,
+      // ux37: friend rooms only, and nothing new for a bot viewer.
+      ...(t.config.kind === 'friend' && viewer.kind !== 'bot'
+        ? { watchers: watchersOf(t, viewer), seatsOpen: seatsOpen(t), tournament: tournamentView(t) }
+        : {}),
     },
     me: {
-      role: viewer.kind === 'arena' ? 'spectator' : viewer.kind === 'waiting' ? 'waiting' : meSeat === t.hostSeat ? 'host' : 'player',
+      // A watching host (conn null) keeps the host role: every room command but its own seat's still works.
+      role:
+        viewer.kind === 'arena' || (viewer.kind === 'watcher' && viewer.conn !== null)
+          ? 'spectator'
+          : viewer.kind === 'watcher' || meSeat === t.hostSeat
+            ? 'host'
+            : 'player',
       seat: meTable === null ? null : meSeat,
-      // A waiting-list guest has no seat yet; its status is the one its H.WELCOME gave it (WAITING_NEXT), which is how
-      // the app recognises a queued guest (cancelWait paths, O-11).
-      status: viewer.kind === 'waiting' ? 'WAITING_NEXT' : (meTable?.status ?? null),
+      status: meTable?.status ?? null,
       holeCards: mine === undefined ? null : pair(mine.hole),
       legal: liveHand !== null && meSeat !== null && liveHand.toAct === meSeat ? legalActions(liveHand, meSeat) : null,
-      canRefill: meTable !== null && meTable.stack === 0 && betweenHands,
+      canRefill: meTable !== null && meTable.stack === 0 && betweenHands && t.tournament === null,
       timeoutStrikes: meTable?.strikes ?? 0,
+      ...(t.config.kind === 'friend' && viewer.kind === 'seat' ? { canShow: canShow(t, viewer.seat) } : {}),
     },
     seats,
     hand: hand === null || t.phase === 'WAITING' ? null : handView(t, hand),

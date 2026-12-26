@@ -10,7 +10,7 @@
 //                   nothing: the screen offers Resume (no auto resume — Q-002). This listener is the session's, not the
 //                   app's (contract `visibility`).
 //   resume()     -> W.CMD RESUME: continues from where it stopped, N-RESUMED
-//   act / chat   -> {ok:false, code:'E-ROOM-BAD-TRANSITION'} — a spectator has no seat; sit / refill / cancelWait: no-op
+//   act / chat   -> {ok:false, code:'E-ROOM-BAD-TRANSITION'} — a spectator has no seat; sit / refill / standUp / showCards: no-op, takeSeat: E-ROOM-BAD-TRANSITION
 //   leave()      -> CLOSE now, resolves on H.CLOSED; dispose() gives the Worker back at once
 // Records are saved with mode 'arena' and me.seat = null (US47 AC7), from the spectator's views like any record.
 import type { Lang, TableConfig } from '@checky/engine/protocol';
@@ -79,7 +79,11 @@ export function createArenaClientWith(opts: ArenaOptions, acquire: SharedHost['a
     chat: noSeat,
     sit: () => undefined,
     refill: () => undefined,
-    cancelWait: () => undefined,
+    takeSeat: noSeat,
+    standUp: () => undefined,
+    showCards: () => undefined,
+    react: (code) => room.send({ t: 'W.CMD', cmd: { t: 'REACT', code } }),
+    dealNow: () => room.send({ t: 'W.CMD', cmd: { t: 'DEAL_NOW' } }),
     leave: () => room.leave(),
     inviteInfo: () => null,
     dispose: () => room.release(),

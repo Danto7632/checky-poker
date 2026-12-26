@@ -105,7 +105,7 @@ function strategy(join: JoinRoom, sockets: Sockets, urls: readonly string[], ice
           action.send(bytes, { target: to }).catch(() => log('E-NET-ICE-FAILED'));
         },
         relayStatus: () => ({ open: Object.values(sockets()).filter((s) => s.readyState === 1).length, total: urls.length }),
-        leave: () => void leaveAndClose(room),
+        leave: () => leaveAndClose(room),
       };
       return conn;
     },

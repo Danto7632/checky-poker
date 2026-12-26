@@ -6,6 +6,18 @@
 import { randomInt } from '../util/rng';
 import { randomId } from '../util/ids';
 import type { Effect, ReduceCtx, TableState } from './state';
+import { inTournament } from './tournament';
+
+/** FAST_FORWARD (practice): the runout delay of every street once I asked for it. */
+export const FAST_RUNOUT_MS = 150;
+/** A running tournament deals sitting-out and absent players too: their turn is checked/folded after this. */
+export const ABSENT_TURN_MS = 1000;
+
+/** The pause before the next runout street: ADR-0001 delays, or FAST_RUNOUT_MS in a fast-forwarded hand. */
+export function runoutDelayMs(t: TableState, first: boolean): number {
+  if (t.fastForward) return FAST_RUNOUT_MS;
+  return first ? RUNOUT_DELAYS_MS[0] : RUNOUT_DELAYS_MS[1];
+}
 
 // All-in runout pacing (ADR-0001: 450 ms before the first street, 700 ms between the next ones), mirroring
 // config defaults.runoutDelaysMs (session/contract-codes.test.ts keeps them equal). TableConfig has no field for it.
@@ -37,9 +49,10 @@ export function scheduleTurn(t: TableState, fx: Effect[], ctx: ReduceCtx): void 
   const seat = t.seats[hand.toAct];
   if (seat === null || seat === undefined) return;
   if (seat.kind === 'human') {
+    const absent = inTournament(t) && (seat.status === 'SITTING_OUT' || !seat.connected);
     const secs = t.config.settings.turnSeconds;
-    if (secs === null) return;
-    const ms = secs * 1000;
+    if (secs === null && !absent) return;
+    const ms = absent ? ABSENT_TURN_MS : secs! * 1000;
     t.turnTimerId = turnTimerId(hand.handId, hand.turnSeq);
     t.turnDeadline = t.nowMs + ms;
     fx.push({ t: 'TIMER_START', id: t.turnTimerId, ms });
@@ -47,7 +60,9 @@ export function scheduleTurn(t: TableState, fx: Effect[], ctx: ReduceCtx): void 
   }
   const reqId = randomId(ctx.rng, 9);
   const [lo, hi] = t.config.botThinkMs;
-  const think = lo + randomInt(ctx.rng, Math.max(0, hi - lo) + 1);
+  // The rng is drawn either way, so a fast-forwarded hand keeps the same deck/decision sequence otherwise.
+  const drawn = lo + randomInt(ctx.rng, Math.max(0, hi - lo) + 1);
+  const think = t.fastForward ? 0 : drawn;
   // An LLM bot's turn shows the DV9 deadline (AF-26): the shell's W.BOT_REQ timer runs the same llmDecisionTimeoutMs
   // from this input, so the ring and the fallback end together. A rule bot's thinking delay is not shown (null).
   const deadline = seat.bot?.engine === 'llm' ? t.nowMs + t.config.llmDecisionTimeoutMs : null;

@@ -5,6 +5,8 @@ import { projectView, verifyView } from '../../src/projection';
 import type { Reduced } from '../../src/table/state';
 import { Friend, sentTo, types } from '../helpers/friend';
 import { HOST, ruleBot } from '../helpers/table';
+import { PROTOCOL_VERSION } from '../../src/protocol/version';
+import { MAX_WATCHERS } from '../../src/protocol/view-types';
 
 const reject = (f: Friend, conn: string): string | null => {
   const env = sentTo(f.effects(), conn).find((e) => e.t === 'H.REJECT');
@@ -39,9 +41,9 @@ describe('AC-5 admission order (first match wins)', () => {
     },
     { name: '5 locked -> E-JOIN-LOCKED', setup: (f) => f.cmd({ t: 'LOCK', on: true }), hello: {}, want: 'E-JOIN-LOCKED' },
     {
-      name: '8 no capacity -> E-JOIN-FULL',
+      name: '6 MAX_WATCHERS people watching -> E-JOIN-FULL',
       setup: (f) => {
-        for (const c of ['a', 'b', 'c', 'd', 'e']) f.hello(c);
+        for (let i = 0; i < MAX_WATCHERS; i += 1) f.watch(`w${i}`);
       },
       hello: {},
       want: 'E-JOIN-FULL',
@@ -52,11 +54,11 @@ describe('AC-5 admission order (first match wins)', () => {
       const f = new Friend();
       row.setup(f);
       const before = JSON.stringify(f.table);
-      const r = f.hello('x', row.hello);
+      const r = f.watch('x', row.hello);
       expect(reject(f, 'x')).toBe(row.want);
       expect(sentTo(r.effects, 'x')).toHaveLength(1); // SS5-AC1: no view, no seat info
       const env = sentTo(r.effects, 'x')[0]!;
-      expect(env.t === 'H.REJECT' && env.b.hostProto).toBe('1.0');
+      expect(env.t === 'H.REJECT' && env.b.hostProto).toBe(PROTOCOL_VERSION);
       expect(r.effects.some((e) => e.t === 'SEND_VIEWS')).toBe(false);
       expect(JSON.stringify(r.table)).toBe(before);
       expect(r.table.conns.x).toBeUndefined();
@@ -73,7 +75,7 @@ describe('AC-5 admission order (first match wins)', () => {
     expect(types(sentTo(r.effects, 'c1'))).toEqual(['H.NOTICE:N-OTHER-TAB']);
     expect(sentTo(r.effects, 'c2')).toEqual([{ v: 1, t: 'H.WELCOME', s: 0, b: { seat, status: 'ACTIVE', reconnected: true } }]);
     expect(order(r)).toEqual(['H.NOTICE>c1', 'H.WELCOME>c2', 'SEND_VIEWS']); // G.HELLO.reply: H.WELCOME, then H.VIEW
-    expect(f.table.conns).toEqual({ c2: { rpk: 'same', seat } });
+    expect(f.table.conns).toEqual({ c2: { rpk: 'same', nick: 'Nc1', avatarSeed: 1, seat } });
     expect(f.table.seats.filter((s) => s?.rpk === 'same')).toHaveLength(1);
   });
 
@@ -98,51 +100,51 @@ describe('AC-5 admission order (first match wins)', () => {
     expect(o.indexOf('H.CLOSED>all')).toBeGreaterThan(0);
   });
 
-  it('6 capacity and no hand: first empty seat, ACTIVE, start stack from settings; system line "joined"', () => {
-    const f = new Friend({ startStack: 7000 });
-    const r = f.hello('c1', { nick: '  Kim  ' });
-    expect(sentTo(r.effects, 'c1')).toEqual([{ v: 1, t: 'H.WELCOME', s: 0, b: { seat: 1, status: 'ACTIVE', reconnected: false } }]);
-    expect(f.table.seats[1]).toMatchObject({ kind: 'human', rpk: 'rpk-c1', nick: 'Kim', stack: 7000, status: 'ACTIVE', connected: true, isHost: false });
-    const chat = sentTo(r.effects, 'all').find((e) => e.t === 'H.CHAT');
-    expect(chat?.t === 'H.CHAT' && chat.b.line).toMatchObject({ kind: 'system', sys: { code: 'joined', name: 'Kim' }, seat: null });
-    // G.HELLO.reply = H.WELCOME + H.VIEW: the views go after the welcome and after the line announcing the seat.
-    expect(order(r)).toEqual(['H.WELCOME>c1', 'H.CHAT>all', 'SEND_VIEWS']);
-  });
-
-  it('7 capacity during a hand: waiting list, H.WELCOME{seat:null, WAITING_NEXT}; the waiting view holds no private card; seated at the next hand start in arrival order', () => {
+  it('7 everyone comes in watching: H.WELCOME{seat:null,status:null}, "joined", the watcher view holds no seat and no private card', () => {
     const f = inHand();
-    f.hello('w1');
-    const r = f.hello('w2');
-    expect(sentTo(r.effects, 'w2')).toEqual([{ v: 1, t: 'H.WELCOME', s: 0, b: { seat: null, status: 'WAITING_NEXT', reconnected: false } }]);
-    expect(order(r)).toEqual(['H.WELCOME>w2', 'H.CHAT>all', 'SEND_VIEWS']);
-    expect(f.table.waiting.map((w) => w.rpk)).toEqual(['rpk-w1', 'rpk-w2']);
-    const v = projectView(f.table, { kind: 'waiting', conn: 'w1' });
-    verifyView(v, f.table, { kind: 'waiting', conn: 'w1' });
-    // status = the WAITING_NEXT its H.WELCOME carried: how the app tells a queued guest (O-11 cancelWait paths)
-    expect(v.me).toMatchObject({ role: 'waiting', seat: null, status: 'WAITING_NEXT', holeCards: null });
+    const r = f.watch('w1', { nick: '  Kim  ' });
+    expect(sentTo(r.effects, 'w1')).toEqual([{ v: 1, t: 'H.WELCOME', s: 0, b: { seat: null, status: null, reconnected: false } }]);
+    expect(order(r)).toEqual(['H.WELCOME>w1', 'H.CHAT>all', 'SEND_VIEWS']);
+    expect(f.table.conns.w1).toEqual({ rpk: 'rpk-w1', nick: 'Kim', avatarSeed: 1, seat: null });
+    const v = projectView(f.table, { kind: 'watcher', conn: 'w1' });
+    verifyView(v, f.table, { kind: 'watcher', conn: 'w1' });
+    expect(v.me).toMatchObject({ role: 'spectator', seat: null, status: null, holeCards: null, canRefill: false });
     expect(v.seats.every((s) => s.occupant?.inHand?.cards == null)).toBe(true);
+    expect(v.room.watchers).toEqual([{ name: 'Kim', avatarSeed: 1, isMe: true, isHost: false }]);
+    expect(v.room.seatsOpen).toBe(true);
+    // Not dealt in by itself at the next hand: it never took a seat.
     f.playUntil((t) => t.handNo === 2);
-    expect(f.seatOf('w1')).toBe(2);
-    expect(f.seatOf('w2')).toBe(3);
-    expect(f.table.waiting).toEqual([]);
-    expect(f.table.hand!.seats.map((p) => p.seat)).toEqual(expect.arrayContaining([2, 3]));
+    expect(f.seatOf('w1')).toBeNull();
+    expect(f.table.hand!.seats.map((p) => p.seat)).not.toContain(2);
   });
 
-  it('capacity counts the waiting list (PH-04): 3 seats, host + guest seated, one waiting -> the next is E-JOIN-FULL', () => {
-    const f = inHand({ seatCount: 3 });
-    f.hello('w1');
-    f.hello('x');
-    expect(reject(f, 'x')).toBe('E-JOIN-FULL');
+  it('a full table still admits watchers; watchers hold no seat (ADD_BOT still finds the empty ones)', () => {
+    const f = new Friend({ seatCount: 2 });
+    f.hello('c1');
+    const r = f.watch('w1');
+    expect(sentTo(r.effects, 'w1')[0]).toMatchObject({ t: 'H.WELCOME', b: { seat: null, status: null } });
+    const g = new Friend({ seatCount: 3 });
+    g.watch('w1');
+    g.cmd({ t: 'ADD_BOT', seat: null, bot: ruleBot('Rex') });
+    expect(g.table.seats[1]?.kind).toBe('bot');
   });
 
-  it('a disconnected waiting guest stays queued but is not seated at the next hand', () => {
-    const f = inHand();
-    f.hello('w1');
+  it('a watcher reconnecting takes over its watching place (N-OTHER-TAB to the old conn), allowed while locked', () => {
+    const f = new Friend();
+    f.watch('w1', { rpk: 'same', nick: 'Ryo' });
+    f.cmd({ t: 'LOCK', on: true });
+    const r = f.watch('w2', { rpk: 'same', nick: 'Other' });
+    expect(types(sentTo(r.effects, 'w1'))).toEqual(['H.NOTICE:N-OTHER-TAB']);
+    expect(sentTo(r.effects, 'w2')).toEqual([{ v: 1, t: 'H.WELCOME', s: 0, b: { seat: null, status: null, reconnected: true } }]);
+    expect(f.table.conns).toEqual({ w2: { rpk: 'same', nick: 'Ryo', avatarSeed: 1, seat: null } });
+  });
+
+  it('a gone watcher is forgotten: PEER_GONE removes it from the watchers', () => {
+    const f = new Friend();
+    f.watch('w1');
     f.gone('w1');
-    expect(f.table.waiting).toEqual([{ rpk: 'rpk-w1', nick: 'Nw1', avatarSeed: 1, conn: null }]);
-    f.playUntil((t) => t.handNo === 2);
-    expect(f.table.waiting).toHaveLength(1);
-    expect(f.table.seats.some((s) => s?.rpk === 'rpk-w1')).toBe(false);
+    expect(f.table.conns.w1).toBeUndefined();
+    expect(projectView(f.table, { kind: 'seat', seat: 0 }).room.watchers).toEqual([]);
   });
 
   it('same nickname -> "Kim (2)", "Kim (3)" (<= 24 code points, case-insensitive)', () => {
@@ -203,7 +205,7 @@ describe('R4-L5 the host cleans a G.HELLO nickname (invisible-text rule, then th
     f.hello('a', { nick: '\u200B' });
     const r = f.hello('b', { nick: ' \u202E\u2066 ' });
     expect([seated(f, 'a').seat, seated(f, 'b').seat]).toEqual(['Guest', 'Guest (2)']);
-    expect(sentTo(r.effects, 'b').map((e) => e.t)).toEqual(['H.WELCOME']);
+    expect(sentTo(r.effects, 'b').map((e) => e.t)).toEqual(['H.WELCOME', 'H.ACK']); // H.ACK: its G.TAKE_SEAT
     expect(joined(r)).toEqual({ code: 'joined', name: 'Guest (2)' });
   });
 
@@ -213,10 +215,11 @@ describe('R4-L5 the host cleans a G.HELLO nickname (invisible-text rule, then th
     expect(seated(f, 'c1').seat).toBe('abcdefghabcdefgh');
   });
 
-  it('mid-hand: the waiting entry and its "joined" line carry the cleaned name, and so does the seat it takes', () => {
+  it('mid-hand: the watcher and its "joined" line carry the cleaned name, and so does the seat it takes', () => {
     const f = inHand();
-    const r = f.hello('w1', { nick: 'Wo\u200Bn' });
-    expect(f.table.waiting.find((w) => w.rpk === 'rpk-w1')?.nick).toBe('Won');
+    const r = f.watch('w1', { nick: 'Wo\u200Bn' });
+    expect(f.table.conns.w1?.nick).toBe('Won');
+    f.msg('w1', 'G.TAKE_SEAT', { seat: 2, entry: 'now' });
     expect(joined(r)).toEqual({ code: 'joined', name: 'Won' });
     f.playUntil((t) => t.handNo === 2);
     expect(seated(f, 'w1')).toEqual({ seat: 'Won', view: 'Won' });
@@ -289,15 +292,6 @@ describe('AC-5 kick and leave', () => {
     expect(f.table.seats[seat]).toMatchObject({ status: 'LEFT', leaving: true });
     f.playUntil((t) => t.phase !== 'IN_HAND');
     expect(f.table.seats[seat]).toBeNull();
-  });
-
-  it('G.CANCEL_WAIT takes a waiting guest off the list (and frees its place)', () => {
-    const f = inHand({ seatCount: 3 });
-    f.hello('w1');
-    f.msg('w1', 'G.CANCEL_WAIT', {});
-    expect(f.table.waiting).toEqual([]);
-    f.hello('w2');
-    expect(f.table.waiting.map((w) => w.rpk)).toEqual(['rpk-w2']);
   });
 
   it('PEER_GONE keeps the seat, shown disconnected; an unknown conn is dropped (E-ROOM-BAD-TRANSITION, same table)', () => {

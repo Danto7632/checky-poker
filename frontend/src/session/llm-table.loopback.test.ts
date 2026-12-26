@@ -76,7 +76,7 @@ describe('AC-1 SC9 (mock): 3 humans + 3 LLM bots, 20 hands', () => {
       for (const f of net.sent.filter((x) => x.from === 'host' && x.to === conn)) {
         const env: Envelope = validateEnvelope(decodeEnvelope(f.bytes), 'to_guest');
         if (env.t !== 'H.VIEW') continue;
-        const truth = takeProjection(queues.get(`seat:${env.b.view.me.seat}`), env.b.view);
+        const truth = takeProjection(queues.get(env.b.view.me.seat === null ? `watcher:${conn}` : `seat:${env.b.view.me.seat}`), env.b.view);
         expect(truth).toBeDefined();
         expect(collectCardLeaks(env, truth!.allowed)).toEqual([]);
       }

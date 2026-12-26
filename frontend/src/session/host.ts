@@ -27,11 +27,12 @@ import {
   type Envelope,
   type ErrorCode,
   type HostCommand,
+  type RoomHandover,
   type TableConfig,
 } from '@checky/engine/protocol';
 import { createTable } from '@checky/engine/table';
 import { CheckyError } from '@checky/engine/util';
-import { RELAYS, loadNetRuntime, type NetRuntime, type RoomConnection, type SignalingTransport, type SilenceWatch } from '@/net';
+import { RELAYS, loadNetRuntime, type HostSigningIdentity, type NetRuntime, type RoomConnection, type SignalingTransport, type SilenceWatch } from '@/net';
 import { createBotBridge } from './bot-bridge-main';
 import { createClientStore, initialSnapshot } from './client-store';
 import { createDevTap } from './dev-tap';
@@ -51,6 +52,16 @@ const CLOSE_GRACE_MS = 1000;
 const MALFORMED_LIMIT = 20; // the 21st malformed frame within 10 s ignores the conn (AC-17)
 const MALFORMED_WINDOW_MS = 10_000;
 const RATE_IGNORE_AFTER_MS = 30_000; // over the rate limit for 30 s in a row: ignored + W.PEER_GONE
+// Host handover (brief rule 9): the chosen guest answers G.HANDOVER_OK within 5 s, or the room goes on here.
+const HANDOVER_WAIT_MS = 5000;
+// After G.HANDOVER_OK: H.MOVED gets this long to leave the DataChannels before the transport is left.
+const MOVED_GRACE_MS = 300;
+
+/** A room another device handed over: its key (same code) and its state without cards. */
+export interface HostTakeover {
+  identity: HostSigningIdentity;
+  resume: RoomHandover;
+}
 
 type RelayMsg = Parameters<typeof relayOut>[0];
 
@@ -101,15 +112,24 @@ export function createHostClient(opts: HostOptions): Promise<HostTableClient> {
  * W.FATAL (R0-L12 validate_first, lead decision on fix2 O1). The check is createTable itself — the same rule.
  * `transport` null = the release Trystero transport; tests pass a Loopback one.
  */
-export async function createHostClientWith(opts: HostOptions, acquire: SharedHost['acquire'], transport: SignalingTransport | null): Promise<HostTableClient> {
+export async function createHostClientWith(
+  opts: HostOptions,
+  acquire: SharedHost['acquire'],
+  transport: SignalingTransport | null,
+  takeover: HostTakeover | null = null,
+): Promise<HostTableClient> {
   const { deps, profile } = opts;
   const d = deps.config.defaults;
   const log = deps.config.debugLog;
-  const config = friendConfig(opts.settings, profile.lang, d);
+  const config: TableConfig = {
+    ...friendConfig(takeover?.resume.settings ?? opts.settings, profile.lang, d),
+    ...(opts.watch === true && takeover === null ? { hostWatches: true as const } : {}),
+    ...(takeover === null ? {} : { resume: takeover.resume }),
+  };
   createTable(config, { rpk: 'validate-only', nick: profile.nickname, avatarSeed: profile.avatarSeed, lang: profile.lang }); // throws
 
   const net: NetRuntime = await loadNetRuntime();
-  const identity = await net.createHostIdentity();
+  const identity = takeover?.identity ?? (await net.createHostIdentity());
   const code = identity.code;
   const rpk = await deps.device.roomPlayerKey(code);
   const invite = inviteOf(code);
@@ -128,6 +148,7 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
 
   const end = (ack: Ack): void => {
     ended = true;
+    settleHandover(ack);
     for (const resolve of pending.values()) resolve(ack);
     pending.clear();
     for (const r of closeWaiters.splice(0)) r();
@@ -141,11 +162,12 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
       window.removeEventListener('offline', recomputeOnline);
     }
   };
+  let left: Promise<void> = Promise.resolve(); // settles when the transport has really left the room
   const leaveTransport = (graceMs: number): void => {
     const c = conn;
     if (c === null) return;
-    if (graceMs > 0) setTimeout(() => c.leave(), graceMs);
-    else c.leave();
+    if (graceMs > 0) left = new Promise((resolve) => setTimeout(() => resolve(c.leave()), graceMs));
+    else left = Promise.resolve(c.leave());
   };
   /** Room over (local H.CLOSED, dispose, revoke): the Worker goes back to the tab, the transport is left. */
   const release = (graceMs = 0): void => {
@@ -188,6 +210,9 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
       case 'W.FATAL':
         fail(isErrorCode(raw.code) ? raw.code : 'E-WORKER-CRASH');
         return;
+      case 'W.HANDOVER':
+        if (typeof raw.conn === 'string' && isObj(raw.state)) void handOver(raw.conn, raw.state as unknown as RoomHandover);
+        return;
       default:
         return; // W.BOT_REQ / W.BOT_CANCEL: the bot bridge's own listener
     }
@@ -215,6 +240,62 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
     if (env.t === 'H.VIEW') sink.onView(env.b.view);
     else if (env.t === 'H.CHAT') sink.onChat(env.b.line);
     else if (env.t === 'H.CLOSED') release(CLOSE_GRACE_MS);
+  }
+
+  // ---- handover (brief rule 9) ---------------------------------------------------------------------------------------
+  // The Worker ended the room between hands and posted it without cards (W.HANDOVER). Order, so that two devices
+  // never both answer G.PROBE for long: H.HANDOVER (state + key) to the chosen guest only -> its G.HANDOVER_OK ->
+  // this side stops answering at once (end), H.MOVED to the others, the transport is left a moment later. Only then
+  // does the new host join the room under the same code. No G.HANDOVER_OK within 5 s: the room is opened here again
+  // from the same state (W.INIT with config.resume) and the guests are re-admitted by their G.HELLO.
+  let handing: { conn: string; ok: () => void } | null = null;
+  let wantLeave: boolean | null = null; // handover({leave}) of this device
+  const handoverWaiters: ((ack: Ack) => void)[] = [];
+  const settleHandover = (ack: Ack): void => {
+    for (const r of handoverWaiters.splice(0)) r(ack);
+  };
+  async function handOver(target: string, state: RoomHandover): Promise<void> {
+    const mySeat = store.getSnapshot().view?.me.seat ?? null;
+    const leaveToo = wantLeave ?? !state.seats.some((s) => s !== null && s.kind === 'human' && s.rpk === rpk);
+    // The key never goes to a log, a tap, the Worker or a snapshot: only into this one envelope's bytes.
+    const key = await identity.exportForHandover();
+    if (ended || conn === null) return;
+    const accepted = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        handing = null;
+        resolve(false);
+      }, HANDOVER_WAIT_MS);
+      handing = {
+        conn: target,
+        ok: () => {
+          clearTimeout(timer);
+          handing = null;
+          resolve(true);
+        },
+      };
+    });
+    conn.send(encodeEnvelope({ v: 1, t: 'H.HANDOVER', s: 0, b: { state, key } }), target);
+    if (await accepted) {
+      const others = [...peers.keys()].filter((p) => p !== target);
+      if (others.length > 0) conn.send(encodeEnvelope({ v: 1, t: 'H.MOVED', s: 0, b: {} }), others);
+      settleHandover({ ok: true });
+      release(MOVED_GRACE_MS);
+      // This tab joins the same room again as a guest: only after this connection has really gone (one page is in a
+      // room once — the old connection's end would take the new one with it).
+      await left;
+      store.patch((s) => ({ ...s, handover: leaveToo ? { kind: 'left' } : { kind: 'become_guest', code } }));
+      return;
+    }
+    if (ended) return;
+    settleHandover({ ok: false, code: 'E-ACT-STALE' });
+    // Back to this device: my own seat again (the state names the receiver's seat as hostSeat).
+    const back: RoomHandover = mySeat === null ? state : { ...state, hostSeat: mySeat };
+    store.resetSeq(-1); // the reopened room counts its local envelopes from the start again
+    post({
+      t: 'W.INIT',
+      config: { ...config, ...(mySeat === null ? { hostWatches: true as const } : {}), resume: back },
+      host: { rpk, nick: profile.nickname, avatarSeed: profile.avatarSeed, lang: profile.lang },
+    });
   }
 
   // ---- guests ----------------------------------------------------------------------------------------------------
@@ -282,6 +363,10 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
     }
     if (env.t === 'G.PROBE') {
       answerProbe(peerId, p, now, env.b.n);
+      return;
+    }
+    if (env.t === 'G.HANDOVER_OK') {
+      if (handing !== null && handing.conn === peerId) handing.ok(); // from anyone else: ignored
       return;
     }
     if (!p.forwarded) {
@@ -366,7 +451,18 @@ export async function createHostClientWith(opts: HostOptions, acquire: SharedHos
       send({ t: 'CLOSE', mode: 'now' });
       return done;
     },
-    cancelWait: () => undefined, // the host has a seat, never a waiting place
+    takeSeat: (seat, entry) => command({ t: 'TAKE_SEAT', seat, entry }),
+    standUp: () => send({ t: 'STAND_UP' }),
+    showCards: () => send({ t: 'SHOW' }),
+    react: (code) => send({ t: 'REACT', code }),
+    dealNow: () => send({ t: 'DEAL_NOW' }),
+    async handover(seat, o) {
+      // The command's H.ACK means "will happen" (after the running hand); the promise ends when the guest took it.
+      wantLeave = o.leave;
+      const ack = await command({ t: 'HANDOVER', seat, leave: o.leave });
+      if (!ack.ok) return ack;
+      return new Promise<Ack>((resolve) => handoverWaiters.push(resolve));
+    },
     chat: (text) => command({ t: 'CHAT', text }),
     inviteInfo: () => invite,
     dispose: () => release(),

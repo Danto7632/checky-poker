@@ -231,9 +231,17 @@ export function createShell(opts: ShellOptions): Shell {
   // terminated by the main thread, never reused).
   let draining = false;
   let stopped = false;
+  let handedOver = false; // a HANDOVER effect ran in this drain: the room ends after its views are flushed
 
+  // A friend-room host without a seat watches (conn null = this device; the big-screen room, or after standing up).
   const localViewer = (t: TableState): Viewer | null =>
-    t.hostSeat !== null ? { kind: 'seat', seat: t.hostSeat } : t.config.kind === 'arena' ? { kind: 'arena' } : null;
+    t.hostSeat !== null
+      ? { kind: 'seat', seat: t.hostSeat }
+      : t.config.kind === 'arena'
+        ? { kind: 'arena' }
+        : t.config.kind === 'friend'
+          ? { kind: 'watcher', conn: null }
+          : null;
 
   const postLocal = (env: Envelope): void => {
     localSeq += 1;
@@ -434,6 +442,13 @@ export function createShell(opts: ShellOptions): Shell {
         case 'ERROR':
           post({ t: 'W.ERROR', code: e.code });
           break;
+        case 'HANDOVER':
+          // The room without cards goes to the main thread, which adds the signing key (never known here). This
+          // room ends after the views of this drain: the new host goes on from `state`, or, when it never answers,
+          // the main thread opens the room here again from the same `state` (W.INIT with config.resume).
+          post({ t: 'W.HANDOVER', conn: e.conn, state: e.state });
+          handedOver = true;
+          break;
         case 'CLOSE_TRANSPORT':
           // Nothing to post: the room's H.CLOSED (to all, guests first) already told the main thread, which leaves
           // the transport after relaying it. Practice and arena have no transport.
@@ -464,8 +479,12 @@ export function createShell(opts: ShellOptions): Shell {
     if (draining || stopped) return;
     draining = true;
     try {
-      while (queue.length > 0 && !stopped) step(queue.shift()!);
+      while (queue.length > 0 && !stopped && !handedOver) step(queue.shift()!);
       if (!stopped) flushAll();
+      if (handedOver) {
+        handedOver = false;
+        resetRoom(); // no timer of the handed-over room may deal here meanwhile
+      }
     } catch {
       // An exception here is a bug with unknown state: the room cannot continue (E-WORKER-CRASH path).
       // No details are attached — they could contain state.

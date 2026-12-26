@@ -30,16 +30,16 @@ describe('AC-2 ① guest receive inspection (6 seats, 10 hands, 2 joins mid-hand
     const handsSeen = () => host.getSnapshot().view?.room.handsPlayed ?? 0;
     const clients: TableClient[] = [host];
 
-    // Guest 1 joins during hand 1, guest 2 during hand 3: both wait, then sit at the next hand start.
+    // Guest 1 joins during hand 1, guest 2 during hand 3: both watch first, take a seat at once and are dealt in from the next hand.
     const g1 = rig.guest(code);
     clients.push(g1.client);
     await until(() => g1.client.getSnapshot().conn.stage === 'ready');
-    expect(g1.client.getSnapshot().view!.me.role).toBe('waiting');
+    await until(() => g1.client.getSnapshot().view!.me.status === 'WAITING_NEXT');
     await playPassively(clients, () => handsSeen() >= 2 && host.getSnapshot().view!.room.phase === 'IN_HAND');
     const g2 = rig.guest(code);
     clients.push(g2.client);
     await until(() => g2.client.getSnapshot().conn.stage === 'ready');
-    expect(g2.client.getSnapshot().view!.me.role).toBe('waiting');
+    await until(() => g2.client.getSnapshot().view!.me.status === 'WAITING_NEXT');
     await playPassively(clients, () => handsSeen() >= 10);
     await settle(500);
 
@@ -56,14 +56,14 @@ describe('AC-2 ① guest receive inspection (6 seats, 10 hands, 2 joins mid-hand
         const env: Envelope = validateEnvelope(decodeEnvelope(f.bytes), 'to_guest');
         if (env.t === 'H.VIEW') {
           const v = env.b.view;
-          const key = v.me.role === 'waiting' ? `waiting:${conn}` : `seat:${v.me.seat}`;
+          const key = v.me.seat === null ? `watcher:${conn}` : `seat:${v.me.seat}`;
           // Views superseded within a drain are never sent (view_coalescing): the match skips them.
           const truth = takeProjection(queues.get(key), v);
           expect(truth, `${conn} view #${views} has a projection`).toBeDefined();
           expect(v).toEqual(truth!.view); // this recipient's projection, nothing else
           expect(collectCardLeaks(env, truth!.allowed)).toEqual([]);
-          if (v.me.role === 'waiting' && v.hand !== null && v.hand.street !== 'COMPLETE') {
-            expect(v.seats.every((s) => s.occupant?.inHand?.cards == null)).toBe(true); // waiting: no private card of the running hand
+          if (v.me.seat === null && v.hand !== null && v.hand.street !== 'COMPLETE') {
+            expect(v.seats.every((s) => s.occupant?.inHand?.cards == null)).toBe(true); // watching ('after'): no private card of the running hand
           }
           if (truth!.handId !== null) allowedByHand.set(truth!.handId, new Set([...(allowedByHand.get(truth!.handId) ?? []), ...truth!.allowed]));
           if ((v.result?.showdown.length ?? 0) >= 2) showdowns += 1;

@@ -777,7 +777,8 @@ describe('AC-7 refill and busted seats (SS10, US3)', () => {
     type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
     const commands: Equal<
       HostCommand['t'],
-      'START' | 'PAUSE' | 'RESUME' | 'CLOSE' | 'LOCK' | 'KICK' | 'SET_BLINDS' | 'SET_OPTION' | 'ADD_BOT' | 'UPDATE_BOT' | 'REMOVE_BOT' | 'ACT' | 'SIT' | 'REFILL' | 'CHAT'
+      | 'START' | 'PAUSE' | 'RESUME' | 'CLOSE' | 'LOCK' | 'KICK' | 'SET_BLINDS' | 'SET_OPTION' | 'ADD_BOT' | 'UPDATE_BOT' | 'REMOVE_BOT' | 'ACT' | 'SIT' | 'REFILL' | 'CHAT'
+      | 'TAKE_SEAT' | 'STAND_UP' | 'SHOW' | 'REACT' | 'DEAL_NOW' | 'FAST_FORWARD' | 'HANDOVER'
     > = true;
     expect(commands).toBe(true);
   });

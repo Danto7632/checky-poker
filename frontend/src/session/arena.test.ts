@@ -124,7 +124,9 @@ describe('AC-9 arena client', () => {
     const posted = r.ports[0]!.captured.length;
     a.sit('in');
     a.refill();
-    a.cancelWait();
+    a.standUp();
+    a.showCards();
+    await expect(a.takeSeat(0, 'now')).resolves.toEqual({ ok: false, code: 'E-ROOM-BAD-TRANSITION' });
     expect(a.inviteInfo()).toBeNull();
     await settle(10);
     expect(r.ports[0]!.captured.length).toBe(posted); // nothing reached the Worker

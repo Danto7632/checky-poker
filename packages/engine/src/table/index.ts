@@ -18,5 +18,4 @@ export type {
   TableConn,
   TableState,
   Viewer,
-  WaitingEntry,
 } from './state';

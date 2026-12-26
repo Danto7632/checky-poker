@@ -70,7 +70,7 @@ const VIEWERS: Record<string, Viewer> = {
   host: { kind: 'seat', seat: 0 },
   guest: { kind: 'seat', seat: 1 },
   foldedGuest: { kind: 'seat', seat: 2 },
-  waiting: { kind: 'waiting', conn: 'c9' },
+  waiting: { kind: 'watcher', conn: 'c9' },
   bot: { kind: 'bot', seat: 3 },
 };
 const ownSeat = (v: Viewer) => (v.kind === 'seat' || v.kind === 'bot' ? v.seat : null);
@@ -141,7 +141,10 @@ describe('AC-9 projection table (row x viewer x street)', () => {
 
     it(`bot view = that bot's seat view (deep equal) except human names = 'Seat N' (bot_names) | ${street}`, () => {
       const seatView = projectView(table, { kind: 'seat', seat: 3 });
-      const labelled = { ...seatView, seats: seatView.seats.map((s) => (s.occupant?.kind === 'human' ? { ...s, occupant: { ...s.occupant, name: `Seat ${s.seat + 1}` } } : s)) };
+      // ux37: a bot gets nothing new — no watchers (names), seatsOpen, tournament (names in places) or canShow.
+      const { watchers: _w, seatsOpen: _o, tournament: _t, ...room } = seatView.room;
+      const { canShow: _s, ...me } = seatView.me;
+      const labelled = { ...seatView, room, me, seats: seatView.seats.map((s) => (s.occupant?.kind === 'human' ? { ...s, occupant: { ...s.occupant, name: `Seat ${s.seat + 1}` } } : s)) };
       expect(projectView(table, { kind: 'bot', seat: 3 })).toEqual(labelled);
     });
   }

@@ -44,7 +44,12 @@ import {
   RANK_CODES,
   ROOM_KINDS,
   ROOM_PHASES,
+  MAX_WATCHERS,
+  REACTIONS,
+  SEAT_ENTRIES,
   SEAT_STATUSES,
+  SPECTATOR_CARDS,
+  TOURNAMENT_MINUTES,
   STREETS,
   VIEWER_ROLES,
   type PlayerViewShape,
@@ -134,7 +139,8 @@ const roomSettings = obj({
   turnSeconds: oneOf([15, 30, 60, null]),
   liveEquity: bool,
   botChatter: bool,
-});
+}, { spectatorCards: oneOf(SPECTATOR_CARDS), tournamentMinutes: oneOf(TOURNAMENT_MINUTES) });
+const place = obj({ place: nat, name: strMax(RECORD_LIMITS.name), kind: oneOf(['human', 'bot']) });
 const botInfo = obj({
   engine: oneOf(BOT_ENGINES),
   provider: nullable(oneOf(PROVIDER_IDS)),
@@ -198,6 +204,33 @@ const roomSummary = obj({
   settings: roomSettings,
 });
 
+const roomHandover = obj({
+  settings: roomSettings,
+  lang: oneOf(LANGS),
+  hostSeat: seatIdx,
+  locked: bool,
+  buttonSeat: nullable(seatIdx),
+  handNo: nat,
+  handsPlayed: nat,
+  kicked: arrayOf(strMax(64), 200),
+  seats: arrayOf(
+    nullable(
+      obj({
+        seat: seatIdx,
+        kind: oneOf(['human', 'bot']),
+        rpk: nullable(strMax(64)),
+        nick: strMax(RECORD_LIMITS.name),
+        avatarSeed: int,
+        status: oneOf(SEAT_STATUSES),
+        stack: nat,
+        bot: nullable(botInfo),
+      }),
+    ),
+    6,
+  ),
+  tournament: nullable(obj({ level: nat, levelMs: nat, entrants: nat, places: arrayOf(place, 6), baseSb: nat, baseBb: nat })),
+});
+
 const playerView: Check = obj({
   pv: literal('1'),
   room: obj({
@@ -212,6 +245,20 @@ const playerView: Check = obj({
     handsPlayed: nat,
     countdownMs: nullable(nat),
     hostSeat: nullable(seatIdx),
+  }, {
+    watchers: arrayOf(obj({ name: strMax(RECORD_LIMITS.name), avatarSeed: int, isMe: bool, isHost: bool }), MAX_WATCHERS + 1),
+    seatsOpen: bool,
+    tournament: nullable(
+      obj({
+        running: bool,
+        finished: bool,
+        level: nat,
+        next: nullable(obj({ sb: nat, bb: nat })),
+        levelMs: nullable(nat),
+        entrants: nat,
+        places: arrayOf(place, 6),
+      }),
+    ),
   }),
   me: obj({
     role: oneOf(VIEWER_ROLES),
@@ -221,7 +268,7 @@ const playerView: Check = obj({
     legal: nullable(legalActions),
     canRefill: bool,
     timeoutStrikes: nat,
-  }),
+  }, { canShow: bool }),
   seats: arrayOf(
     obj({
       seat: seatIdx,
@@ -311,13 +358,17 @@ const BODIES: Record<MessageType, Check> = {
   'G.SIT': obj({ mode: oneOf(['out', 'in']) }),
   'G.REFILL': empty,
   'G.LEAVE': empty,
-  'G.CANCEL_WAIT': empty,
+  'G.TAKE_SEAT': obj({ seat: seatIdx, entry: oneOf(SEAT_ENTRIES) }),
+  'G.STAND_UP': empty,
+  'G.SHOW': empty,
+  'G.REACT': obj({ code: oneOf(REACTIONS) }),
+  'G.HANDOVER_OK': empty,
   // Chat length (DV12) is the reducer's call (E-CHAT-TOO-LONG); here only a hard cap against abuse.
   'G.CHAT': obj({ text: strMax(2000) }),
   'G.RESYNC': obj({ last: nat }),
   'G.HB': empty,
   'H.PROOF': obj({ pub: strMax(128), sig: strMax(256) }),
-  'H.WELCOME': obj({ seat: nullable(seatIdx), status: oneOf(SEAT_STATUSES), reconnected: bool }),
+  'H.WELCOME': obj({ seat: nullable(seatIdx), status: nullable(oneOf(SEAT_STATUSES)), reconnected: bool }),
   'H.REJECT': obj({ code: oneOf(REJECT_CODES), hostProto: strMax(16) }),
   'H.VIEW': obj({ view: playerView }),
   'H.ACK': obj({ c: nat }),
@@ -325,6 +376,9 @@ const BODIES: Record<MessageType, Check> = {
   'H.CHAT': obj({ line: chatLine }),
   'H.NOTICE': obj({ code: oneOf(NOTICE_CODES), p: (v) => isObj(v) }),
   'H.CLOSED': obj({ summary: roomSummary }),
+  'H.REACT': obj({ seat: nullable(seatIdx), name: strMax(24), code: oneOf(REACTIONS) }),
+  'H.HANDOVER': obj({ state: roomHandover, key: obj({ pkcs8: strMax(512), pub: strMax(128) }) }),
+  'H.MOVED': empty,
   'H.HB': obj({ vs: nat }),
 };
 
@@ -345,6 +399,13 @@ const HOST_COMMANDS: Record<HostCommand['t'], Check> = {
   SIT: obj({ t: literal('SIT'), mode: oneOf(['out', 'in']) }),
   REFILL: obj({ t: literal('REFILL') }),
   CHAT: obj({ t: literal('CHAT'), text: strMax(2000) }),
+  TAKE_SEAT: obj({ t: literal('TAKE_SEAT'), seat: seatIdx, entry: oneOf(SEAT_ENTRIES) }),
+  STAND_UP: obj({ t: literal('STAND_UP') }),
+  SHOW: obj({ t: literal('SHOW') }),
+  REACT: obj({ t: literal('REACT'), code: oneOf(REACTIONS) }),
+  DEAL_NOW: obj({ t: literal('DEAL_NOW') }),
+  FAST_FORWARD: obj({ t: literal('FAST_FORWARD') }),
+  HANDOVER: obj({ t: literal('HANDOVER'), seat: seatIdx, leave: bool }),
 };
 
 /** Shape only (ranges, labels and transitions are the reducer's checks). */

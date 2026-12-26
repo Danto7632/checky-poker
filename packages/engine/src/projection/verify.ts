@@ -23,6 +23,9 @@ function allowedCards(t: TableState, viewer: Viewer): Set<string> {
   add(hand.board);
   if (hand.street === 'VOIDED') return allowed;
   const meSeat = viewer.kind === 'seat' || viewer.kind === 'bot' ? viewer.seat : null;
+  // ux37 rule 4, read again from the settings: only a person watching a friend room, never a seat or a bot.
+  const watch = viewer.kind === 'watcher' && t.config.kind === 'friend' ? (t.config.settings.spectatorCards ?? 'hidden') : 'hidden';
+  const watcherSees = watch === 'live' || (watch === 'after' && hand.street === 'COMPLETE');
   for (const p of hand.seats) {
     // Who held these cards is a fact of the deal, not of the seat now: a bot removed from this hand stays revealable
     // after its seat is emptied (US29 AC2), and whoever takes a seat between hands never owns the cards dealt there.
@@ -37,7 +40,9 @@ function allowedCards(t: TableState, viewer: Viewer): Set<string> {
       (hand.street === 'SHOWDOWN' || (hand.street === 'COMPLETE' && (hand.result?.showdown.some((x) => x.seat === p.seat) ?? false)));
     const botAfterHand = hand.street === 'COMPLETE' && isBot;
     const arenaBot = viewer.kind === 'arena' && isBot;
-    if (own || shownAtShowdown || botAfterHand || arenaBot) add(p.hole);
+    // SHOW (ux37 rule 6): only at COMPLETE, never to a bot viewer.
+    const shownByOwner = hand.street === 'COMPLETE' && viewer.kind !== 'bot' && t.shown.includes(p.seat);
+    if (own || shownAtShowdown || botAfterHand || arenaBot || watcherSees || shownByOwner) add(p.hole);
   }
   return allowed;
 }

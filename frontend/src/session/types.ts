@@ -14,8 +14,10 @@ import type {
   ErrorCode,
   NoticeCode,
   PlayerView,
+  Reaction,
   RoomSettings,
   RoomSummary,
+  SeatEntry,
   SeatIndex,
 } from '@checky/engine/protocol';
 
@@ -30,6 +32,14 @@ export interface InviteInfo {
 export interface ClientNotice {
   code: NoticeCode;
   p: Record<string, unknown>;
+  atMs: number;
+}
+
+export interface ReactionLine {
+  id: number;
+  seat: SeatIndex | null;
+  name: string;
+  code: Reaction;
   atMs: number;
 }
 
@@ -49,6 +59,14 @@ export interface ClientSnapshot {
   notices: ClientNotice[];
   host: null | { invite: InviteInfo; selfOnline: boolean };
   closed: RoomSummary | null;
+  /** Emoji reactions, last 20, oldest first. Absent = none yet. */
+  reactions?: ReactionLine[];
+  /**
+   * The room moved to another device (host handover). The app ends this client's session and begins the next one:
+   * become_host = this device runs the room now; become_guest = join the same code again as a guest (my seat is kept);
+   * left = I handed it over and went.
+   */
+  handover?: null | { kind: 'become_host'; client: HostTableClient; settings: RoomSettings } | { kind: 'become_guest'; code: string } | { kind: 'left' };
   /** Non-fatal Worker error shown as a screen (E-ENG-INVARIANT). Cleared when the next hand starts. */
   alert: null | { code: ErrorCode; atMs: number };
 }
@@ -60,13 +78,23 @@ export interface TableClient {
   sit(mode: 'out' | 'in'): void;
   refill(): void;
   leave(): Promise<void>;
-  cancelWait(): void;
+  /** Watching -> this seat. entry matters only while a game runs: 'now' = from the next hand, 'next_bb' = when the big blind comes. */
+  takeSeat(seat: SeatIndex, entry: SeatEntry): Promise<Ack>;
+  /** Seated -> watching; a running hand is folded. */
+  standUp(): void;
+  /** Show my cards of the hand that just ended (view.me.canShow). */
+  showCards(): void;
+  react(code: Reaction): void;
   chat(text: string): Promise<Ack>;
   inviteInfo(): InviteInfo | null;
   dispose(): void;
 }
 
 export interface PracticeTableClient extends TableClient {
+  /** Between hands: deal at once. */
+  dealNow(): void;
+  /** After I folded: the bots finish this hand without pauses. */
+  fastForward(): void;
   /** In a hand: pause after it (pending). Between hands: pause now. */
   pause(): void;
   /** Pending pause: cancel it. PAUSED: resume (sits me back in first when I was sitting out). */
@@ -76,6 +104,8 @@ export interface PracticeTableClient extends TableClient {
 }
 
 export interface ArenaTableClient extends TableClient {
+  /** Between hands: deal at once. */
+  dealNow(): void;
   /** Stops before the next bot decision (pause_rule.arena); hiding the tab does the same. */
   pause(): void;
   /** Cancels a pending pause, or continues from where it stopped (+ N-RESUMED). Never automatic. */
@@ -83,6 +113,10 @@ export interface ArenaTableClient extends TableClient {
 }
 
 export interface HostTableClient extends TableClient {
+  /** Between hands: deal at once. */
+  dealNow(): void;
+  /** Give the room to the guest on this seat (after the running hand). Resolves when it was accepted or refused. */
+  handover(seat: SeatIndex, opts: { leave: boolean }): Promise<Ack>;
   start(): Promise<Ack>;
   pause(): void;
   resume(): void;
@@ -116,6 +150,8 @@ export interface SessionDeps {
 
 /** A-SES-HOST (friend room host). settings.turnSeconds must be 15 | 30 | 60. */
 export interface HostOptions {
+  /** Open the room watching (big screen): the host takes no seat. */
+  watch?: boolean;
   settings: RoomSettings;
   profile: LocalProfile;
   deps: SessionDeps;

@@ -1,7 +1,7 @@
 // Story 2-1 AC-4 (session side — protocol.p2p.v1 ordering and ack_rules): reversed / duplicated / missing host
 // sequence numbers, G.RESYNC on H.HB.vs (at most one per 2 s), and act()'s one resend then E-ACT-STALE.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { encodeEnvelope, type Envelope } from '@checky/engine/protocol';
+import { PROTOCOL_VERSION, encodeEnvelope, type Envelope } from '@checky/engine/protocol';
 import { projectView } from '@checky/engine/projection';
 import { createTable, reduceTable } from '@checky/engine/table';
 import { createSeededRng } from '@checky/engine/util';
@@ -29,7 +29,8 @@ async function scripted() {
   });
   const ctx = { rng: createSeededRng('order'), clock: { nowMs: () => Date.now() } };
   let table = reduceTable(createTable(CONFIG, { rpk: 'h', nick: 'Host', avatarSeed: 1, lang: 'en' }), { t: 'ONLINE', online: true }, ctx).table;
-  table = reduceTable(table, { t: 'PEER_HELLO', conn: 'g', hello: { proto: '1.0', rpk: 'g', nick: 'Gus', avatarSeed: 2, lang: 'en' } }, ctx).table;
+  table = reduceTable(table, { t: 'PEER_HELLO', conn: 'g', hello: { proto: PROTOCOL_VERSION, rpk: 'g', nick: 'Gus', avatarSeed: 2, lang: 'en' } }, ctx).table;
+  table = reduceTable(table, { t: 'PEER_MSG', conn: 'g', env: { v: 1, t: 'G.TAKE_SEAT', s: 2, b: { seat: 1, entry: 'now' } } }, ctx).table;
   const view = () => projectView(table, { kind: 'seat', seat: 1 });
   const send = (env: object) => H.send(encodeEnvelope(env as Envelope), 'g');
   const g = createGuestClientWith({ code: key.code, profile: profileOf('Gus'), deps: testDeps('g') }, net.transport('g'));

@@ -9,7 +9,7 @@ import { vi } from 'vitest';
 import { cardString } from '@checky/engine';
 import { projectView } from '@checky/engine/projection';
 import type { HandRecordV1 } from '@checky/engine/record';
-import type { PlayerView, RoomSettings } from '@checky/engine/protocol';
+import type { PlayerView, RoomSettings, SeatEntry } from '@checky/engine/protocol';
 import type { TableState, Viewer } from '@checky/engine/table';
 import { defaults, type DebugCode, type DebugData } from '@/config';
 import type { BotDecider, BotDecision, BotInput, DeciderEvent, HostPort } from '@/host';
@@ -37,6 +37,18 @@ export async function settle(ms = 0, step = 25): Promise<void> {
     await realTurn();
     left -= d;
   } while (left > 0);
+}
+
+/** Settle fake time until `p` resolves (a client promise that waits on timers or frames). */
+export async function settleWhile<T>(p: Promise<T>, budgetMs = 30_000): Promise<T> {
+  let done = false;
+  let out: T | undefined;
+  void p.then((v) => {
+    done = true;
+    out = v;
+  });
+  await until(() => done, budgetMs);
+  return out as T;
 }
 
 /** Settle until `pred` holds (or throw after `budgetMs` of fake time). */
@@ -103,7 +115,11 @@ export function testDeps(device: string, over: Partial<AppConfig> = {}): TestDep
 export interface FriendRig {
   readonly shared: SharedHost;
   host(o?: { settings?: Partial<RoomSettings>; nick?: string; deps?: TestDeps; selfId?: string }): Promise<{ client: HostTableClient; deps: TestDeps }>;
-  guest(code: string, o?: { nick?: string; deps?: TestDeps; selfId?: string }): { client: TableClient; deps: TestDeps };
+  /** Joins watching (ux37 rule 1). `acquire`: this page's own tab Worker (needed only when it may become the host). */
+  // Unless `watch`, the guest takes the first empty seat ('now') once it is in: the entry the older tests were written for.
+  guest(code: string, o?: { nick?: string; deps?: TestDeps; selfId?: string; acquire?: SharedHost['acquire']; watch?: boolean }): { client: TableClient; deps: TestDeps };
+  /** Joins, waits for `ready` and takes the first empty seat (or `seat`): the old "guest gets a seat" entry. */
+  seated(code: string, o?: { nick?: string; deps?: TestDeps; selfId?: string; seat?: number; entry?: SeatEntry; acquire?: SharedHost['acquire'] }): Promise<{ client: TableClient; deps: TestDeps }>;
 }
 
 /** One tab-shared host Worker (`spawn`) and a network of pages (`transport(selfId)`). */
@@ -127,8 +143,32 @@ export function friendRig(spawn: () => HostPort, transport: (selfId: string) => 
     guest(code, o = {}) {
       guests += 1;
       const deps = o.deps ?? testDeps(`guest${guests}`);
-      const client = createGuestClientWith({ code, profile: profileOf(o.nick ?? `Guest${guests}`, guests), deps }, transport(o.selfId ?? `g${guests}`));
+      const client = createGuestClientWith({ code, profile: profileOf(o.nick ?? `Guest${guests}`, guests), deps }, transport(o.selfId ?? `g${guests}`), o.acquire);
+      if (o.watch !== true) {
+        // One seat request per welcome as a watcher (a re-admitted guest keeps its seat and asks nothing).
+        let asked = false;
+        const off = client.subscribe(() => {
+          const snap = client.getSnapshot();
+          if (snap.conn.stage !== 'ready' || snap.view === null) return;
+          off();
+          if (asked || snap.view.me.seat !== null) return;
+          asked = true;
+          const seat = snap.view.seats.find((x) => x.occupant === null)?.seat;
+          if (seat !== undefined) void client.takeSeat(seat, 'now');
+        });
+      }
       return { client, deps };
+    },
+    async seated(code, o = {}) {
+      const g = this.guest(code, { ...o, watch: true });
+      await until(() => g.client.getSnapshot().conn.stage === 'ready' && g.client.getSnapshot().view !== null, 30_000);
+      const view = g.client.getSnapshot().view!;
+      const seat = o.seat ?? view.seats.find((s) => s.occupant === null)?.seat;
+      if (seat === undefined) throw new Error('seated: no empty seat');
+      const ack = await settleWhile(g.client.takeSeat(seat, o.entry ?? 'now'));
+      if (!ack.ok) throw new Error(`seated: takeSeat ${seat} -> ${ack.code}`);
+      await until(() => g.client.getSnapshot().view?.me.seat === seat, 10_000);
+      return g;
     },
   };
 }
@@ -141,14 +181,14 @@ export function friendRig(spawn: () => HostPort, transport: (selfId: string) => 
 // and a seat retaken between hands owns nothing of the finished hand (R2 fix, Thomas M-1).
 // ---------------------------------------------------------------------------------------------------------------
 export interface Projection {
-  /** 'seat:<n>' | 'waiting:<conn>' | 'bot:<n>' | 'arena' */
+  /** 'seat:<n>' | 'watcher:<conn|local>' | 'bot:<n>' | 'arena' */
   key: string;
   view: PlayerView;
   allowed: Set<string>;
   handId: string | null;
 }
 
-export const viewerKey = (v: Viewer): string => (v.kind === 'waiting' ? `waiting:${v.conn}` : v.kind === 'arena' ? 'arena' : `${v.kind}:${v.seat}`);
+export const viewerKey = (v: Viewer): string => (v.kind === 'watcher' ? `watcher:${v.conn ?? 'local'}` : v.kind === 'arena' ? 'arena' : `${v.kind}:${v.seat}`);
 
 export function allowedCards(t: TableState, v: Viewer): Set<string> {
   const out = new Set<string>();

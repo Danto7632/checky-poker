@@ -7,8 +7,8 @@
 // never absolute time, on the wire; R0-L14).
 import type { HandState } from '../hand/state';
 import type { ErrorCode } from '../protocol/codes';
-import type { Envelope, HostCommand, HostIdentity, MessageBodies, TableConfig } from '../protocol/messages';
-import type { ActionType, BotReveal, BotSpec, ChatLine, EngineActionType, MetricsLite, RoomPhase, SeatIndex, SeatStatus, Street } from '../protocol/view-types';
+import type { Envelope, HostCommand, HostIdentity, MessageBodies, RoomHandover, TableConfig } from '../protocol/messages';
+import type { ActionType, BotReveal, BotSpec, ChatLine, EngineActionType, MetricsLite, RoomPhase, SeatIndex, SeatStatus, Street, TournamentPlace } from '../protocol/view-types';
 import type { Rng } from '../util/rng';
 
 export interface Clock {
@@ -45,18 +45,40 @@ export interface TableSeat {
   dealt?: true;
 }
 
-/** A friend-room connection the host admitted (2-1): seated (`seat`) or on the waiting list (`seat` null). */
+/** A friend-room connection the host admitted: seated (`seat`) or watching (`seat` null). Everyone comes in watching. */
 export interface TableConn {
   rpk: string;
+  /** The name shown at the table, already made unique in the room. */
+  nick: string;
+  avatarSeed: number;
   seat: SeatIndex | null;
 }
 
-/** A guest waiting for the next hand (SS5 rule 7). `conn` null = disconnected: kept, but not seated (PH-04). */
-export interface WaitingEntry {
-  rpk: string;
-  nick: string;
-  avatarSeed: number;
-  conn: string | null;
+/** A tournament of this room (settings.tournamentMinutes). null in every other room. */
+export interface TournamentState {
+  running: boolean;
+  finished: boolean;
+  /** 1-based. */
+  level: number;
+  /** Blinds of level 1: every level is a multiple of them. */
+  baseSb: number;
+  baseBb: number;
+  /** End of the current level on the table clock; null while the room is paused or nothing runs. */
+  levelDeadline: number | null;
+  /** Left on the level clock while it stands still (paused). */
+  levelLeftMs: number | null;
+  entrants: number;
+  /** Players out so far, best place first. */
+  places: TournamentPlace[];
+  /** Who started it, less those who left on their own: they get their seats back when it is played again. */
+  cast: TournamentEntrant[];
+}
+
+export interface TournamentEntrant {
+  seat: SeatIndex;
+  /** null for a bot. */
+  rpk: string | null;
+  bot: BotSpec | null;
 }
 
 /** The host lost every relay and guest frame (W.ONLINE false, SS12 rule 2): timers frozen with what was left. */
@@ -169,8 +191,19 @@ export interface TableState {
   // Friend rooms (2-1). Empty / null in practice and arena.
   /** Admitted guest connections by conn id (transport peer id). Rejected connections are never stored. */
   conns: Record<string, TableConn>;
-  /** In arrival order; seated at the next hand start (capacity_rule counts them). */
-  waiting: WaitingEntry[];
+  /** The person on this device, seated or watching (null in an arena). Never projected except as a watcher's name. */
+  hostId: HostIdentity | null;
+  tournament: TournamentState | null;
+  /** Chips a person had when their seat went (by rpk): sitting down again goes on with them. Not in tournaments. */
+  leftStacks: Record<string, number>;
+  /** Seats that showed their cards of the finished hand (SHOW). Emptied when the next hand starts. */
+  shown: SeatIndex[];
+  /** Practice, after I folded: this hand is played without thinking pauses. */
+  fastForward: boolean;
+  /** REACT times (table clock) per rpk within the last second, for the 2-per-second limit. Not recorded. */
+  reactMs: Record<string, number[]>;
+  /** HANDOVER asked for during a hand: it happens when the hand ends. */
+  handover: { seat: SeatIndex; leave: boolean } | null;
   /** rpks the host kicked: E-JOIN-KICKED on return, E-CHAT-BLOCKED on chat. */
   kicked: string[];
   /** SET_BLINDS during the room: applied when the next hand starts (N-BLINDS-NEXT). */
@@ -205,6 +238,8 @@ export type Effect =
   | { t: 'TIMER_CANCEL'; id: string }
   | { t: 'BOT_REQUEST'; reqId: string; seat: SeatIndex; deadlineMs: number }
   | { t: 'CLOSE_TRANSPORT' }
+  /** The room goes to the guest on `conn` (HostCommand HANDOVER): the shell posts W.HANDOVER and stops the room. */
+  | { t: 'HANDOVER'; conn: string; state: RoomHandover }
   | { t: 'ERROR'; code: ErrorCode };
 
 export interface ReduceCtx {
@@ -217,7 +252,7 @@ export interface Reduced {
   effects: Effect[];
 }
 
-export type Viewer = { kind: 'seat'; seat: SeatIndex } | { kind: 'waiting'; conn: string } | { kind: 'bot'; seat: SeatIndex } | { kind: 'arena' };
+export type Viewer = { kind: 'seat'; seat: SeatIndex } | { kind: 'watcher'; conn: string | null } | { kind: 'bot'; seat: SeatIndex } | { kind: 'arena' };
 
 export type { HostIdentity };
 
@@ -238,7 +273,11 @@ export function cloneTable(t: TableState): TableState {
     appliedActs: [...t.appliedActs],
     pendingBot: t.pendingBot === null ? null : { ...t.pendingBot },
     conns: Object.fromEntries(Object.entries(t.conns).map(([k, v]) => [k, { ...v }])),
-    waiting: t.waiting.map((w) => ({ ...w })),
+    tournament: t.tournament === null ? null : { ...t.tournament, places: t.tournament.places.map((p) => ({ ...p })), cast: t.tournament.cast.map((c) => ({ ...c })) },
+    leftStacks: { ...t.leftStacks },
+    shown: [...t.shown],
+    reactMs: Object.fromEntries(Object.entries(t.reactMs).map(([k, v]) => [k, [...v]])),
+    handover: t.handover === null ? null : { ...t.handover },
     kicked: [...t.kicked],
     chatTail: [...t.chatTail],
     lastChatMs: { ...t.lastChatMs },
@@ -251,9 +290,9 @@ export function connOfSeat(t: TableState, seat: SeatIndex): string | null {
   return null;
 }
 
-/** Who a conn sees (the shell projects with it). A kicked conn sees nothing; a waiting one the waiting view. */
+/** Who a conn sees (the shell projects with it). A kicked conn sees nothing; one without a seat watches. */
 export function viewerOfConn(t: TableState, conn: string): Viewer | null {
   const c = t.conns[conn];
   if (c === undefined || t.kicked.includes(c.rpk)) return null;
-  return c.seat === null ? { kind: 'waiting', conn } : { kind: 'seat', seat: c.seat };
+  return c.seat === null ? { kind: 'watcher', conn } : { kind: 'seat', seat: c.seat };
 }

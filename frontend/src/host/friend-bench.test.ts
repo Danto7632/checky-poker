@@ -6,7 +6,7 @@
 // the room itself, not from a zero-latency test driver. The 16 ms window stays unbuilt (ponytail in shell.ts: trigger =
 // 6-player Worker p95 > 20 ms).
 import { describe, expect, it } from 'vitest';
-import type { Envelope, PlayerView, TableConfig, WorkerInbound, WorkerOutbound } from '@checky/engine/protocol';
+import { PROTOCOL_VERSION, type Envelope, type PlayerView, type TableConfig, type WorkerInbound, type WorkerOutbound } from '@checky/engine/protocol';
 import { createSeededRng } from '@checky/engine/util';
 import { HOST, ruleBot, tableConfig } from '../../../packages/engine/test/helpers/table';
 import { createShell } from './shell';
@@ -106,7 +106,8 @@ describe('Worker processing time, friend room (ADR-0007, 6 players)', () => {
     const config: TableConfig = tableConfig('friend', { seatCount: 6, turnSeconds: 30, liveEquity: false, botChatter: false });
     input({ t: 'W.INIT', config, host: HOST });
     input({ t: 'W.ONLINE', online: true });
-    for (const conn of guests) input(guestMsg(conn, 'G.HELLO', { proto: '1.0', rpk: `rpk${conn}`.padEnd(22, 'A'), nick: `Guest ${conn}`, avatarSeed: 1, lang: 'en' }));
+    for (const conn of guests) input(guestMsg(conn, 'G.HELLO', { proto: PROTOCOL_VERSION, rpk: `rpk${conn}`.padEnd(22, 'A'), nick: `Guest ${conn}`, avatarSeed: 1, lang: 'en' }));
+    guests.forEach((conn, i) => input(guestMsg(conn, 'G.TAKE_SEAT', { seat: i + 1, entry: 'now' })));
     for (let i = 0; i < bots; i += 1) input({ t: 'W.CMD', cmd: { t: 'ADD_BOT', seat: null, bot: ruleBot(`Bot${i + 1}`) } });
     input({ t: 'W.CMD', cmd: { t: 'START' } });
     // Event loop: the earliest due item is either a player's answer (an input of its own) or a shell timer (turn,

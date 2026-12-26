@@ -26,6 +26,8 @@ export interface ClientStore {
   resetSeq(s: number): void;
 }
 
+const REACTIONS_KEEP = 20;
+
 export function initialSnapshot(stage: ClientSnapshot['conn']['stage']): ClientSnapshot {
   return {
     conn: { stage, error: null, hostLost: null, reconnecting: false, hostTab: false },
@@ -41,6 +43,7 @@ export function initialSnapshot(stage: ClientSnapshot['conn']['stage']): ClientS
 export function createClientStore(initial: ClientSnapshot, now: () => number): ClientStore {
   let snap = initial;
   let lastS = -1;
+  let reactionId = 0;
   const listeners = new Set<() => void>();
   const set = (next: ClientSnapshot): void => {
     if (next === snap) return;
@@ -75,6 +78,13 @@ export function createClientStore(initial: ClientSnapshot, now: () => number): C
         case 'H.NOTICE':
           addNotice(env.b.code, env.b.p);
           break;
+        case 'H.REACT': {
+          // Reactions are a live layer only (never recorded): the last REACTIONS_KEEP, oldest first.
+          reactionId += 1;
+          const line = { id: reactionId, seat: env.b.seat, name: env.b.name, code: env.b.code, atMs: now() };
+          set({ ...snap, reactions: [...(snap.reactions ?? []), line].slice(-REACTIONS_KEEP) });
+          break;
+        }
         case 'H.CLOSED':
           set({ ...snap, closed: env.b.summary, conn: { ...snap.conn, stage: 'closed' } });
           break;

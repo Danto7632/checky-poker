@@ -22,7 +22,7 @@
 // know, or an llmCap out of range, is left out and counted, never a refusal.
 import { normalizeNickname } from '@checky/engine/util';
 import { stripInvisibleText, upgradeRecord, verifyReplay, type HandRecordV1 } from '@checky/engine/record';
-import type { BotSpec, Card, Lang, ProviderId, RecordMode } from '@checky/engine/record';
+import type { BotSpec, Card, Lang, ProviderId, RecordMode, RoomSettings } from '@checky/engine/record';
 import { ERROR_CODES, defaults } from '@/config';
 import type { AppSettings, HandCoaching, ShortcutAction } from './types';
 
@@ -41,6 +41,8 @@ function need(ok: boolean, path: string): asserts ok {
 // added to the union a compile error until it is added here too (same pattern as consent.ts LANG_SET).
 const LANGS: Record<Lang, true> = { en: true, ja: true, ko: true };
 const MODES: Record<RecordMode, true> = { practice: true, friend: true, arena: true, shared: true };
+const SPECTATOR_CARDS: Record<NonNullable<RoomSettings['spectatorCards']>, true> = { live: true, after: true, hidden: true };
+const TOURNAMENT_MINUTES: Record<NonNullable<RoomSettings['tournamentMinutes']>, true> = { 3: true, 5: true, 10: true, 15: true };
 const PROVIDERS: Record<ProviderId, true> = { openai: true, anthropic: true, gemini: true, local: true };
 const ENGINES: Record<BotSpec['engine'], true> = { rule: true, llm: true };
 const STYLES: Record<BotSpec['style'], true> = { balanced: true, aggressive: true, tight: true };
@@ -405,10 +407,13 @@ export function checkProfile(p: unknown, path = 'profile'): { nickname: string; 
 }
 
 function checkRoomSettings(v: unknown, path: string): void {
-  exact(v, path, ['seatCount', 'sb', 'bb', 'startStack', 'turnSeconds', 'liveEquity', 'botChatter']);
+  // spectatorCards / tournamentMinutes (protocol 1.1) are optional: records of older builds have neither.
+  exact(v, path, ['seatCount', 'sb', 'bb', 'startStack', 'turnSeconds', 'liveEquity', 'botChatter'], ['spectatorCards', 'tournamentMinutes']);
   need(isInt(v.seatCount, 2, 6) && isInt(v.sb, 1) && isInt(v.bb, 1) && isInt(v.startStack, 1), path);
   need(TURN_SECONDS.includes(v.turnSeconds), `${path}.turnSeconds`);
   need(typeof v.liveEquity === 'boolean' && typeof v.botChatter === 'boolean', path);
+  need(v.spectatorCards === undefined || has(SPECTATOR_CARDS, v.spectatorCards), `${path}.spectatorCards`);
+  need(v.tournamentMinutes === undefined || (isInt(v.tournamentMinutes, 1) && has(TOURNAMENT_MINUTES, String(v.tournamentMinutes))), `${path}.tournamentMinutes`);
 }
 
 function checkBotSpec(v: unknown, path: string): void {

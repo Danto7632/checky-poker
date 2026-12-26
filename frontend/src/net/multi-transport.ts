@@ -74,9 +74,7 @@ export function createMultiTransport(strategies: readonly SignalingTransport[]):
           }
           return { open, total };
         },
-        leave() {
-          for (const c of conns) c.leave();
-        },
+        leave: () => Promise.all(conns.map((c) => c.leave())).then(() => undefined),
       };
       return conn;
     },

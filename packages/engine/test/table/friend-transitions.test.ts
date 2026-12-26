@@ -45,7 +45,7 @@ const INPUTS: Record<string, TableInput> = {
   G_SIT_IN: peer({ t: 'G.SIT', b: { mode: 'in' } }), // c1 is ACTIVE already: nothing to sit in to
   G_REFILL: peer({ t: 'G.REFILL', b: {} }), // stack > 0 everywhere: never allowed
   G_CHAT: peer({ t: 'G.CHAT', b: { text: 'hi' } }),
-  G_CANCEL_WAIT: peer({ t: 'G.CANCEL_WAIT', b: {} }), // c1 is seated, not waiting
+  G_TAKE_SEAT: peer({ t: 'G.TAKE_SEAT', b: { seat: 2, entry: 'now' } }), // c1 is seated already: one seat per person
   G_RESYNC: peer({ t: 'G.RESYNC', b: { last: 0 } }),
   G_LEAVE: peer({ t: 'G.LEAVE', b: {} }),
   ONLINE_FALSE: { t: 'ONLINE', online: false },

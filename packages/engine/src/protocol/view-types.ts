@@ -20,11 +20,30 @@ export type RoomPhase = (typeof ROOM_PHASES)[number];
 export const STREETS = ['PREFLOP', 'FLOP', 'TURN', 'RIVER', 'RUNOUT', 'SHOWDOWN', 'COMPLETE', 'VOIDED'] as const;
 export type Street = (typeof STREETS)[number];
 
-export const SEAT_STATUSES = ['CONNECTING', 'WAITING_NEXT', 'ACTIVE', 'SITTING_OUT', 'DISCONNECTED', 'LEFT', 'KICKED'] as const;
+/** WAITING_NEXT: dealt in from the next hand. WAITING_BB: seated, dealt in when the big blind reaches the seat. */
+export const SEAT_STATUSES = ['CONNECTING', 'WAITING_NEXT', 'WAITING_BB', 'ACTIVE', 'SITTING_OUT', 'DISCONNECTED', 'LEFT', 'KICKED'] as const;
 export type SeatStatus = (typeof SEAT_STATUSES)[number];
 
 export const VIEWER_ROLES = ['host', 'player', 'waiting', 'spectator'] as const;
 export type ViewerRole = (typeof VIEWER_ROLES)[number];
+
+/** What people who only watch a friend room see of the cards (RoomSettings.spectatorCards; absent = 'hidden'). */
+export const SPECTATOR_CARDS = ['live', 'after', 'hidden'] as const;
+export type SpectatorCards = (typeof SPECTATOR_CARDS)[number];
+
+/** How a person comes in at a running game: from the next hand, or when the big blind reaches the seat. */
+export const SEAT_ENTRIES = ['now', 'next_bb'] as const;
+export type SeatEntry = (typeof SEAT_ENTRIES)[number];
+
+/** Minutes per blind level of a tournament (RoomSettings.tournamentMinutes; absent = a normal game). */
+export const TOURNAMENT_MINUTES = [3, 5, 10, 15] as const;
+export type TournamentMinutes = (typeof TOURNAMENT_MINUTES)[number];
+
+export const REACTIONS = ['thumbs_up', 'clap', 'laugh', 'wow', 'sad', 'fire', 'think', 'party'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
+/** People watching one friend room at the same time; the next one hears E-JOIN-FULL. */
+export const MAX_WATCHERS = 12;
 
 export const CONN_STAGES = [
   'idle',
@@ -157,6 +176,10 @@ export interface RoomSettings {
   turnSeconds: TurnSeconds;
   liveEquity: boolean;
   botChatter: boolean;
+  /** Friend rooms. Absent = 'hidden'. */
+  spectatorCards?: SpectatorCards;
+  /** Friend rooms: a tournament with this many minutes per blind level. Absent = a normal game. */
+  tournamentMinutes?: TournamentMinutes;
 }
 
 export interface BotSpec {
@@ -329,7 +352,42 @@ export interface PlayerViewRoom {
   closingAfterHand: boolean;
   handsPlayed: number;
   countdownMs: number | null;
+  /** null = the host only watches (or an arena). */
   hostSeat: SeatIndex | null;
+  /** Friend rooms: who is watching. */
+  watchers?: WatcherView[];
+  /** Friend rooms: whether an empty seat can be taken now (false once a tournament runs). */
+  seatsOpen?: boolean;
+  tournament?: TournamentView | null;
+}
+
+/** A person watching the friend room (no seat). */
+export interface WatcherView {
+  name: string;
+  avatarSeed: number;
+  isMe: boolean;
+  isHost: boolean;
+}
+
+export interface TournamentPlace {
+  place: number;
+  name: string;
+  kind: 'human' | 'bot';
+}
+
+/** Present only in a room with settings.tournamentMinutes. room.settings.sb/bb are the blinds of the current level. */
+export interface TournamentView {
+  /** False before the first hand and after the last one. */
+  running: boolean;
+  finished: boolean;
+  /** 1-based. */
+  level: number;
+  next: null | { sb: number; bb: number };
+  /** Left on the level clock; stands still while the room is paused; null when not running. */
+  levelMs: number | null;
+  entrants: number;
+  /** Players out so far (all of them once finished), best place first. */
+  places: TournamentPlace[];
 }
 
 export interface PlayerViewMe {
@@ -340,6 +398,8 @@ export interface PlayerViewMe {
   legal: LegalActions | null;
   canRefill: boolean;
   timeoutStrikes: number;
+  /** The hand is over, I was dealt in and the table has not seen my cards: SHOW is allowed. */
+  canShow?: boolean;
 }
 
 /** The structure of a PlayerView without the brand. Only projection code may turn it into a PlayerView. */
