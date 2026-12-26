@@ -4,9 +4,11 @@
 // rule bot cannot see another seat's cards (SS14 rule 1). Randomness comes only from the injected Rng: same input
 // and same seed give the same decision (rule 4).
 //
-// Preflop: the hand's combo percentile (preflop.ts) against the style's open / call / 3-bet ranges; calls also
-// need equity >= required - callSlack, which keeps junk from calling big all-ins. Postflop: strength = equity x
-// (N + 1) against value / raise thresholds, pot odds for calls, a style-dependent bluff chance when checked to.
+// Preflop: the hand's combo percentile (preflop.ts) against the style's open / call / 3-bet ranges, opened up by the
+// number of opponents and by a draw (REACH), so tables of every size have hands that end before the flop and hands
+// that go on; calls also need equity >= required - callSlack, which keeps junk from calling big all-ins. Postflop:
+// strength = equity x (N + 1) against value / raise thresholds, pot odds plus a drawn doubt for calls, a
+// style-dependent bluff chance when checked to.
 //
 // Amounts are always picked inside `legal` (bet.min..max, raise.minTo..maxTo, allIn.to) and never recomputed
 // from the betting rules (B-E4). A bet or raise to the range max is the same chips as an all-in, so 'allin' is
@@ -41,6 +43,33 @@ function clampTo(target: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(target)));
 }
 
+/**
+ * How far a preflop range opens up, by opponents still in the hand (index 0 = one opponent): the range is the style's
+ * own share times a number drawn between `from` and `to` for every decision. Few opponents leave more hands worth
+ * playing; the draw is what makes one hand end before the flop and the next one a fight. The style's own share is
+ * always played (from >= 1). Design values, checked by test/sim/hand-shape.test.ts.
+ */
+const REACH: readonly { from: number; to: number }[] = [
+  { from: 2.1, to: 4.6 },
+  { from: 1.2, to: 2.5 },
+  { from: 1.1, to: 2.2 },
+  { from: 1, to: 1.3 },
+  { from: 1, to: 1.1 },
+];
+/** The worst hands stay out whatever the draw says. */
+const WIDEST = 0.85;
+/** A raise up to this many big blinds meets the whole range above; past it the extra part shrinks with the price. */
+const SMALL_RAISE_BB = 3.5;
+/** Of the hands only the draw let in, the share that limps instead of raising. */
+const LIMP = 0.4;
+/** Chance to only call with a re-raising hand. */
+const TRAP = 0.25;
+/**
+ * After the flop a bet means more than a random hand: a hand below average asks for up to this much equity on top,
+ * drawn every time. An average hand or better (strength >= 1, a board that everyone shares included) trusts the odds.
+ */
+const DOUBT = 0.2;
+
 function preflop(input: BotInput, style: StyleParams, rng: Rng): Choice {
   const { legal, view, metrics } = input;
   const hand = view.hand!;
@@ -49,16 +78,30 @@ function preflop(input: BotInput, style: StyleParams, rng: Rng): Choice {
   const bb = view.room.settings.bb;
   const eq = metrics.equity.value;
   const required = metrics.requiredEquity ?? 0;
+  const raised = hand.currentBet > bb;
+  // Whoever answers a raise is up against a hand picked from the whole table, so the players who folded count half.
+  const dealt = view.seats.filter((s) => (s.occupant?.inHand ?? null) !== null).length - 1;
+  const rivals = raised ? Math.floor((metrics.equity.opponents + dealt) / 2) : metrics.equity.opponents;
+  const { from, to } = REACH[Math.min(Math.max(rivals, 1), REACH.length) - 1]!;
+  const drawn = unit(rng);
+  /** A style's share `base`, opened up for this decision; `price` (0..1) shrinks the extra part. */
+  const open = (base: number, price = 1): number => {
+    const least = Math.min(WIDEST, base * from);
+    return base + (least + (Math.min(WIDEST, base * to) - least) * drawn - base) * price;
+  };
   /** The preflop call test: hand inside the `top` fraction and equity covering the price minus the style's slack. */
   const calls = (top: number): boolean => legal.call !== null && p <= top && eq >= required - style.callSlack;
 
-  if (hand.currentBet <= bb) {
-    // Unopened or limped: open the range, sometimes a hand just outside it.
-    const steal = p <= style.openTop + 0.1 && unit(rng) < style.bluffFreq;
-    if ((p <= style.openTop || steal) && legal.raise !== null) {
+  if (!raised) {
+    // Unopened or limped. A free look (the big blind's option) is raised with the style's own range only; otherwise a
+    // hand that only the draw let in raises or limps.
+    const drawnIn = p > style.openTop;
+    const top = legal.check ? style.openTop : open(style.openTop);
+    if (p <= top && legal.raise !== null) {
+      if (drawnIn && legal.call !== null && unit(rng) < LIMP) return { action: 'call', amount: null, edge: eq - required };
       const limpers = hand.actions.filter((x) => x.street === 'PREFLOP' && x.type === 'call').length;
-      const to = clampTo((style.openSizeBb + limpers) * bb, legal.raise.minTo, legal.raise.maxTo);
-      return { action: 'raise', amount: to, edge: style.openTop - p };
+      const size = clampTo((style.openSizeBb + limpers) * bb, legal.raise.minTo, legal.raise.maxTo);
+      return { action: 'raise', amount: size, edge: top - p };
     }
     if (legal.raise === null) {
       // Raising is closed: a stack below a min-raise, or nobody left who could respond (a short BB all-in from
@@ -72,12 +115,14 @@ function preflop(input: BotInput, style: StyleParams, rng: Rng): Choice {
     if (legal.check) return { action: 'check', amount: null, edge: p - style.openTop };
     return { action: 'fold', amount: null, edge: p - style.openTop };
   }
-  if (p <= style.threeBetTop && legal.raise !== null) {
+  // Facing a raise. An all-in is never called wider than the style's own range: the extra part fades with the price.
+  const top = open(style.callTop, Math.min(1, (SMALL_RAISE_BB * bb) / hand.currentBet));
+  if (p <= style.threeBetTop && legal.raise !== null && !(calls(top) && unit(rng) < TRAP)) {
     return { action: 'raise', amount: clampTo(3 * hand.currentBet, legal.raise.minTo, legal.raise.maxTo), edge: style.threeBetTop - p };
   }
-  if (calls(style.callTop)) return { action: 'call', amount: null, edge: eq - required };
+  if (calls(top)) return { action: 'call', amount: null, edge: eq - required };
   if (legal.check) return { action: 'check', amount: null, edge: 0 };
-  return { action: 'fold', amount: null, edge: Math.max(p - style.callTop, required - eq) };
+  return { action: 'fold', amount: null, edge: Math.max(p - top, required - eq) };
 }
 
 function postflop(input: BotInput, style: StyleParams, rng: Rng): Choice {
@@ -99,8 +144,9 @@ function postflop(input: BotInput, style: StyleParams, rng: Rng): Choice {
     const to = clampTo(legal.call.to + size * (pot + legal.call.amount), legal.raise.minTo, legal.raise.maxTo);
     return { action: 'raise', amount: to, edge: strength - style.raiseStrength };
   }
-  if (eq >= required - style.callSlack) return { action: 'call', amount: null, edge: eq - required };
-  return { action: 'fold', amount: null, edge: required - eq };
+  const needed = required - style.callSlack + (strength < 1 ? DOUBT * unit(rng) : 0);
+  if (eq >= needed) return { action: 'call', amount: null, edge: eq - needed };
+  return { action: 'fold', amount: null, edge: needed - eq };
 }
 
 const VERB_EN: Record<EngineActionType, string> = {

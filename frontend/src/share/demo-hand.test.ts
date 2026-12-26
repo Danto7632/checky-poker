@@ -42,7 +42,7 @@ import { decodeShare } from './decode';
 import { encodeShare } from './encode';
 
 /** The winner of the CHECKY_DEMO_SEARCH run recorded in ml.md "R4 demo" (seed and 1-based hand number). */
-const PINNED = { seed: 'demo-4', hand: 12, seats: 4 } as const;
+const PINNED = { seed: 'demo-0', hand: 19, seats: 4 } as const;
 
 const ORIGIN = 'https://checkypoker.pages.dev';
 const SEARCH = import.meta.env.CHECKY_DEMO_SEARCH === '1';

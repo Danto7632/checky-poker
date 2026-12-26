@@ -7,15 +7,15 @@
 import type { BotStyle } from '@checky/engine/protocol';
 
 export interface StyleParams {
-  /** Unopened or limped pot: raise with the top fraction. */
+  /** Unopened or limped pot: raise with the top fraction (always; rule-bot.ts REACH adds hands to it). */
   openTop: number;
-  /** Facing a raise: call with the top fraction (and only when equity covers the price, see callSlack). */
+  /** Facing a raise: call with the top fraction, opened up like openTop, when equity covers the price (callSlack). */
   callTop: number;
   /** Facing a raise: re-raise with the top fraction. */
   threeBetTop: number;
   /** Open raise in big blinds, plus one big blind per limper. */
   openSizeBb: number;
-  /** Chance to bet when checked to with a weak hand postflop, and to open a hand just outside openTop. */
+  /** Chance to bet when checked to with a weak hand postflop. */
   bluffFreq: number;
   /** Postflop: bet when strength >= this. */
   valueStrength: number;

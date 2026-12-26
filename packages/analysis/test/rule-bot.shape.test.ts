@@ -272,3 +272,52 @@ describe('unopened pot with raising closed (lead review R0 3.2 M1)', () => {
     expect([...seen].sort()).toEqual(['allin', 'call', 'fold']);
   });
 });
+
+describe('the same spot is not always played the same way (user request 2026-12-27)', () => {
+  const SEEDS = Array.from({ length: 200 }, (_, i) => `vary/${i}`);
+  const counts = (input: BotInput): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const seed of SEEDS) {
+      const { action } = decideRuleBot(input, createSeededRng(seed));
+      out[action] = (out[action] ?? 0) + 1;
+    }
+    return out;
+  };
+
+  it('heads-up, a middling hand raises, limps or folds; aces never fold and 72o never plays', () => {
+    const middling = counts(engineSpot([10000, 10000], ['Jc', '6d']).input('balanced'));
+    expect(Object.keys(middling).sort()).toEqual(['call', 'fold', 'raise']);
+    for (const n of Object.values(middling)) expect(n).toBeGreaterThan(10);
+    expect(counts(engineSpot([10000, 10000], ['As', 'Ah']).input('balanced'))).toEqual({ raise: 200 });
+    expect(counts(engineSpot([10000, 10000], ['7c', '2d']).input('balanced'))).toEqual({ fold: 200 });
+  });
+
+  it('answers a small raise with more hands than an all-in, whatever the draw', () => {
+    const facing = (to: number, hole: [Card, Card]): Record<string, number> => {
+      const { view, legal } = buildSpot({ button: 0, me: 1, hole, stacks: { 0: 10000, 1: 10000 }, actions: [{ seat: 0, type: 'raise', to }] });
+      const metrics = computeMetrics(view, { precision: 'bot', rng: createSeededRng('vary/metrics') });
+      return counts({ v: 1, seat: 1, view, legal, metrics, style: 'balanced', lang: 'en', name: 'Bot', model: null, chatTail: [], myPriorThoughts: [] });
+    };
+    // Q9o is outside the balanced calling range (top 18 %): it meets a 2.5 BB raise often, a 100 BB one never.
+    expect(facing(250, ['Qc', '9d']).call).toBeGreaterThan(80);
+    expect(facing(10000, ['Qc', '9d'])).toEqual({ fold: 200 });
+    // Aces mostly re-raise and sometimes only call; they never fold.
+    const aces = facing(250, ['As', 'Ah']);
+    expect(Object.keys(aces).sort()).toEqual(['call', 'raise']);
+    expect(aces.raise).toBeGreaterThan(aces.call!);
+  });
+
+  it('after the flop a weak hand sometimes gives up at a good price; a hand that cannot lose never does', () => {
+    const facingBet = (hole: [Card, Card], board: Card[]): Record<string, number> => {
+      const { view, legal } = buildSpot(limpedSpot(hole, board, 1, true, 'en'));
+      const metrics = computeMetrics(view, { precision: 'bot', rng: createSeededRng('vary/flop') });
+      expect(metrics.equity.value).toBeGreaterThan(metrics.requiredEquity!);
+      return counts({ v: 1, seat: view.me.seat!, view, legal, metrics, style: 'balanced', lang: 'en', name: 'Bot', model: null, chatTail: [], myPriorThoughts: [] });
+    };
+    const weak = facingBet(hole('Jc9d'), c('Kh7s4d'));
+    expect(weak.call).toBeGreaterThan(10);
+    expect(weak.fold).toBeGreaterThan(10);
+    // The board is a royal flush: everybody splits.
+    expect(facingBet(hole('2c3d'), c('AsKsQsJsTs'))).toEqual({ call: 200 });
+  });
+});
