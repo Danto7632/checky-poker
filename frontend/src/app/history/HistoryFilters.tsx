@@ -46,7 +46,7 @@ export function HistoryFilters({ value, onChange }: { value: HistoryFilter; onCh
         <RadioGroup.Item
           key={f}
           value={f}
-          className="min-h-11 shrink-0 rounded-pill border border-border-strong px-4 text-small whitespace-nowrap text-muted-foreground transition-colors motion-transition hover:text-foreground data-[state=checked]:border-foreground data-[state=checked]:bg-ink-700 data-[state=checked]:text-foreground"
+          className="press min-h-11 shrink-0 rounded-pill border border-border-strong px-4 text-small whitespace-nowrap text-muted-foreground hover:text-foreground data-[state=checked]:border-foreground data-[state=checked]:bg-ink-700 data-[state=checked]:text-foreground"
           data-testid={`V-01.filter${f.charAt(0).toUpperCase()}${f.slice(1)}`}
         >
           {t(LABEL[f])}

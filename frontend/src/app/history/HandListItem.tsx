@@ -30,7 +30,7 @@ export function HandListItem({ item, now, onFavorite, testId }: HandListItemProp
   const net = item.myNet;
   return (
     <div className="flex items-center gap-2 rounded-md border border-border bg-surface pr-1" data-testid={testId} data-hand-id={item.id}>
-      <Link to={reviewPath(item.id)} className="flex min-h-14 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-2">
+      <Link to={reviewPath(item.id)} className="press-row flex min-h-14 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-2">
         <Tooltip content={absoluteTime(item.playedAt, lang)}>
           <span className="num text-small text-muted-foreground">{relativeTime(item.playedAt, now, lang)}</span>
         </Tooltip>

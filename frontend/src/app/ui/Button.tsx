@@ -7,6 +7,8 @@
 // w5-r4-design-pre §3.3). An absolute ::before is laid out from the padding box, so the bordered `secondary` extends
 // 5 px (1 px border + 4) where the others extend 4 — 36 + 8 = 44 for all. Neighbouring sm buttons stacked vertically
 // need a gap >= 8 px (--s-2) so their hit areas do not overlap.
+// Pressed, it gives way at once and springs back when it is let go (M-PRESS, theme.css .press); disabled and busy
+// buttons do not move.
 // Sizes are minimum heights and labels may wrap: a long ja label at 320 px / 200 % zoom grows the button instead of
 // overflowing it (design-handoff section 9.3).
 import { forwardRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
@@ -25,11 +27,11 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
 }
 
 const VARIANT: Record<ButtonVariant, string> = {
-  primary: 'bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-press',
-  secondary: 'bg-input text-foreground border border-border-strong hover:bg-ink-700',
-  ghost: 'bg-transparent text-muted-foreground hover:text-foreground',
-  danger: 'bg-critical text-primary-foreground',
-  link: 'bg-transparent text-info underline underline-offset-2',
+  primary: 'bg-primary text-primary-foreground hover:bg-primary-hover data-pressed:bg-primary-press',
+  secondary: 'bg-input text-foreground border border-border-strong hover:bg-ink-700 data-pressed:bg-ink-700',
+  ghost: 'bg-transparent text-muted-foreground hover:text-foreground data-pressed:bg-input data-pressed:text-foreground',
+  danger: 'bg-critical text-primary-foreground data-pressed:opacity-85',
+  link: 'bg-transparent text-info underline underline-offset-2 data-pressed:opacity-70',
 };
 
 /** The sm hit extension per variant: 4 px past the visible border box (see the header). */
@@ -71,14 +73,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-busy={loading ? true : undefined}
       onClick={handleClick}
       className={clsx(
-        'relative inline-flex select-none items-center justify-center gap-2 text-center rounded-md transition-colors motion-transition active:translate-y-px aria-disabled:opacity-45 aria-disabled:active:translate-y-0',
+        'press relative inline-flex select-none items-center justify-center gap-2 text-center rounded-md aria-disabled:opacity-45',
         VARIANT[variant],
         SIZE[size],
         variant === 'link' ? null : PAD[size],
         size === 'sm' ? SM_HIT[variant] : null,
         className,
       )}
-      data-motion="move"
     >
       {loading ? <Spinner size={16} /> : icon}
       {children}

@@ -207,10 +207,11 @@
     pointer-events: none;
   }
   .motion-sheet[data-state='open'] {
-    animation: cp-sheet-up var(--dur-slow) var(--ease-out) both;
+    animation: cp-sheet-up var(--dur-slow) var(--ease-spring) both;
   }
+  /* The exit has no `from`: a sheet let go of half-way down (ui/useSheetDrag.ts) leaves from where the finger left it. */
   .motion-sheet[data-state='closed'] {
-    animation: cp-sheet-down var(--dur-base) var(--ease-in) both;
+    animation: cp-sheet-down var(--dur-base) var(--ease-spring) both;
   }
   @media (min-width: 768px) {
     .motion-sheet[data-state='open'] {
@@ -297,6 +298,115 @@
   .motion-transition {
     transition-duration: var(--dur-fast);
     transition-timing-function: var(--ease-out);
+  }
+  /* M-PRESS: whatever can be pressed answers while the finger is still down, and settles like a spring when it is let
+     go. `press` gives way as a whole, `press-icon` (small targets) further, `press-row` (list rows as wide as the
+     screen) only lights up. `scale` is its own property, so it adds to an element's translate and transform. No delay
+     for a double tap, no grey flash of the browser's own. [data-pressed] comes from app/ui/press.ts, because :active
+     is late on a touch. */
+  .press,
+  .press-icon,
+  .press-row {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      scale var(--dur-slow) var(--ease-spring),
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out);
+  }
+  .press[data-pressed]:not([aria-disabled='true'], [aria-busy='true'], :disabled) {
+    scale: 0.97;
+    transition-duration: var(--dur-instant);
+  }
+  .press-icon[data-pressed]:not([aria-disabled='true'], [aria-busy='true'], :disabled) {
+    scale: 0.9;
+    transition-duration: var(--dur-instant);
+  }
+  .press-row:active:not([aria-disabled='true'], :disabled) {
+    background-color: var(--ink-800);
+    transition-duration: 0ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .press[data-pressed]:not([aria-disabled='true'], [aria-busy='true'], :disabled),
+    .press-icon[data-pressed]:not([aria-disabled='true'], [aria-busy='true'], :disabled) {
+      scale: none;
+      opacity: 0.7;
+    }
+  }
+  /* M-GRAB: the knob of a slider or a switch grows under the finger. */
+  .grab-knob {
+    transition:
+      scale var(--dur-base) var(--ease-spring),
+      translate var(--dur-base) var(--ease-spring),
+      background-color var(--dur-fast) var(--ease-out);
+  }
+  .grab[data-pressed]:not(:disabled) .grab-knob {
+    scale: 1.2;
+  }
+  /* M-POPOVER: out of the button that was pressed, back into it. */
+  .motion-popover {
+    transform-origin: var(--radix-popover-content-transform-origin);
+  }
+  .motion-popover[data-state='open'] {
+    animation: cp-pop-96 var(--dur-base) var(--ease-spring) both;
+  }
+  .motion-popover[data-state='closed'] {
+    animation: cp-fade-out var(--dur-fast) var(--ease-in) both;
+    pointer-events: none;
+  }
+  /* A native range input (ui/Range.tsx): the browser's keyboard and touch handling, our track and a knob that grows
+     when it is held. --range-fill (0..1) is the part before the knob. */
+  .range {
+    appearance: none;
+    background: transparent;
+    touch-action: pan-y;
+    -webkit-tap-highlight-color: transparent;
+    --track: linear-gradient(to right, var(--text) calc(var(--range-fill) * 100%), var(--ink-700) 0);
+  }
+  .range::-webkit-slider-runnable-track {
+    height: var(--s-1);
+    border-radius: var(--r-pill);
+    background: var(--track);
+  }
+  .range::-moz-range-track {
+    height: var(--s-1);
+    border-radius: var(--r-pill);
+    background: var(--track);
+  }
+  .range::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--s-6);
+    height: var(--s-6);
+    margin-top: calc((var(--s-1) - var(--s-6)) / 2);
+    border-radius: var(--r-pill);
+    background: var(--text);
+    box-shadow: var(--e-1);
+    transition: scale var(--dur-base) var(--ease-spring);
+  }
+  .range::-moz-range-thumb {
+    width: var(--s-6);
+    height: var(--s-6);
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--text);
+    box-shadow: var(--e-1);
+    transition: scale var(--dur-base) var(--ease-spring);
+  }
+  .range[data-pressed]::-webkit-slider-thumb {
+    scale: 1.2;
+  }
+  .range[data-pressed]::-moz-range-thumb {
+    scale: 1.2;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .grab-knob,
+    .range::-webkit-slider-thumb,
+    .range::-moz-range-thumb {
+      scale: none !important;
+      transition: none !important;
+    }
   }
   /* Gate loading: stay blank for 300 ms (no flash), then show the logo (ui-spec G-01 loading). */
   .motion-delay-300 {

@@ -58,7 +58,7 @@ export function CloseRoomDialog({ open, onOpenChange, handInPlay, onClose }: Clo
               <div className="mt-4">
                 <RadioGroup.Root value={mode} onValueChange={(v) => setMode(v === 'now' ? 'now' : 'after_hand')} aria-labelledby={titleTextId} className="flex flex-col gap-2">
                   {(['after_hand', 'now'] as const).map((m) => (
-                    <label key={m} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border-strong px-3 py-2 text-body has-[[data-state=checked]]:border-foreground">
+                    <label key={m} className="press flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border-strong px-3 py-2 text-body has-[[data-state=checked]]:border-foreground">
                       <RadioGroup.Item value={m} data-testid={`R-08.${m === 'now' ? 'now' : 'afterHand'}`} className="inline-flex size-5 shrink-0 items-center justify-center rounded-pill border-2 border-border-strong data-[state=checked]:border-foreground">
                         <RadioGroup.Indicator className="block size-2.5 rounded-pill bg-foreground" />
                       </RadioGroup.Item>

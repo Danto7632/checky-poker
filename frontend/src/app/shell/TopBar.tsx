@@ -18,13 +18,13 @@ export function TopBar() {
           <Logo variant="lockup" height={24} />
         </Link>
         <nav className="flex items-center gap-4">
-          <Link to="/history" className="inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-body text-muted-foreground hover:text-foreground">
+          <Link to="/history" className="press inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-body text-muted-foreground hover:text-foreground">
             <History aria-hidden="true" width={20} height={20} />
             <span className="sr-only md:not-sr-only">{t('history.title')}</span>
           </Link>
           <Link
             to="/settings#profile"
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-body text-muted-foreground hover:text-foreground"
+            className="press inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-body text-muted-foreground hover:text-foreground"
           >
             <Settings aria-hidden="true" width={20} height={20} />
             <span className="sr-only md:not-sr-only">{t('settings.title')}</span>

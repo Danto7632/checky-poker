@@ -28,7 +28,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
           else onClick?.(e);
         }}
         className={clsx(
-          'inline-flex size-11 shrink-0 items-center justify-center rounded-md transition-colors motion-transition aria-disabled:opacity-45',
+          'press-icon inline-flex size-11 shrink-0 items-center justify-center rounded-md aria-disabled:opacity-45',
           variant === 'ghost' ? 'text-muted-foreground hover:text-foreground' : 'border border-border-strong bg-input text-foreground hover:bg-ink-700',
           className,
         )}

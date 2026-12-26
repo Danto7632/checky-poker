@@ -43,7 +43,7 @@ export function ActionTimeline({ record, current, onSelect, title }: { record: H
                       type="button"
                       onClick={() => onSelect(a.i)}
                       aria-current={current === a.i ? 'step' : undefined}
-                      className={clsx('flex min-h-11 w-full items-center gap-2 rounded-sm px-2 text-left text-small', current === a.i ? 'bg-primary-soft text-foreground' : 'text-muted-foreground hover:bg-input')}
+                      className={clsx('press-row flex min-h-11 w-full items-center gap-2 rounded-sm px-2 text-left text-small', current === a.i ? 'bg-primary-soft text-foreground' : 'text-muted-foreground hover:bg-input')}
                       data-testid={`V-02.row${a.i}`}
                     >
                       <span aria-hidden="true" className={clsx('size-2 shrink-0 rounded-pill', mine(a) ? 'bg-primary' : 'bg-transparent')} />

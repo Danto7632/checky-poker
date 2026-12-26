@@ -43,7 +43,7 @@ export function Banner({ tone, title, children, actions, onDismiss, dismissLabel
         {actions ? <div className="mt-1 flex flex-wrap gap-2">{actions}</div> : null}
       </div>
       {onDismiss && dismissLabel ? (
-        <button type="button" onClick={onDismiss} aria-label={dismissLabel} className="-m-2 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground">
+        <button type="button" onClick={onDismiss} aria-label={dismissLabel} className="press-icon -m-2 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground">
           <X aria-hidden="true" width={16} height={16} />
         </button>
       ) : null}

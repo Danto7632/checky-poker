@@ -6,7 +6,7 @@
       <stop offset="1" stop-color="#0F3534"/>
     </radialGradient>
     <path id="heart" d="M0 15C-24 0 -21 -17 -10.5 -17C-4.5 -17 0 -12 0 -8C0 -12 4.5 -17 10.5 -17C21 -17 24 0 0 15Z"/>
-    <g id="club"><circle cx="0" cy="-9" r="8.5"/><circle cx="-9.5" cy="3" r="8.5"/><circle cx="9.5" cy="3" r="8.5"/><path d="M-2.5 0L2.5 0L6 17L-6 17Z"/></g>
+    <g id="club" transform="scale(1.32) translate(-16 -15.9)"><circle cx="16" cy="9" r="6.3"/><circle cx="9.4" cy="18.2" r="6.3"/><circle cx="22.6" cy="18.2" r="6.3"/><path d="M13.2 12h5.6L17 20c.3 3.8 1.7 6.7 4 9H11c2.3-2.3 3.7-5.2 4-9z"/></g>
   </defs>
   <rect width="1200" height="630" fill="#0B1012"/>
   <rect x="650" y="70" width="760" height="500" rx="250" fill="url(#felt)" stroke="#0D1517" stroke-width="24"/>

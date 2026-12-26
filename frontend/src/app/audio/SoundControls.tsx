@@ -4,6 +4,7 @@
 import { useId } from 'react';
 import { useI18n } from '../i18n/useT';
 import { usePreferences } from '../shell/preferences';
+import { Range } from '../ui/Range';
 import { Toggle } from '../ui/Toggle';
 import { playEffect } from './sounds';
 
@@ -21,9 +22,8 @@ function VolumeSlider({ label, value, onChange, onDone, testId }: { label: strin
           {shown}
         </span>
       </div>
-      <input
+      <Range
         id={id}
-        type="range"
         min={0}
         max={100}
         step={5}
@@ -32,7 +32,6 @@ function VolumeSlider({ label, value, onChange, onDone, testId }: { label: strin
         onChange={(e) => onChange(Number(e.target.value))}
         onPointerUp={onDone}
         onKeyUp={onDone}
-        className="h-11 w-full cursor-pointer accent-foreground"
         data-testid={testId}
       />
     </div>

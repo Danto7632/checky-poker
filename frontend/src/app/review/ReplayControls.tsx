@@ -12,6 +12,7 @@ import { useI18n } from '../i18n/useT';
 import { formatInt } from '../table/format';
 import { isTypingTarget, modalOpen } from '../table/useShortcuts';
 import { IconButton } from '../ui/IconButton';
+import { Range } from '../ui/Range';
 import type { Replay } from './useReplay';
 
 const ACTIVATES = 'button, a, summary, [role="button"], [role="radio"], [role="switch"]';
@@ -50,7 +51,7 @@ export function ReplayControls({ replay, screen, extra = null }: { replay: Repla
           onClick={() => replay.setSpeed(replay.speed === 2 ? 1 : 2)}
           // Pressed = the Segmented selection mark (ink-700 + a 2 px --text bottom border, w5-r3-design-pre §12.1 ③):
           // ink-700 alone is about 1.6:1 against the page, under the 3:1 a state cue needs (WCAG 1.4.11).
-          className="num inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border-strong px-2 text-small font-semibold text-muted-foreground aria-pressed:border-b-2 aria-pressed:border-b-foreground aria-pressed:bg-ink-700 aria-pressed:text-foreground"
+          className="press-icon num inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border-strong px-2 text-small font-semibold text-muted-foreground aria-pressed:border-b-2 aria-pressed:border-b-foreground aria-pressed:bg-ink-700 aria-pressed:text-foreground"
           data-testid={`${screen}.speed`}
         >
           {`${formatInt(2, lang)}×`}
@@ -61,8 +62,7 @@ export function ReplayControls({ replay, screen, extra = null }: { replay: Repla
         <span className="num shrink-0" aria-hidden="true">
           {progress}
         </span>
-        <input
-          type="range"
+        <Range
           min={0}
           max={last}
           step={1}
@@ -70,7 +70,6 @@ export function ReplayControls({ replay, screen, extra = null }: { replay: Repla
           aria-label={progress}
           aria-valuetext={progress}
           onChange={(e) => replay.go(Number(e.currentTarget.value))}
-          className="min-h-11 w-full accent-foreground"
           data-testid={`${screen}.progress`}
         />
       </label>

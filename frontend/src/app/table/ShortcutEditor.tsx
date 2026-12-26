@@ -75,7 +75,7 @@ export function ShortcutEditor({ screen }: { screen: 'S-01' | 'T-05' }) {
                 }}
                 onBlur={() => setWaiting(null)}
                 className={clsx(
-                  'min-h-11 min-w-11 shrink-0 rounded-md border bg-input px-3 text-small font-semibold hover:bg-ink-700',
+                  'press min-h-11 min-w-11 shrink-0 rounded-md border bg-input px-3 text-small font-semibold hover:bg-ink-700',
                   on ? 'border-foreground' : 'border-border-strong font-mono',
                 )}
                 data-testid={`${screen}.key${action.charAt(0).toUpperCase()}${action.slice(1)}`}

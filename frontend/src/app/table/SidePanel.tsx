@@ -21,7 +21,7 @@ import type { SideTab } from '../reveal/useReveal';
 import { IconButton } from '../ui/IconButton';
 import { FoldButton } from './FoldButton';
 
-const TAB = 'relative min-h-11 flex-1 border-b-2 border-transparent px-3 text-small font-semibold text-muted-foreground hover:text-foreground data-[state=active]:border-foreground data-[state=active]:text-foreground';
+const TAB = 'press-row relative min-h-11 flex-1 border-b-2 border-transparent px-3 text-small font-semibold text-muted-foreground hover:text-foreground data-[state=active]:border-foreground data-[state=active]:text-foreground';
 
 export interface SidePanelProps {
   /** Friend room: the ChatPanel. null = practice (Bot thoughts only). */

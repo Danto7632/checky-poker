@@ -3,7 +3,9 @@
 import './app/shell/boot.ts';
 import { createRoot } from 'react-dom/client';
 import App from './app/App.tsx';
+import { installPress } from './app/ui/press.ts';
 import './styles/index.css';
 
+installPress();
 const root = document.getElementById('root');
 if (root !== null) createRoot(root).render(<App />);

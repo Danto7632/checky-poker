@@ -20,7 +20,7 @@
 // a locale decimal comma shows before anything is sent) and says "—" when there is no amount (rules 3 and empty).
 // Enter and Escape are ignored while an IME is composing: the Enter that commits a composition must not also confirm
 // a half-typed amount.
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import * as Slider from '@radix-ui/react-slider';
 import type { EngineAction, LegalActions } from '@checky/engine/protocol';
 import { useI18n } from '../i18n/useT';
@@ -42,6 +42,9 @@ export interface BetSizerProps {
   head: ReactNode;
   facts: ReactNode;
 }
+
+/** Width of the slider's knob (size-6). */
+const KNOB = 24;
 
 /** Below 768 px the presets share one line, each as wide as its word needs. */
 const PRESET = 'whitespace-nowrap max-md:min-w-0 max-md:flex-auto max-md:px-1';
@@ -78,6 +81,24 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
   const set = (n: number) => {
     setTyping(null);
     setPicked(Math.min(n, range.max));
+  };
+  const shown = Math.min(Math.max(value, range.min), range.max);
+  // Held by its knob, the amount moves with the finger from where the knob was taken; Radix would first pull the knob's
+  // middle under the finger, up to 12 px and several big blinds away. A press on the track still jumps there (Radix).
+  const held = useRef<{ x: number; from: number } | null>(null);
+  const hold = (e: PointerEvent<HTMLElement>) => {
+    const onKnob = e.button === 0 && e.target instanceof Element && e.target.closest('[role="slider"]') !== null;
+    held.current = onKnob ? { x: e.clientX, from: shown } : null;
+  };
+  const slide = (e: PointerEvent<HTMLElement>) => {
+    if (held.current === null) return;
+    e.preventDefault(); // leaves Radix' own move handler out
+    const way = (e.clientX - held.current.x) / Math.max(1, e.currentTarget.getBoundingClientRect().width - KNOB);
+    const at = held.current.from + way * (range.max - range.min);
+    set(at >= range.max ? range.max : range.min + Math.max(0, Math.round((at - range.min) / bb)) * bb);
+  };
+  const drop = () => {
+    held.current = null;
   };
   const type = (next: string) => {
     setTyping({ text: next, unit });
@@ -130,14 +151,18 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
           min={range.min}
           max={range.max}
           step={bb}
-          value={[Math.min(Math.max(value, range.min), range.max)]}
+          value={[shown]}
           onValueChange={([v]) => v !== undefined && set(v)}
-          className="relative flex h-11 min-w-32 flex-1 touch-none items-center md:order-2"
+          onPointerDown={hold}
+          onPointerMove={slide}
+          onPointerUp={drop}
+          onPointerCancel={drop}
+          className="grab relative flex h-11 min-w-32 flex-1 touch-none items-center md:order-2"
         >
           <Slider.Track className="relative h-1 flex-1 rounded-pill bg-input">
             <Slider.Range className="absolute h-full rounded-pill bg-foreground" />
           </Slider.Track>
-          <Slider.Thumb aria-label={t('sizer.amount')} aria-valuetext={chips.format(Math.min(Math.max(value, range.min), range.max))} className="block size-6 rounded-pill bg-foreground shadow-e1" />
+          <Slider.Thumb aria-label={t('sizer.amount')} aria-valuetext={chips.format(shown)} className="grab-knob block size-6 rounded-pill bg-foreground shadow-e1" />
         </Slider.Root>
         <input
           inputMode={unit === 'bb' ? 'decimal' : 'numeric'}

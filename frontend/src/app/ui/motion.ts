@@ -14,6 +14,7 @@ export interface MotionTokens {
   easeIn: string;
   easeInOut: string;
   easeLand: string;
+  easeSpring: string;
 }
 
 /** "320ms" or ".32s" (a CSS minifier may rewrite the unit) -> 320. */
@@ -38,6 +39,7 @@ export function motionTokens(): MotionTokens {
     easeIn: ease('--ease-in'),
     easeInOut: ease('--ease-in-out'),
     easeLand: ease('--ease-land'),
+    easeSpring: ease('--ease-spring'),
   };
 }
 
