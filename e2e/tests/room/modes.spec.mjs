@@ -129,6 +129,21 @@ test('TC-TV-1 a big screen opens the room, shows no hole card, two phones play',
   clean([tv, a, b]);
 });
 
+test('TC-TV-2 a tournament run from the big screen: level, final ranking, play again', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const [tv, a, b] = await people(browser, ['Screen', 'Kenji', 'Ryo']);
+  const { link } = await openRoom(tv, { more: ['gameTournament', 'level3', 'bigScreen'] });
+  await join(a, link);
+  await join(b, link);
+  await start(tv);
+  await expect(tv.t('T-10.strip')).toBeVisible();
+  await play([a, b], async () => (await last(tv)).room.tournament.finished, { style: 'shove', ms: 120_000 });
+  await expect(tv.t('T-10.ranking')).toBeVisible();
+  await tv.t('T-10.again').click();
+  for (const p of [a, b]) await expect.poll(async () => (await last(p)).me.holeCards?.length ?? 0).toBe(2);
+  clean([tv, a, b]);
+});
+
 test('TC-HANDOVER-1 the host hands the room over: same code, seats and chips; the next hand is dealt', async ({ browser }) => {
   test.setTimeout(180_000);
   const [h, g, k] = await people(browser, ['Mina', 'Kenji', 'Ryo']);
