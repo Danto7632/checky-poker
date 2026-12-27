@@ -11,11 +11,13 @@ import type { InviteInfo } from '@/session';
 import { useT } from '../i18n/useT';
 import { Felt } from '../table/Felt';
 import { FeltCentre } from '../table/FeltCentre';
-import { BetweenHandsCountdown, seatedWithChips } from '../table/BetweenHandsCountdown';
+import { BetweenHandsCountdown } from '../table/BetweenHandsCountdown';
 import { SeatRing, type SeatRingBots } from '../table/SeatRing';
+import { TournamentStrip } from '../table/TableModes';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { QrCode } from '../ui/QrCode';
+import { canStart } from './useFriendTable';
 
 /** Only cards the whole table saw: the showdown's and the bots' (public once the hand is over). Never the view's own. */
 function publicCards(view: PlayerView): SeatRingBots {
@@ -99,9 +101,10 @@ export function BigScreen({ view, invite, onOpenMenu, start = null, layers }: Bi
           {invite?.display ?? '—'}
         </p>
         {invite !== null ? <p className="break-all text-center font-mono text-small text-muted-foreground">{invite.link}</p> : null}
+        <TournamentStrip view={view} />
         <div className="mt-auto flex flex-col items-center gap-2" data-testid="T-09.controls">
           {start !== null && view.room.phase === 'WAITING' ? (
-            <Button variant="primary" onClick={start} disabled={seatedWithChips(view) < 2} data-testid="R-02.start">
+            <Button variant="primary" onClick={start} disabled={!canStart(view)} data-testid="R-02.start">
               {t('invite.start')}
             </Button>
           ) : (

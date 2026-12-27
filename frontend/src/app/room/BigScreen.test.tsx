@@ -1,7 +1,7 @@
 // Big screen view (ux37 item 12): the room code is always on it, and no hole card is ever drawn, even for a view that
 // carries every seat's cards (spectatorCards 'live').
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { fakeView, renderWithActions, stubActions } from '../testing/table-fixtures';
 import { BigScreen } from './BigScreen';
 
@@ -28,6 +28,20 @@ describe('BigScreen', () => {
     renderWithActions(<BigScreen view={view} invite={INVITE} onOpenMenu={() => undefined} />, stubActions({ role: 'guest' }));
     expect(open.size).toBeGreaterThan(0);
     for (const s of view.seats) expect(screen.getByTestId(`T-01.place${s.seat}`).querySelector('span[role="img"][data-state]') !== null).toBe(open.has(s.seat));
+  });
+
+  it('a tournament: its level while it runs; when it is over the host can start the next one although one player is left', () => {
+    const base = fakeView('my-turn');
+    const tour = { running: true, finished: false, level: 2, next: { sb: 150, bb: 300 }, levelMs: 60_000, entrants: 2, places: [] };
+    const start = vi.fn();
+    const running = { ...base, room: { ...base.room, tournament: tour } } as ReturnType<typeof fakeView>;
+    const { unmount } = renderWithActions(<BigScreen view={running} invite={INVITE} onOpenMenu={() => undefined} start={start} />, stubActions({ role: 'host' }));
+    expect(screen.getByTestId('T-10.strip').textContent).toContain('2');
+    unmount();
+    const over = { ...running, seats: base.seats.map((x, i) => (i === 0 ? x : { ...x, occupant: null })), room: { ...running.room, phase: 'WAITING', tournament: { ...tour, running: false, finished: true, next: null, levelMs: null } } } as ReturnType<typeof fakeView>;
+    renderWithActions(<BigScreen view={over} invite={INVITE} onOpenMenu={() => undefined} start={start} />, stubActions({ role: 'host' }));
+    fireEvent.click(screen.getByTestId('R-02.start'));
+    expect(start).toHaveBeenCalledTimes(1);
   });
 
   it('scales the table to fill the free box (ResizeObserver), seats and board together', () => {

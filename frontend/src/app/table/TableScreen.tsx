@@ -172,6 +172,7 @@ export function TableScreen(props: TableScreenProps) {
   // Practice: the player's toggle; friend room: the host's room setting (SS21 — each player sees only their own).
   const oddsOn = room === null ? liveOdds : view.room.settings.liveEquity;
   const waitingNext = room !== null && view.me.status === 'WAITING_NEXT';
+  const startRoom = room === null || room.host === null ? null : () => void room.host?.start().then((ack) => (ack.ok ? undefined : showToast(t('invite.start.disabled'))));
   // ux37 big screen: a watcher's TV view (room/BigScreen) — no hole cards, no action area, the same menu to leave it.
   // No "Sit here" on it: people sit down on their own phones.
   if (room !== null && friend.bigScreen.on && view.me.seat === null) {
@@ -181,10 +182,11 @@ export function TableScreen(props: TableScreenProps) {
           view={view}
           invite={friend.invite}
           onOpenMenu={() => setMenuOpen(true)}
-          start={room.host === null ? null : () => void room.host?.start()}
+          start={startRoom}
           layers={
             <>
               <TableMenu open={menuOpen} onOpenChange={setMenuOpen} view={view} liveOdds={liveOdds} onLiveOdds={onLiveOdds} invite={friend.invite} onHelp={friend.onHelp} />
+              <TournamentRanking view={view} onAgain={startRoom} />
               {friend.layers}
             </>
           }
@@ -279,7 +281,7 @@ export function TableScreen(props: TableScreenProps) {
       {share.layer}
       {friend.layers}
       {botTable.layers}
-      {room !== null ? <TournamentRanking view={view} onAgain={room.host !== null ? () => void room.host?.start().then((ack) => (ack.ok ? undefined : showToast(t('invite.start.disabled')))) : null} /> : null}
+      {room !== null ? <TournamentRanking view={view} onAgain={startRoom} /> : null}
       {room !== null ? <ReactionBubbles lines={snap.reactions ?? []} /> : null}
       <TableAnnouncer view={view} myTurn={legal !== null ? myTurnClock : null} />
       <ConfirmDialog
