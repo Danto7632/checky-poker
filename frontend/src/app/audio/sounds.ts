@@ -56,6 +56,7 @@ export function setEffectsLevel(next: number): void {
 
 /** Call inside a user gesture. Loads the effect files (under 80 KB together); nothing is requested at level 0. */
 export function unlockEffects(): void {
+  unlockChime();
   if (level <= 0 || pools.size > 0 || typeof Audio === 'undefined') return;
   try {
     for (const { src } of Object.values(EFFECTS)) {
@@ -85,28 +86,62 @@ export function playEffect(name: EffectName): void {
 /**
  * Play comfort 1: a short two-note chime when my turn starts. Made with WebAudio (no file to download) and, unlike
  * playEffect, also heard in a hidden tab — that is when it matters. Muted / volume 0 stays silent.
+ *
+ * iOS starts an AudioContext only inside a gesture, and a turn usually starts long after the last tap. So every gesture
+ * makes or resumes the context (it is also interrupted when another app takes over), and the chime finds it running.
  */
 let chimeCtx: AudioContext | null = null;
-export function playTurnChime(): void {
+/** A chime the browser held back longer than this is dropped: it would sound at the next tap, when the turn is over. */
+const CHIME_LATE_MS = 1000;
+
+function chimeContext(): AudioContext | null {
   const Ctx = typeof window === 'undefined' ? undefined : (window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
-  if (level <= 0 || Ctx === undefined) return;
+  if (Ctx !== undefined) chimeCtx ??= new Ctx();
+  return chimeCtx;
+}
+
+function unlockChime(): void {
+  if (level <= 0) return;
   try {
-    chimeCtx ??= new Ctx();
-    const ctx = chimeCtx;
-    void ctx.resume?.().catch(() => undefined);
-    const start = ctx.currentTime;
-    for (const [i, freq] of [880, 1320].entries()) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const at = start + i * 0.12;
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.25 * level), at + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.25);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(at);
-      osc.stop(at + 0.3);
+    const ctx = chimeContext();
+    if (ctx !== null && ctx.state !== 'running') void ctx.resume().catch(() => undefined);
+  } catch {
+    // Sound is decoration.
+  }
+}
+
+function ring(ctx: AudioContext, volume: number): void {
+  const start = ctx.currentTime;
+  for (const [i, freq] of [880, 1320].entries()) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const at = start + i * 0.12;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.25 * volume), at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.25);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(at);
+    osc.stop(at + 0.3);
+  }
+}
+
+export function playTurnChime(): void {
+  if (level <= 0) return;
+  try {
+    const ctx = chimeContext();
+    if (ctx === null) return;
+    if (ctx.state === 'running') {
+      ring(ctx, level);
+      return;
     }
+    const asked = Date.now();
+    ctx.resume().then(
+      () => {
+        if (level > 0 && Date.now() - asked < CHIME_LATE_MS) ring(ctx, level);
+      },
+      () => undefined,
+    );
   } catch {
     // Sound is decoration.
   }

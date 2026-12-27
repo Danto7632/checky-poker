@@ -1,6 +1,6 @@
 // Play comfort 1, 2, 3, 8, 9: turn alert (title + chime), wake lock, Deal now, the free-check question, hand ranks.
 import { act, cleanup, fireEvent, renderHook, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LegalActions, PlayerView } from '@checky/engine/protocol';
 import type { ReactNode } from 'react';
 import * as sounds from '../audio/sounds';
@@ -118,21 +118,123 @@ describe('1 turn alert', () => {
   it('the chime is silent while muted and never throws without WebAudio', () => {
     expect(() => sounds.playTurnChime()).not.toThrow();
   });
+
+  // iOS: a context runs only once resume() was called inside a gesture; until then resume() stays pending.
+  describe('on iOS', () => {
+    let inGesture = false;
+    let rung = 0;
+    class IosContext {
+      state = 'suspended';
+      currentTime = 0;
+      destination = {};
+      waiting: (() => void)[] = [];
+      resume() {
+        if (!inGesture) return new Promise<void>((done) => this.waiting.push(done));
+        this.state = 'running';
+        for (const done of this.waiting.splice(0)) done();
+        return Promise.resolve();
+      }
+      /** What is started while the context waits is heard when it runs at last. */
+      sound(play: () => void) {
+        if (this.state === 'running') play();
+        else this.waiting.push(play);
+      }
+      createGain() {
+        return { gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }, connect: (x: unknown) => x };
+      }
+      createOscillator() {
+        return { frequency: { value: 0 }, connect: (x: unknown) => x, start: () => this.sound(() => (rung += 1)), stop: vi.fn() };
+      }
+    }
+    const tap = () => {
+      inGesture = true;
+      sounds.unlockEffects();
+      inGesture = false;
+    };
+    beforeEach(() => {
+      rung = 0;
+      sounds.resetEffectsForTest();
+      vi.stubGlobal('AudioContext', IosContext);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      sounds.resetEffectsForTest();
+    });
+
+    it('a tap long before the turn is enough for the chime to be heard', () => {
+      sounds.setEffectsLevel(1);
+      tap();
+      sounds.playTurnChime();
+      expect(rung).toBe(2);
+    });
+
+    it('a chime that was held back is not rung at the tap that comes after the turn', async () => {
+      vi.useFakeTimers();
+      sounds.setEffectsLevel(1);
+      sounds.playTurnChime();
+      vi.setSystemTime(Date.now() + 5000);
+      tap();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(rung).toBe(0);
+      sounds.playTurnChime();
+      expect(rung).toBe(2);
+    });
+
+    it('muted: a tap makes no context', () => {
+      const made = vi.fn();
+      vi.stubGlobal('AudioContext', class { constructor() { made(); } });
+      tap();
+      expect(made).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('2 wake lock', () => {
-  it('requests the screen lock while running, again on visibility, releases on stop', async () => {
+  const show = (state: DocumentVisibilityState) => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const lock = (request: () => Promise<unknown>) => Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, 'wakeLock');
+  });
+
+  it('requests the screen lock while running, again when the tab comes back, releases on stop', async () => {
     const release = vi.fn(() => Promise.resolve());
     const request = vi.fn(() => Promise.resolve({ release }));
-    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true });
+    lock(request);
     const { rerender } = renderHook((p: { on: boolean }) => useWakeLock(p.on), { initialProps: { on: true } });
     await act(async () => undefined);
     expect(request).toHaveBeenCalledWith('screen');
-    document.dispatchEvent(new Event('visibilitychange'));
+    show('hidden');
+    show('visible');
+    await act(async () => undefined);
     expect(request).toHaveBeenCalledTimes(2);
     rerender({ on: false });
-    expect(release).toHaveBeenCalled();
-    Reflect.deleteProperty(navigator, 'wakeLock');
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('refused without a tap (iOS): the next tap asks again, once, and a held lock is not asked for again', async () => {
+    const release = vi.fn(() => Promise.resolve());
+    const request = vi.fn<() => Promise<unknown>>(() => Promise.reject(new DOMException('no tap', 'NotAllowedError')));
+    lock(request);
+    const { unmount } = renderHook(() => useWakeLock(true));
+    await act(async () => undefined);
+    expect(request).toHaveBeenCalledTimes(1);
+    request.mockImplementation(() => Promise.resolve({ release }));
+    fireEvent.pointerUp(document.body);
+    fireEvent.click(document.body);
+    await act(async () => undefined);
+    expect(request).toHaveBeenCalledTimes(2);
+    fireEvent.click(document.body);
+    await act(async () => undefined);
+    expect(request).toHaveBeenCalledTimes(2);
+    unmount();
+    expect(release).toHaveBeenCalledTimes(1);
+    fireEvent.click(document.body);
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('is silent when unsupported', () => {
