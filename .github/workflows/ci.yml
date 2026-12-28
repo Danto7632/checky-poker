@@ -1,10 +1,12 @@
 # T5.0 CI (story 0-0 AC-9). Lead-owned. Steps run in this order:
 # npm ci -> typecheck -> lint -> tooling tests -> test -> build -> scan-dist (self-test, then scan) -> check-owners
-# -> legacy unchanged (since tag w5-start) -> change attribution (BATHOS-Role trailer, D-L9).
+# -> legacy unchanged (since tag w5-start) -> role paths (BATHOS-Role trailer, D-L9; pull requests only).
+# Runs once per pull request (also from a fork: nothing here needs a secret) and once on main after the merge.
 name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -21,7 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Full history and tags: the legacy and attribution steps compare against tag w5-start.
+          # Full history and tags: the legacy step compares against tag w5-start, the role step reads the
+          # pull request's own commits.
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
@@ -70,10 +73,10 @@ jobs:
             echo "legacy: skipped (tag w5-start not found)"
           fi
 
-      - name: Change attribution (BATHOS-Role trailer)
-        run: |
-          if git rev-parse -q --verify refs/tags/w5-start >/dev/null; then
-            node scripts/check-owners.mjs --attribution w5-start..HEAD
-          else
-            echo "attribution: skipped (tag w5-start not found)"
-          fi
+      - name: Role paths (BATHOS-Role trailer)
+        # The commits of this pull request only: HEAD is the merge commit GitHub makes for the run, its first parent
+        # the tip of the base branch. A commit that names a role may only touch that role's paths; one without the
+        # trailer (an outside contributor's) is let through. main itself holds one squashed commit per pull request,
+        # which carries no role, so nothing is checked there.
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-owners.mjs --attribution HEAD^1..HEAD

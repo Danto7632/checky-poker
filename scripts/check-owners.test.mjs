@@ -126,8 +126,12 @@ describe('commit attribution (D-L9, BATHOS-Role trailer)', () => {
     assert.deepEqual(checkAttribution(owners, [commit('Andrew', ['package-lock.json', 'frontend/src/app/App.tsx'])]), []);
     assert.deepEqual(checkAttribution(owners, [commit('Paul', ['eslint.config.js', '.agent-team/04-architecture/build-plan.md'])]), []);
   });
-  test('a missing trailer, another role\'s path, a frozen path or a lead path is a failure', () => {
-    assert.equal(checkAttribution(owners, [commit('', ['frontend/src/net/a.ts'])]).length, 1);
+  test('a commit without a trailer is not held to a role (outside contributors, squashed pull requests)', () => {
+    assert.deepEqual(checkAttribution(owners, [commit('', ['frontend/src/net/a.ts', 'eslint.config.js', 'docs/x.md'])]), []);
+  });
+  test('an unknown role, another role\'s path, a frozen path or a lead path is a failure', () => {
+    assert.equal(checkAttribution(owners, [commit('Bob', ['frontend/src/net/a.ts'])]).length, 1);
+    assert.equal(checkAttribution(owners, [commit('Andrew\nPaul', ['frontend/src/app/App.tsx'])]).length, 1); // two role lines in one message
     assert.equal(checkAttribution(owners, [commit('Stephen', ['frontend/src/net/a.ts'])]).length, 1);
     assert.equal(checkAttribution(owners, [commit('Phillip', ['docs/x.md'])]).length, 1);
     assert.equal(checkAttribution(owners, [commit('Andrew', ['eslint.config.js'])]).length, 1);
