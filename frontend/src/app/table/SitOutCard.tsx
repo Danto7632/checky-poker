@@ -16,12 +16,12 @@ export function SitOutCard({ view, notices }: { view: PlayerView; notices: reado
   const { sit } = useTableActions();
   const strikes = notices.some((n) => n.code === 'N-SITOUT-STRIKES');
   return (
-    <section className="flex w-full flex-col gap-3 rounded-lg bg-raised p-4 shadow-e2 md:flex-row md:items-center md:gap-4" data-testid="T-01.sitOut">
+    <section className="flex w-full flex-col gap-3 rounded-lg bg-raised p-4 shadow-e2 md:flex-row md:items-center md:gap-4 flat:flex-col flat:items-stretch flat:gap-2 flat:p-3" data-testid="T-01.sitOut">
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
         <p className="text-small text-foreground">{t(strikes ? 'notice.N-SITOUT-STRIKES' : 'table.sitout.body')}</p>
         <NextStatus view={view} />
       </div>
-      <Button className="w-full md:min-h-13 md:w-auto md:px-5" onClick={() => sit('in')} data-testid="T-01.sitIn">
+      <Button className="w-full md:min-h-13 md:w-auto md:px-5 flat:min-h-11 flat:w-full flat:px-3" onClick={() => sit('in')} data-testid="T-01.sitIn">
         {t('table.sitIn')}
       </Button>
     </section>

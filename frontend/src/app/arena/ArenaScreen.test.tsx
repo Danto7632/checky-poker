@@ -179,7 +179,7 @@ describe('A-02 feed across the hand end and the 1024 breakpoint', () => {
     changes.clear();
     window.matchMedia = ((q: string) => ({
       get matches() {
-        return q.includes('1024') ? wide : true;
+        return q.includes('1024') ? wide : !q.includes('orientation');
       },
       media: q,
       addEventListener: (_: string, cb: () => void) => changes.add(cb),

@@ -23,6 +23,7 @@ import { useI18n } from '../i18n/useT';
 import { usePreferences } from '../shell/preferences';
 import { AlertScreen } from '../table/AlertScreen';
 import { UnitButton, useToggleChipUnit } from '../table/chips';
+import { FullscreenButton } from '../table/FullscreenButton';
 import { Felt } from '../table/Felt';
 import { FeltCentre } from '../table/FeltCentre';
 import { pauseState } from '../table/format';
@@ -31,6 +32,7 @@ import { SeatRing } from '../table/SeatRing';
 import { TableContexts, type TableActions } from '../table/TableActionsContext';
 import { TableAnnouncer } from '../table/TableAnnouncer';
 import { TableLayout } from '../table/TableLayout';
+import { useFlat } from '../table/useFlat';
 import { TableLoading } from '../table/TableLoading';
 import { TableMotion } from '../table/TableMotion';
 import { useActionShortcuts } from '../table/useShortcuts';
@@ -155,6 +157,7 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
   const toggleUnit = useToggleChipUnit();
   const toggleMute = useToggleMute();
   const { prefs, update } = usePreferences();
+  const flat = useFlat();
   const feedOpen = prefs.thoughtsOpen;
   const setFeedOpen = (thoughtsOpen: boolean) => update({ thoughtsOpen });
   useActionShortcuts(view !== null, { pause: toggle, unit: toggleUnit, mute: toggleMute, thoughts: () => setFeedOpen(!feedOpen) });
@@ -180,7 +183,7 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
 
   if (snap.conn.error === 'E-PROJ-ARENA-DENIED') {
     return (
-      <main className="min-h-dvh bg-background">
+      <main className="min-h-(--app-h) bg-background">
         <ErrorState
           testId="A-02.denied"
           title={t('arena.denied')}
@@ -209,7 +212,7 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
         tallSeats
         seatCount={view.seats.length}
         hud={
-          <header className="z-(--z-hud) flex h-12 items-center justify-between gap-2 border-b border-border bg-background px-2 md:h-14 md:px-4" data-testid="A-02.hud">
+          <header className="z-(--z-hud) flex h-12 items-center justify-between gap-2 border-b border-border bg-background px-2 md:h-14 md:px-4 flat:h-11" data-testid="A-02.hud">
             <Button variant="ghost" size="sm" onClick={onLeave} data-testid="A-02.hudLeave">
               {t('table.leave')}
             </Button>
@@ -219,10 +222,11 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
             <div className="flex shrink-0 items-center">
               <SoundButton testId="A-02.sound" />
               <UnitButton testId="A-02.unit" />
+              <FullscreenButton testId="A-02.fullscreen" />
             </div>
           </header>
         }
-        banners={decider !== null ? <div className="mx-auto flex w-full max-w-table flex-col gap-2 px-2 pt-2 md:px-4"><CallCapNotice decider={decider} notices={snap.notices} view={view} onOpenKeys={onOpenKeys} /></div> : null}
+        banners={decider !== null ? <div className="mx-auto flex w-full max-w-table flex-col gap-2 px-2 pt-2 md:px-4 flat:empty:hidden"><CallCapNotice decider={decider} notices={snap.notices} view={view} onOpenKeys={onOpenKeys} /></div> : null}
         overlay={away ? <PausedAwayCard onResume={() => client.resume()} announce={announce} /> : null}
         side={wide ? feed : null}
         sideOpen={feedOpen}
@@ -235,12 +239,25 @@ export function ArenaTable({ client, decider, onLeave, onOpenKeys }: ArenaTableP
         }
         heroCards={null}
         heroInfo={
-          <>
-            <HandResult view={view} />
-            {wide ? null : <div className="flex max-h-80 w-full flex-col overflow-hidden rounded-md bg-surface">{feed}</div>}
-          </>
+          flat ? null : (
+            <>
+              <HandResult view={view} />
+              {wide ? null : <div className="flex max-h-80 w-full flex-col overflow-hidden rounded-md bg-surface">{feed}</div>}
+            </>
+          )
         }
-        actionBar={<SpectatorBar view={view} away={away} onPause={() => client.pause()} onResume={() => client.resume()} onLeave={onLeave} onDealNow={() => client.dealNow()} />}
+        actionBar={
+          <SpectatorBar
+            view={view}
+            away={away}
+            onPause={() => client.pause()}
+            onResume={() => client.resume()}
+            onLeave={onLeave}
+            onDealNow={() => client.dealNow()}
+            // Layout C: the feed fills the column; the felt's own line and the feed's hand entry name the winner there.
+            aside={flat ? <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md bg-raised">{feed}</div> : null}
+          />
+        }
       />
       <TableAnnouncer view={view} myTurn={null} />
       {share.layer}

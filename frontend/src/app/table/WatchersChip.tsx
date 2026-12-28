@@ -24,7 +24,8 @@ export function WatchersChip({ list, cards }: { list: readonly WatcherView[]; ca
           type="button"
           aria-label={note === null ? count : `${count}. ${t(note)}`}
           // Nobody watching: a phone's header has no room to say so (the line on the table still says who may see cards).
-          className={clsx('num inline-flex min-h-11 shrink-0 items-center gap-1 rounded-pill border border-border px-2 text-small text-muted-foreground hover:text-foreground', list.length === 0 && 'max-md:hidden')}
+          // Held sideways (layout C) that line is gone, so there the chip stays whenever watchers may see cards.
+          className={clsx('num inline-flex min-h-11 shrink-0 items-center gap-1 rounded-pill border border-border px-2 text-small text-muted-foreground hover:text-foreground', list.length === 0 && 'max-md:hidden', list.length === 0 && note !== null && 'flat:inline-flex')}
           data-testid="T-01.watchers"
           data-cards={cards}
         >

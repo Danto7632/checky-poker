@@ -6,6 +6,7 @@
 // Layout: from 768 px two rows (your turn + presets + pot, then back + slider + amount + confirm) in the height of the
 // closed action bar, so nothing on the table moves; below, four rows with the presets in one line (their amounts show in
 // the confirm button). A message replaces the pot text where there is room for it, else it gets a line of its own.
+// Layout C (a phone held sideways, `flat`): the narrow arrangement, at the foot of the slot's column (280 wide then).
 // Unit: the amount is held in whole chips and the field shows it in chips or BB; what is sent is always the chips. BB
 // on screen is rounded, so the confirm button then also gives the exact chips ("Raise to 12.3 BB  1,234 chips").
 //
@@ -47,14 +48,14 @@ export interface BetSizerProps {
 const KNOB = 24;
 
 /** Below 768 px the presets share one line, each as wide as its word needs. */
-const PRESET = 'whitespace-nowrap max-md:min-w-0 max-md:flex-auto max-md:px-1';
+const PRESET = 'whitespace-nowrap max-md:min-w-0 max-md:flex-auto max-md:px-1 flat:min-w-0 flat:flex-auto flat:px-1';
 
 /** "Min 500": the amount only where there is room for it. */
 function Preset({ word, n }: { word: string; n: string }) {
   return (
     <span>
       {word}
-      <span className="num max-md:sr-only"> {n}</span>
+      <span className="num max-md:sr-only flat:sr-only"> {n}</span>
     </span>
   );
 }
@@ -131,10 +132,10 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
     </p>
   ) : null;
   return (
-    <div className="flex flex-col gap-3 md:-my-1 md:gap-1.5" data-testid="T-01.betSizer" data-sizer="">
+    <div className="flex flex-col gap-3 md:-my-1 md:gap-1.5 flat:my-0 flat:mt-auto flat:gap-2" data-testid="T-01.betSizer" data-sizer="">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-small">
         {head}
-        <div className="flex gap-1.5 max-md:order-last max-md:w-full md:gap-2">
+        <div className="flex gap-1.5 max-md:order-last max-md:w-full md:gap-2 flat:order-last flat:w-full flat:gap-1.5">
           {presets.map((p) => (
             <Button key={p.id} size="sm" className={PRESET} onClick={() => set(p.to)} data-testid={`T-01.preset${p.id[0]!.toUpperCase()}${p.id.slice(1)}`}>
               {p.id === 'min' ? <Preset word={t('sizer.min')} n={chips.format(p.to)} /> : t(p.id === 'half' ? 'sizer.halfPot' : p.id === 'pot' ? 'sizer.pot' : 'sizer.threeQuarterPot')}
@@ -146,7 +147,7 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
         </div>
         {message ?? facts}
       </div>
-      <div className="flex flex-wrap items-center gap-2 md:gap-3">
+      <div className="flex flex-wrap items-center gap-2 md:gap-3 flat:gap-2">
         <Slider.Root
           min={range.min}
           max={range.max}
@@ -157,7 +158,7 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
           onPointerMove={slide}
           onPointerUp={drop}
           onPointerCancel={drop}
-          className="grab relative flex h-11 min-w-32 flex-1 touch-none items-center md:order-2"
+          className="grab relative flex h-11 min-w-32 flex-1 touch-none items-center md:order-2 flat:order-none"
         >
           <Slider.Track className="relative h-1 flex-1 rounded-pill bg-input">
             <Slider.Range className="absolute h-full rounded-pill bg-foreground" />
@@ -178,14 +179,14 @@ export function BetSizer({ legal, range, seat, pot, myBet, bb, busy, onAct, onBa
           }}
           aria-invalid={blocked ? true : undefined}
           aria-describedby={blocked || allIn ? errorId : undefined}
-          className="num h-11 w-28 rounded-md border border-border-strong bg-input px-3 text-body text-foreground md:order-3"
+          className="num h-11 w-28 rounded-md border border-border-strong bg-input px-3 text-body text-foreground md:order-3 flat:order-none flat:w-24"
           data-testid="T-01.sizerInput"
         />
-        <span aria-hidden="true" className="h-0 w-full md:hidden" />
-        <Button variant="ghost" onClick={onBack} className="md:order-1 md:-ml-4" data-testid="T-01.sizerBack">
+        <span aria-hidden="true" className="h-0 w-full md:hidden flat:block" />
+        <Button variant="ghost" onClick={onBack} className="md:order-1 md:-ml-4 flat:order-none flat:ml-0" data-testid="T-01.sizerBack">
           {t('sizer.back')}
         </Button>
-        <Button variant="primary" size="lg" className="max-md:flex-1 md:order-4 md:min-w-60" disabled={blocked} loading={busy} onClick={confirm} data-testid="T-01.sizerConfirm">
+        <Button variant="primary" size="lg" className="max-md:flex-1 md:order-4 md:min-w-60 flat:order-none flat:min-w-0 flat:flex-1" disabled={blocked} loading={busy} onClick={confirm} data-testid="T-01.sizerConfirm">
           {confirmLabel}
           {unit === 'bb' && sent !== null ? (
             <span className="num text-small font-normal" data-testid="T-01.sizerExact">

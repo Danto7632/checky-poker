@@ -978,6 +978,18 @@ export const en = {
   'react.fire': "On fire",
   'react.think': "Thinking",
   'react.party': "Party",
+  // ---- home screen app (H-01 install row, H-02 how to add, T-05 full screen) ----
+  'install.title': "Install Checky Poker",
+  'install.body': "Opens full screen from your home screen, like an app.",
+  'install.cta': "Install",
+  'install.howTo': "How to add",
+  'install.ios.title': "Add to Home Screen",
+  'install.ios.intro': "On iPhone and iPad, Checky Poker opens full screen once you add it to your Home Screen.",
+  'install.ios.step1': "Tap Share. If you don't see it, tap ⋯ (More) first.",
+  'install.ios.step2': "Choose “Add to Home Screen”, then tap Add.",
+  'install.ios.step3': "Open Checky Poker from your Home Screen.",
+  'install.ios.safari': "This works in Safari. If you opened the link inside a messaging app, open it in Safari first.",
+  'install.menuIos': "Full screen (add to Home Screen)",
 };
 
 export type MessageKey = keyof typeof en;

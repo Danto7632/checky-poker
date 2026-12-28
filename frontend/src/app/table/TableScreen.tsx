@@ -46,6 +46,7 @@ import { TableMenu } from './TableMenu';
 import { TableMotion } from './TableMotion';
 import { ReactionBubbles, ReactionPicker, ShowCardsButton, TournamentOut, TournamentRanking, TournamentStrip } from './TableModes';
 import { useActionShortcuts } from './useShortcuts';
+import { useFlat } from './useFlat';
 import { useTableClient } from './useTableClient';
 import { useTimeoutToast } from './useTimeoutToast';
 import { useTurnAlert, useWakeLock } from './usePlayComfort';
@@ -100,6 +101,8 @@ export function TableScreen(props: TableScreenProps) {
   const reveal = useTableReveal(view, room === null ? null : friend.side, share, friend.hud?.chat.unread);
   const [menuOpen, setMenuOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  // Layout C (a phone held sideways): my area has room for one line, so the hand result stands in the slot's column.
+  const flat = useFlat();
   const { closeOverlays } = friend;
   useEffect(() => {
     if (!covered) return;
@@ -210,6 +213,7 @@ export function TableScreen(props: TableScreenProps) {
         overlay={friend.overlay}
         side={reveal.side}
         sideOpen={reveal.sideOpen}
+        dock={reveal.dock !== null}
         felt={
           <Felt>
             <SeatRing view={view} phase={view.room.phase} muted={friend.muted} bots={botTable} />
@@ -221,7 +225,7 @@ export function TableScreen(props: TableScreenProps) {
         heroInfo={
           <>
             <LiveOdds view={view} compute={computeMetrics} enabled={oddsOn} />
-            {reveal.heroResult}
+            {flat ? null : reveal.heroResult}
             {reveal.reopen}
             {room !== null ? (
               <div className="flex flex-wrap items-center gap-3">
@@ -252,6 +256,14 @@ export function TableScreen(props: TableScreenProps) {
             notices={snap.notices}
             disabled={snap.conn.reconnecting}
             nextTarget={reveal.slotTarget}
+            aside={
+              flat ? (
+                <>
+                  {friend.aside}
+                  {reveal.heroResult}
+                </>
+              ) : null
+            }
             act={legal !== null && me !== null ? <ActionBar legal={legal} seat={seat} pot={pot} myBet={me.inHand?.bet ?? 0} bb={view.room.settings.bb} turn={myTurnClock} turnKey={turnKey} onAct={actions.act} /> : null}
             pre={inHandNotMyTurn ? <PreActionToggle choice={preChoice} toCall={waitToCall} onChange={setPreChoice} /> : null}
             skip={

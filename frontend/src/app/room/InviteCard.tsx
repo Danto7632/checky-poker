@@ -14,7 +14,12 @@
 // Ack refusal is shown inline). Copied = label swap for 2 s + one polite announcement, no toast (M-COPY).
 // Clipboard and share run inside the click handler (secure context + user activation); a cancelled share
 // (AbortError) is not an error.
+// Layout C (a phone held sideways, `flat`): the card stands in the column at the right of the felt instead (useFriendTable
+// `aside`, table/BottomSlot — `data-wide` gives that column its width), so the empty seats around the felt stay in
+// reach: no card of its own there, the code first with its copy button an icon, no link field unless a copy was
+// refused, no QR code and no "Add a bot" (the seats' "+" do that).
 import { useEffect, useId, useRef, useState } from 'react';
+import { clsx } from 'clsx';
 import { Check, Copy, Share2 } from 'lucide-react';
 import type { InviteInfo } from '@/session';
 import type { Ack } from '@/session';
@@ -97,8 +102,8 @@ export function InviteCard({ invite, compact, canStart, onStart, onAddBot }: Inv
   );
 
   return (
-    <section aria-labelledby="R-02-title" className="flex w-full max-w-toast flex-col gap-4 rounded-lg bg-raised p-5 shadow-e2" data-testid="R-02.card" data-compact={compact}>
-      <h2 id="R-02-title" className="text-title-sm font-semibold">
+    <section aria-labelledby="R-02-title" className="flex w-full max-w-toast flex-col gap-4 rounded-lg bg-raised p-5 shadow-e2 flat:max-w-none flat:gap-2 flat:bg-transparent flat:p-0 flat:shadow-none" data-testid="R-02.card" data-compact={compact} data-wide="">
+      <h2 id="R-02-title" className="text-title-sm font-semibold flat:-order-2 flat:text-body">
         {t('invite.title')}
       </h2>
       {invite === null ? (
@@ -109,7 +114,7 @@ export function InviteCard({ invite, compact, canStart, onStart, onAddBot }: Inv
         </div>
       ) : (
         <>
-          {compact ? null : <p className="text-body text-muted-foreground">{t('invite.body')}</p>}
+          {compact ? null : <p className="text-body text-muted-foreground flat:hidden">{t('invite.body')}</p>}
           {compact && refused === 0 ? null : (
             <input
               ref={field}
@@ -117,7 +122,7 @@ export function InviteCard({ invite, compact, canStart, onStart, onAddBot }: Inv
               value={invite.link}
               aria-label={t('invite.link')}
               onFocus={(e) => e.currentTarget.select()}
-              className="h-11 w-full rounded-md border border-border-strong bg-input px-3 font-mono text-small text-foreground"
+              className={clsx('h-11 w-full rounded-md border border-border-strong bg-input px-3 font-mono text-small text-foreground', refused === 0 && 'flat:hidden')}
               data-testid="R-02.link"
             />
           )}
@@ -133,14 +138,14 @@ export function InviteCard({ invite, compact, canStart, onStart, onAddBot }: Inv
           </div>
           {/* A QR code for phones to join by camera: from 640 px only, so the phone layout keeps its height. */}
           {compact ? null : (
-            <div className="hidden items-center gap-3 sm:flex" data-testid="R-02.qr">
+            <div className="hidden items-center gap-3 sm:flex flat:hidden" data-testid="R-02.qr">
               <QrCode text={invite.link} label={t('qr.scan')} className="w-32" />
               <span aria-hidden="true" className="text-small text-muted-foreground">
                 {t('qr.scan')}
               </span>
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 flat:-order-1">
             <div className="flex flex-col">
               <span className="text-small text-muted-foreground">{t('invite.code')}</span>
               <span className="font-mono text-title-sm font-semibold tracking-wide" data-testid="R-02.code">
@@ -149,12 +154,12 @@ export function InviteCard({ invite, compact, canStart, onStart, onAddBot }: Inv
             </div>
             {compact ? null : (
               <Button size="sm" onClick={() => copy('code')} icon={copyIcon('code')} data-testid="R-02.copyCode">
-                {copyLabel('code')}
+                <span className="flat:sr-only">{copyLabel('code')}</span>
               </Button>
             )}
           </div>
           {!compact && onAddBot !== null ? (
-            <Button variant="ghost" onClick={onAddBot} className="-ml-4 self-start" data-testid="R-02.addBot">
+            <Button variant="ghost" onClick={onAddBot} className="-ml-4 self-start flat:hidden" data-testid="R-02.addBot">
               {t('invite.addBot')}
             </Button>
           ) : null}

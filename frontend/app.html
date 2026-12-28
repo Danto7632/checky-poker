@@ -9,7 +9,11 @@
      itself is public/og/og-en.png (story 5-3). noindex stays: a preview card is not an index entry. Icons as on the
      static pages (story 5-3 AC-11): the SVG first, the ICO (16 + 32) for browsers without SVG icons, Apple's 180 px. The words are
      the landing's SEO strings (ui-spec L-01 SEO: the en <title> and meta description = land.sub + land.meta), as on
-     index.html. -->
+     index.html.
+     Home screen app (manifest.json, display fullscreen): the four *-web-app-* metas are the same on every page
+     (landing/pages.ts INSTALL_METAS). iOS reads the apple-* ones when a page is added to the Home Screen: it opens
+     without Safari's bars, under the name "Checky Poker", and black-translucent lets the page draw under the status
+     bar, so content has to stay inside env(safe-area-inset-*). -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -20,6 +24,10 @@
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Checky Poker" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Checky Poker</title>
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Checky Poker" />

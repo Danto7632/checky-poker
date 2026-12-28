@@ -249,7 +249,23 @@ function head(page: StaticPage, facts: PageFacts, title: string, description: st
   ].join('\n    ');
 }
 
-/** Icon links shared by every static page (story AC-11: SVG first, then the ICO for old browsers, then Apple). */
+/**
+ * Home screen app metas, the same on every page and in app.html (head-links.test.ts holds them equal): a page added
+ * to the Home Screen opens without the browser's bars, named "Checky Poker"; black-translucent lets the page draw
+ * under the iOS status bar, so content has to stay inside env(safe-area-inset-*). Chrome reads mobile-web-app-capable,
+ * iOS the apple-* ones; manifest.json says the same for browsers that read it.
+ */
+export const INSTALL_METAS: Readonly<Record<string, string>> = {
+  'mobile-web-app-capable': 'yes',
+  'apple-mobile-web-app-capable': 'yes',
+  'apple-mobile-web-app-title': APP.en['brand.name'],
+  'apple-mobile-web-app-status-bar-style': 'black-translucent',
+};
+
+/**
+ * Icon links shared by every static page (story AC-11: SVG first, then the ICO for old browsers, then Apple), with the
+ * manifest and the home screen app metas.
+ */
 function iconLinks(facts: PageFacts): string[] {
   return [
     `<meta name="theme-color" content="${esc(facts.themeColor)}" />`,
@@ -257,6 +273,7 @@ function iconLinks(facts: PageFacts): string[] {
     '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />',
     '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />',
     '<link rel="manifest" href="/manifest.json" />',
+    ...Object.entries(INSTALL_METAS).map(([name, content]) => `<meta name="${name}" content="${esc(content)}" />`),
   ];
 }
 

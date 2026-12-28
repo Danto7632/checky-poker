@@ -6,7 +6,7 @@ import { Logo } from '../brand/Logo';
 export function GateLoading() {
   const t = useT();
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background" aria-busy="true">
+    <div className="flex min-h-(--app-h) items-center justify-center bg-background" aria-busy="true">
       <span className="motion-fade-in-base motion-delay-300">
         <Logo variant="symbol" height={48} label={t('brand.name')} />
       </span>

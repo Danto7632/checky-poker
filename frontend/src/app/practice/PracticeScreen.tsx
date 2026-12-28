@@ -33,7 +33,7 @@ type Phase = { kind: 'setup' } | { kind: 'starting' } | { kind: 'playing'; run: 
 function CrashScreen({ onRestart, onLeave }: { onRestart: () => void; onLeave: () => void }) {
   const { t } = useI18n();
   return (
-    <main className="min-h-dvh bg-background">
+    <main className="min-h-(--app-h) bg-background">
       <ErrorState
         testId="PR-01.crash"
         title={t('practice.crash.title')}

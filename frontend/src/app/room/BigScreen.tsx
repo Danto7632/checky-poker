@@ -1,7 +1,8 @@
 // Big screen (TV) view of a friend room (ux37 item 12): for a host or guest who only watches, on a screen everybody
 // in the room can see. It draws no hidden card — not even when the room shows watchers the cards (spectatorCards
 // 'live'): the people at the table sit in front of it. Only what everybody saw at the showdown appears, after the hand. The felt fills the screen; the room code (large) and the invite
-// link stay at the side so anybody can join; a full-screen button uses the Fullscreen API where the browser has it.
+// link stay at the side so anybody can join; a full-screen button uses the Fullscreen API where the browser has it
+// (ui/useFullscreen, shared with the table menu and HUD).
 // No action area. The table menu (same TableMenu) turns the view off again; the choice lives for this session only
 // (useFriendTable, sessionStorage 'checky.bigScreen').
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -17,6 +18,7 @@ import { TournamentStrip } from '../table/TableModes';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { QrCode } from '../ui/QrCode';
+import { useFullscreen } from '../ui/useFullscreen';
 import { canStart } from './useFriendTable';
 
 /** Only cards the whole table saw: the showdown's and the bots' (public once the hand is over). Never the view's own. */
@@ -56,10 +58,6 @@ function useFitScale() {
   return { outer, inner, scale };
 }
 
-function canFullscreen(): boolean {
-  return typeof document !== 'undefined' && typeof document.documentElement.requestFullscreen === 'function';
-}
-
 /** `start`: the host's big screen runs the room too (Start game, then the between-hands buttons). null for a guest. */
 export interface BigScreenProps {
   view: PlayerView;
@@ -72,20 +70,9 @@ export interface BigScreenProps {
 export function BigScreen({ view, invite, onOpenMenu, start = null, layers }: BigScreenProps) {
   const t = useT();
   const fit = useFitScale();
-  const [full, setFull] = useState(false);
-  const toggleFull = () => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen?.().catch(() => undefined);
-      setFull(false);
-    } else {
-      void document.documentElement.requestFullscreen().then(
-        () => setFull(true),
-        () => setFull(false),
-      );
-    }
-  };
+  const full = useFullscreen();
   return (
-    <div className="flex h-dvh flex-col gap-4 overflow-hidden bg-background p-4 landscape:flex-row lg:flex-row" data-testid="T-09.screen">
+    <div className="flex h-(--app-h) flex-col gap-4 overflow-hidden bg-background p-4 landscape:flex-row lg:flex-row" data-testid="T-09.screen">
       <main ref={fit.outer} className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden" data-testid="T-09.table">
         <div ref={fit.inner} className="shrink-0 scale-(--big-scale) p-16" style={{ '--big-scale': String(fit.scale), '--felt-cap': 'calc(var(--felt-a-max-h) * 2)' } as CSSProperties} data-scale={fit.scale}>
           <Felt>
@@ -112,8 +99,8 @@ export function BigScreen({ view, invite, onOpenMenu, start = null, layers }: Bi
           )}
         </div>
         <div className="flex items-center gap-2">
-          {canFullscreen() ? (
-            <Button variant="secondary" icon={<Maximize aria-hidden="true" width={20} height={20} />} onClick={toggleFull} aria-pressed={full} data-testid="T-09.fullscreen">
+          {full.supported ? (
+            <Button variant="secondary" icon={<Maximize aria-hidden="true" width={20} height={20} />} onClick={full.toggle} aria-pressed={full.on} data-testid="T-09.fullscreen">
               {t('big.fullscreen')}
             </Button>
           ) : null}

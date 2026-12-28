@@ -155,7 +155,7 @@ export default function ReplayScreen() {
 
   const ready = decoded !== null && decoded.fragment === fragment ? decoded.result : null;
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
+    <div className="flex min-h-(--app-h) flex-col bg-background">
       <header className="sticky top-0 z-(--z-hud) border-b border-border bg-background">
         <div className="mx-auto flex h-12 max-w-app items-center justify-between gap-4 px-4 md:h-14">
           <Link to="/app" aria-label={t('brand.name')} className="inline-flex min-h-11 items-center rounded-sm">

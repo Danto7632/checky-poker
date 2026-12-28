@@ -60,7 +60,7 @@ export function JoinRejected({ variant, actions }: { variant: RejectVariant; act
   };
   const [title, body] = COPY[variant];
   return (
-    <main className="min-h-dvh bg-background">
+    <main className="min-h-(--app-h) bg-background">
       <ErrorState testId={`R-05.${TEST_ID[variant]}`} title={t(title)} body={t(body)} actions={<>{buttons[variant]}</>} />
     </main>
   );

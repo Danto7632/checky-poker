@@ -14,6 +14,8 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  /* viewport-fit=cover draws the page under a cut-out and an installed app's status bar (theme.css --safe-*). */
+  padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
 }
 
 /* ---- header (64): logo · EN · 日本語 · GitHub ---- */

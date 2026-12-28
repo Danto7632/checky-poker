@@ -21,6 +21,7 @@ import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { useMinWidth } from '../ui/useMinWidth';
 import { UnitButton } from './chips';
+import { FullscreenButton } from './FullscreenButton';
 import { formatChips, mustRefill } from './format';
 import { PauseControl } from './PauseControl';
 import { useTableActions } from './TableActionsContext';
@@ -55,7 +56,7 @@ export function TableHud({ view, onOpenMenu, friend = null }: { view: PlayerView
   const room = t('table.roomChip', { sb, bb, code: friend?.code ?? '—' });
   const unread = friend?.chat.unread ?? 0;
   return (
-    <header className="z-(--z-hud) flex h-12 items-center justify-between gap-2 border-b border-border bg-background px-2 md:h-14 md:gap-4 md:px-4">
+    <header className="z-(--z-hud) flex h-12 items-center justify-between gap-2 border-b border-border bg-background px-2 md:h-14 md:gap-4 md:px-4 flat:h-11">
       <Button variant="ghost" size="sm" className="shrink-0 whitespace-nowrap" icon={<ArrowLeft aria-hidden="true" width={20} height={20} />} onClick={actions.requestLeave} data-testid="T-01.leave">
         <span className={friend === null ? undefined : 'sr-only xs:not-sr-only'}>{t('table.leave')}</span>
       </Button>
@@ -95,6 +96,7 @@ export function TableHud({ view, onOpenMenu, friend = null }: { view: PlayerView
         )}
         <SoundButton testId="T-01.sound" />
         <UnitButton testId="T-01.unit" />
+        <FullscreenButton testId="T-01.fullscreen" />
         <IconButton label={t('table.menu.open')} icon={<Menu width={20} height={20} />} onClick={onOpenMenu} data-testid="T-01.menu" />
       </div>
     </header>

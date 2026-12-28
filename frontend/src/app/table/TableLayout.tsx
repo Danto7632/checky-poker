@@ -20,8 +20,14 @@
 //   (--hero-min-h: A 142; B 108) even when it holds less, so the
 //   centred felt does not move at showdown (measured 25.7 px at 1280x757 without it, when LiveOdds gave way to the
 //   shorter result) nor when B's LiveOdds joins my cards on my turn (w5-r1-design-pre 9.1 ⑦).
-// - Layout C minimum (landscape, height < 500, theme.css): the A frame from 768 wide with B-size tokens and a felt floor
-//   of 180, so the felt is never 0 wide; my cards and odds are reached by scrolling (accepted, section 2.5).
+// - Layout C (the live table on a phone held sideways, height < 500 — the `flat` variant): the HUD is 44
+//   high, the bottom slot is a column at the right of the felt column (the row under the banners), and the felt row
+//   takes all the height that is left, the felt filling it (theme.css .table-felt-row, layout.ts FELT). Seat blocks lie down, so 36 above and below the
+//   felt hold them. My area lies over the felt's lower edge, its foot at the felt row's: my cards left of my seat,
+//   live odds (one line there) right of it; the row takes no pointer, its contents do, and it keeps its height —
+//   what the right cell holds more (a friend room's reactions, "Bot thoughts") lines up beside or grows up over the felt. Everything is on screen without
+//   scrolling from 296 px of height (felt floor 176). The open bet sizer and the reveal panel make the slot's column
+//   wider (BottomSlot), the felt column giving the width down to 500 px.
 // The overlay yields to keyboard focus (WCAG 2.2 SC 2.4.11, MS-R2 run 2 O-1, w5-r3-design-pre §1): when a control on
 // the felt row, outside the overlay, gets :focus-visible focus (ui/Tooltip isKeyboardFocus — the same judgement and
 // test hook) and its box overlaps an overlay child by >= 1 px, the overlay's children turn transparent and stop
@@ -69,9 +75,11 @@ export interface TableLayoutProps {
   tallSeats?: boolean;
   /** Seats on the table (PlayerView.seats.length, empty ones included): picks the A side cap. */
   seatCount: number;
+  /** Layout C: the reveal panel is up at the right, over the slot's column — the column keeps its width for it. */
+  dock?: boolean;
 }
 
-export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners = null, overlay = null, side = null, sideOpen = true, seatCards, tallSeats = false, seatCount }: TableLayoutProps) {
+export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners = null, overlay = null, side = null, sideOpen = true, seatCards, tallSeats = false, seatCount, dock = false }: TableLayoutProps) {
   const root = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const cover = useRef<HTMLDivElement>(null);
@@ -94,7 +102,7 @@ export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners
       onPointerDownCapture={(e) => {
         if (root.current?.contains(e.target as Node) === true) setYielded(false);
       }}
-      className="flex h-dvh flex-col overflow-hidden bg-background"
+      className="table-live flex h-(--app-h) flex-col overflow-hidden bg-background"
     >
       {hud}
       <div className="flex min-h-0 flex-1">
@@ -102,8 +110,10 @@ export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners
             heading, so a confirmation whose opener is gone gives focus back here (ui/return-focus.ts, components 1.9). */}
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {banners}
-          <div className={`flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-4 pb-2 ${tallSeats ? 'pt-27 md:pt-23.5 short:pt-22' : 'pt-20 md:pt-22'}`} data-testid="T-01.scroll" data-fx="scope" data-seat-cards={seatCards}>
-            <div ref={row} className={`relative mt-auto flex w-full justify-center md:pb-22 ${tallSeats ? 'pb-24' : 'pb-18'}`} style={{ '--felt-cap': feltCap(seatCount) } as CSSProperties} data-testid="T-01.feltRow">
+          {/* The felt column and the bottom slot: one under the other, side by side in layout C. */}
+          <div className="flex min-h-0 flex-1 flex-col flat:flex-row" data-dock={dock ? '' : undefined} data-testid="T-01.body">
+          <div className={`flex min-h-0 min-w-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-4 pb-2 flat:pb-(--felt-c-foot) ${tallSeats ? 'pt-27 md:pt-23.5 short:pt-22 flat:pt-10' : 'pt-20 md:pt-22 flat:pt-9'}`} data-testid="T-01.scroll" data-fx="scope" data-seat-cards={seatCards}>
+            <div ref={row} className={`table-felt-row relative mt-auto flex w-full justify-center md:pb-22 flat:pb-9 ${tallSeats ? 'pb-24' : 'pb-18'}`} style={{ '--felt-cap': feltCap(seatCount) } as CSSProperties} data-testid="T-01.feltRow">
               {felt}
               {/* The wrapper only centres the card over the felt; it is transparent and covers the whole felt row, so it
                   must not take the pointer (pointer-events-none) — otherwise the empty seats' "+" that show around the
@@ -120,13 +130,17 @@ export function TableLayout({ hud, felt, heroCards, heroInfo, actionBar, banners
                 </div>
               ) : null}
             </div>
-            <div className={`mb-auto flex min-h-(--hero-min-h) w-full max-w-table flex-wrap items-start justify-center gap-4 md:-mt-22 md:grid md:grid-cols-(--hero-cols) md:gap-0 ${tallSeats ? 'md:min-h-34 md:pt-0.5' : ''}`} data-testid="T-01.hero">
-              <div className="flex justify-center md:justify-end md:pr-2">{heroCards}</div>
-              <div aria-hidden="true" className="hidden md:block" />
-              <div className="flex flex-col items-center gap-4 md:items-start md:pl-2">{heroInfo}</div>
+            <div
+              className={`mb-auto flex min-h-(--hero-min-h) w-full max-w-table flex-wrap items-start justify-center gap-4 md:-mt-22 md:grid md:grid-cols-(--hero-cols) md:gap-0 flat:pointer-events-none flat:relative flat:z-(--z-cards) flat:-mt-23.5 flat:grid flat:h-(--hero-min-h) flat:min-h-0 flat:grid-cols-(--hero-cols) flat:items-end flat:gap-0 flat:pt-0 ${tallSeats ? 'md:min-h-34 md:pt-0.5' : ''}`}
+              data-testid="T-01.hero"
+            >
+              <div className="flex justify-center md:justify-end md:pr-2 flat:justify-end flat:pr-2 flat:*:pointer-events-auto">{heroCards}</div>
+              <div aria-hidden="true" className="hidden md:block flat:block" />
+              <div className="flex flex-col items-center gap-4 md:items-start md:pl-2 flat:flex-row flat:flex-wrap flat:content-end flat:items-end flat:gap-2 flat:pl-2 flat:*:pointer-events-auto">{heroInfo}</div>
             </div>
           </div>
           {actionBar}
+          </div>
         </main>
         {side !== null ? (
           <aside className={`hidden shrink-0 flex-col border-l border-border bg-surface lg:flex ${sideOpen ? 'w-(--side-panel-w)' : 'w-14'}`} data-testid="T-01.side">

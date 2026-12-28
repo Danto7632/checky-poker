@@ -8,8 +8,11 @@
 // count — the host's "+" takes a place too): 1 -> 3 · 2 -> 2,4 · 3 -> 2,3,4 · 4 -> 1,2,4,5 · 5 -> all.
 // BetPills hang on the seat place in every layout (B: under an opponent's block, over mine; A: pillAnchorA) — never at
 // a felt percentage, because the felt shrinks to its floor while boards, blocks and pills keep their px size.
-// Layout C minimum (landscape, height < 500): the A frame from 768 wide (B below), B-size tokens, felt height >= 180 —
-// a deliberate stop short of ui-spec layout C; its ceiling and upgrade trigger are the ponytail marker in theme.css.
+// Layout C (the live table on a phone held sideways, height < 500 — the `flat` variant): A's points at every
+// width (LAYOUT_C moves two of them), B-size tokens, seat blocks lying down (avatar, then the plate beside it), the pill
+// between a block and the felt's middle (pillSideC), my cards beside my seat over the felt's lower edge, and what I can
+// press in a column at the right (TableLayout). The felt takes the height its row has (FELT.cTop / cBelow / cMinH), and
+// ends at 1024 wide, where the side panel begins (FLAT_QUERY).
 //
 // FELT holds the budget constants (px). theme.css repeats them as custom properties for the felt-size formula and
 // TableLayout encodes the paddings as Tailwind spacing classes; TableScreen.test.tsx checks all three agree.
@@ -29,6 +32,19 @@ export const LAYOUT_A: Readonly<Record<number, readonly Point[]>> = {
   6: [p(50, 104), p(6, 76), p(12, 14), p(50, -4), p(88, 14), p(94, 76)],
 };
 
+/**
+ * Layout C: A's points, but the lower side seats of a full table stand higher — at 76% their blocks met my cards, which
+ * lie over the felt's lower edge there.
+ */
+export const LAYOUT_C: Readonly<Record<number, readonly Point[]>> = {
+  ...LAYOUT_A,
+  6: [p(50, 104), p(6, 64), p(12, 14), p(50, -4), p(88, 14), p(94, 64)],
+};
+
+/** The `flat` variant's media query (tailwind.css, theme.css), for the few things script decides. Layout C ends where
+ *  the side panel begins (1024): a window that wide and that low is a desktop one, and keeps layout A. */
+export const FLAT_QUERY = '(orientation: landscape) and (max-height: 499px) and (max-width: 1023px)';
+
 /** Layout A seats whose block ends over the board: a mark hanging under the plate stands where the winner's lines go. */
 export const overBoard = (position: number, seatCount: number): boolean => seatPointA(position, seatCount).y < 0;
 /**
@@ -42,14 +58,22 @@ export const HIGH_FELT_W = 624;
  * Felt budget (px). A: height = clamp(aMinH, 100dvh - aChrome, aMaxH), width = min(side cap, 2 x height); aChrome 414 =
  * HUD 56 + padding above aTop 88 + my area below the felt 150 + column bottom 8 + bottom slot 112. B: width =
  * min(100%, max(bMinW, (100dvh - bChrome) x 1.5)); bChrome 436 = HUD 48 + bTop 80 + bBelow 72 + 8 + my cards 108 +
- * slot 116 + 4. C minimum: cMinH replaces aMinH. Paddings: above the felt aTop / bTop, below the felt row aBelow /
+ * slot 116 + 4. C: see the c* fields. Paddings: above the felt aTop / bTop, below the felt row aBelow /
  * bBelow (A's my-area row overlaps that padding: its top is the felt bottom + 8).
  */
 export const FELT = {
   aChrome: 414,
   aMinH: 272,
   aMaxH: 560,
-  cMinH: 180,
+  /** C: the felt has the height the column leaves under cTop and over cBelow and the column's foot (cFoot, or the home
+   *  indicator's inset when that is more) — theme.css .table-felt-row; the floor keeps my cards (cHero) clear of the
+   *  board. Width: the side cap, up to cRatio x the height. */
+  cFoot: 4,
+  cMinH: 176,
+  cRatio: 2.6,
+  cTop: 36,
+  cBelow: 36,
+  cHero: 86,
   bChrome: 436,
   bMinW: 280,
   aTop: 88,
@@ -80,6 +104,8 @@ export const TALL = { aFoot: 20, bFoot: 30, aTop: 94, aHero: 136, aHeroTop: 2, b
 
 /** Layout A seat block width, the scroll column's side padding and the slack kept at its edge (px). */
 export const A_BLOCK_W = 112;
+/** Layout C seat block: the avatar (40), a gap (4) and the plate (80) side by side. */
+export const C_BLOCK_W = 124;
 export const COLUMN_PAD = 16;
 export const EDGE_SLACK = 2;
 /**
@@ -88,6 +114,21 @@ export const EDGE_SLACK = 2;
  * SIDE_GAP = 2R - 28 = 84 (100% = the felt row's content width).
  */
 export const SIDE_GAP = A_BLOCK_W - 2 * (COLUMN_PAD - EDGE_SLACK);
+/** The same for layout C's wider blocks (theme.css sets --felt-side-gap to it there). */
+export const SIDE_GAP_C = C_BLOCK_W - 2 * (COLUMN_PAD - EDGE_SLACK);
+/** Layout C board: five cards of 44 with gaps of 4 (tokens.css --board-card-w below 768; Board's `flat:gap-1`). */
+export const C_BOARD_W = 5 * 44 + 4 * 4;
+/** The same in a felt column under its floor: cards of 40 (theme.css, the container rule on the felt row). */
+export const C_BOARD_NARROW = { card: 40, w: 5 * 40 + 4 * 4 } as const;
+/**
+ * Layout C: the felt column is never narrower than this (theme.css --felt-col-c-min) — what stands beside it (the open
+ * bet sizer, the reveal panel) lies over its end instead. At that width a full table's side blocks, which reach
+ * C_BLOCK_W / 2 + s x W into a felt W wide, still end short of the board.
+ */
+export const FELT_COL_C_MIN = 500;
+/** Where the board ends in a felt column at that floor, with 4 to spare (theme.css --board-c-end): what lies over the
+ *  column's right end — the open sizer, the reveal panel — starts there at the earliest. */
+export const C_BOARD_END = (FELT_COL_C_MIN + C_BOARD_W) / 2 + 4;
 
 /** s for layout A: the smallest inset (fraction of the felt width) of the opponents' points; null = none reaches. */
 export function sideInset(seatCount: number): number | null {
@@ -149,6 +190,17 @@ export function seatPointA(position: number, seatCount: number): Point {
   const point = table?.[position];
   if (point === undefined) throw new RangeError(`no layout A point for position ${position} of ${seatCount}`);
   return point;
+}
+
+export function seatPointC(position: number, seatCount: number): Point {
+  const point = LAYOUT_C[seatCount]?.[position];
+  if (point === undefined) throw new RangeError(`no layout C point for position ${position} of ${seatCount}`);
+  return point;
+}
+
+/** Layout C BetPill: under a block in the felt's upper half, over one in the lower half (mine too) — towards the middle. */
+export function pillSideC(position: number, seatCount: number): 'above' | 'below' {
+  return seatPointC(position, seatCount).y < 50 ? 'below' : 'above';
 }
 
 /** Layout B place of a screen position: me under the board, opponents on the places picked for seatCount - 1. */

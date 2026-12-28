@@ -67,7 +67,7 @@ export function ArenaSetup({ ai, busy, error, onStart, onOpenKeys }: ArenaSetupP
   // No AI choice at all (no key, or a Local key only): the add-a-key line, as PR-01 does (design-pre §11.3).
   const noKey = choices.length === 1;
   return (
-    <main className="motion-fade-in flex min-h-dvh items-start justify-center bg-background px-4 py-8 md:items-center">
+    <main className="motion-fade-in flex min-h-(--app-h) items-start justify-center bg-background px-4 py-8 md:items-center">
       <section aria-labelledby="A-01-title" className="flex w-full max-w-gate flex-col gap-5 rounded-lg bg-surface p-6 shadow-e2" data-testid="A-01.card">
         <div className="flex items-center justify-between gap-2">
           <h1 id="A-01-title" className="text-title font-semibold">

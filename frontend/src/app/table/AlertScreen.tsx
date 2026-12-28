@@ -28,7 +28,7 @@ export function AlertScreen({ code, onResume, exits }: AlertScreenProps) {
     navigator.clipboard?.writeText(text).catch(() => area.current?.select()) ?? area.current?.select();
   };
   return (
-    <main className="min-h-dvh bg-background">
+    <main className="min-h-(--app-h) bg-background">
       <ErrorState
         testId="T-01.alert"
         tone="warn"

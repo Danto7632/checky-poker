@@ -51,7 +51,7 @@ export function RefillPrompt({ view }: { view: PlayerView }) {
   const { t, lang } = useI18n();
   const { refill } = useTableActions();
   return (
-    <section className="flex w-full flex-col gap-3 rounded-lg bg-raised p-4 shadow-e2 md:flex-row md:items-center md:gap-4" data-testid="T-06.card">
+    <section className="flex w-full flex-col gap-3 rounded-lg bg-raised p-4 shadow-e2 md:flex-row md:items-center md:gap-4 flat:flex-col flat:items-stretch flat:gap-2 flat:p-3" data-testid="T-06.card">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
           <h2 className="text-body font-semibold">{t('refill.title')}</h2>
@@ -59,7 +59,7 @@ export function RefillPrompt({ view }: { view: PlayerView }) {
         </div>
         <p className="num text-small text-muted-foreground">{t('refill.body', { chips: formatChips(view.room.settings.startStack, lang) })}</p>
       </div>
-      <Button variant="primary" className="w-full md:min-h-13 md:w-auto md:px-5" onClick={refill} data-testid="T-06.refill">
+      <Button variant="primary" className="w-full md:min-h-13 md:w-auto md:px-5 flat:min-h-11 flat:w-full flat:px-3" onClick={refill} data-testid="T-06.refill">
         {t('refill.cta')}
       </Button>
     </section>

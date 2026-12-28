@@ -895,4 +895,16 @@ export const ko: Readonly<Record<KoKey, string>> = {
   'react.fire': "불타요",
   'react.think': "생각 중",
   'react.party': "축하",
+  // ---- home screen app (H-01 install row, H-02 how to add, T-05 full screen) ----
+  'install.title': "체키 포커 설치",
+  'install.body': "홈 화면에서 앱처럼 전체 화면으로 열려요.",
+  'install.cta': "설치",
+  'install.howTo': "추가 방법",
+  'install.ios.title': "홈 화면에 추가",
+  'install.ios.intro': "iPhone과 iPad에서는 홈 화면에 추가하면 전체 화면으로 즐길 수 있어요.",
+  'install.ios.step1': "공유를 탭하세요. 보이지 않으면 먼저 ⋯(더 보기)를 탭하세요.",
+  'install.ios.step2': "‘홈 화면에 추가’를 고른 뒤 ‘추가’를 탭하세요.",
+  'install.ios.step3': "홈 화면에서 체키 포커를 여세요.",
+  'install.ios.safari': "Safari에서 추가할 수 있어요. 메신저 앱 안에서 링크를 열었다면 먼저 Safari에서 다시 여세요.",
+  'install.menuIos': "전체 화면 (홈 화면에 추가)",
 };

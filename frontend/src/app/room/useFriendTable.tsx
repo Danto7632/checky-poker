@@ -27,6 +27,7 @@ import { useI18n } from '../i18n/useT';
 import { usePreferences } from '../shell/preferences';
 import { HelpSection, type HelpTopic } from '../settings/HelpSection';
 import type { HudConnection, HudFriend } from '../table/TableHud';
+import { useFlat } from '../table/useFlat';
 import { watchCardsKey } from '../table/WatchersChip';
 import { ConfirmDialog } from '../ui/Dialog';
 import { Sheet } from '../ui/Sheet';
@@ -54,6 +55,9 @@ export interface FriendTable {
   invite: InviteInfo | null;
   banners: ReactNode;
   overlay: ReactNode;
+  /** Layout C (a phone held sideways): what stands in the column beside the felt instead — the host's invite card,
+   *  "You're watching". Null everywhere else. */
+  aside: ReactNode;
   side: ReactNode;
   layers: ReactNode;
   muted: ReadonlySet<number> | null;
@@ -115,6 +119,7 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
   const seenLines = useRef(memory !== null ? memory.marks.seenLine : (snap.chat.at(-1)?.id ?? null));
   useFriendToasts(snap, room?.role ?? 'guest', room === null ? () => undefined : showToast);
   const seatChoice = useSeatChoice(client, view);
+  const flat = useFlat();
   const [big, setBig] = useState(readBig);
   const bigScreen = useMemo(
     () => ({
@@ -187,7 +192,7 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
 
   return useMemo<FriendTable>(() => {
     if (room === null || view === null || memory === null) {
-      return { hud: null, invite: null, banners: null, overlay: null, side: null, layers: null, muted: null, onHelp: undefined, closeOverlays, addHouseBot, toggleMute, askKick, sitAt: seatChoice.sitAt, standUp: seatChoice.standUp, bigScreen };
+      return { hud: null, invite: null, banners: null, overlay: null, aside: null, side: null, layers: null, muted: null, onHelp: undefined, closeOverlays, addHouseBot, toggleMute, askKick, sitAt: seatChoice.sitAt, standUp: seatChoice.standUp, bigScreen };
     }
     const paused = snap.conn.stage === 'host_lost';
     const panel = (
@@ -207,19 +212,25 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
     const waiting = view.room.phase === 'WAITING' || view.room.phase === 'OPENING';
     const others = view.seats.some((s) => s.occupant !== null && !s.occupant.isMe && s.occupant.kind === 'human');
     const freeSeat = view.seats.some((s) => s.occupant === null);
+    const card =
+      waiting && host !== null ? (
+        <InviteCard invite={invite} compact={others} canStart={canStart(view)} onStart={() => host.start()} onAddBot={freeSeat ? () => addHouseBot(null) : null} />
+      ) : null;
+    // Layout C: the host's card stands beside the felt (`aside`), not over it — it would cover every seat there.
     const overlay = !waiting ? null : host !== null ? (
-      <InviteCard
-        invite={invite}
-        compact={others}
-        canStart={canStart(view)}
-        onStart={() => host.start()}
-        onAddBot={freeSeat ? () => addHouseBot(null) : null}
-      />
+      flat ? null : card
     ) : (
       <p className="rounded-lg bg-raised/92 px-5 py-4 text-body shadow-e2" data-testid="R-02.waitingHost">
         {t('invite.waitingHost')}
       </p>
     );
+    const aside =
+      flat && (card !== null || seatChoice.line !== null) ? (
+        <>
+          {seatChoice.line}
+          {card}
+        </>
+      ) : null;
     const kickName = kick === null ? '' : (view.seats.find((s) => s.seat === kick)?.occupant?.name ?? '');
     const lost = snap.conn.stage === 'host_lost' && snap.conn.hostLost !== null ? snap.conn.hostLost : null;
     return {
@@ -238,9 +249,10 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
       invite,
       banners: (
         <>
-          {seatChoice.line}
+          {flat ? null : seatChoice.line}
+          {/* Layout C has no height for this line: the HUD's watchers chip says it there (WatchersChip). */}
           {watchCardsKey(view.room.settings.spectatorCards ?? 'hidden') !== null ? (
-            <p className="px-3 text-small text-muted-foreground" data-testid="T-01.watchCards">
+            <p className="px-3 text-small text-muted-foreground flat:hidden" data-testid="T-01.watchCards">
               {t(watchCardsKey(view.room.settings.spectatorCards ?? 'hidden')!)}
             </p>
           ) : null}
@@ -248,6 +260,7 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
         </>
       ),
       overlay,
+      aside,
       side: panel,
       layers: (
         <>
@@ -261,7 +274,7 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
             closeLabel={t('common.close')}
             testId="T-03.sheet"
           >
-            <div className="flex h-[min(var(--sheet-max-h),45dvh)] flex-col">{panel}</div>
+            <div className="flex h-[min(var(--sheet-max-h),45dvh)] flex-col sideways:h-[min(var(--sheet-max-h),72dvh)]">{panel}</div>
           </Sheet>
           <Sheet open={help !== null} onOpenChange={(o) => !o && setHelp(null)} title={t('menu.help')} closeLabel={t('common.close')} testId="S-03.sheet">
             <HelpSection />
@@ -290,5 +303,5 @@ export function useFriendTable(client: TableClient, snap: ClientSnapshot, room: 
       standUp: seatChoice.standUp,
       bigScreen,
     };
-  }, [room, view, snap, client, memory, pins, host, muted, kick, help, chatOpen, unread, t, addHouseBot, toggleMute, askKick, openHelp, closeOverlays, onLeave, botsMuted, seatChoice, bigScreen]);
+  }, [room, view, snap, client, memory, pins, host, muted, kick, help, chatOpen, unread, t, addHouseBot, toggleMute, askKick, openHelp, closeOverlays, onLeave, botsMuted, seatChoice, bigScreen, flat]);
 }

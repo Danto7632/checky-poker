@@ -35,7 +35,7 @@ export function LoadFailScreen({ onRetry, onHome }: { onRetry: () => Promise<voi
     void onRetry().catch(() => setBusy(false));
   };
   return (
-    <main className="min-h-dvh bg-background">
+    <main className="min-h-(--app-h) bg-background">
       <div role="alert" className="sr-only">
         {t('loadFail.title')}
       </div>

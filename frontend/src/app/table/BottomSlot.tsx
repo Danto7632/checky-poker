@@ -23,6 +23,13 @@
 // the column scrolls to its end — my cards are never behind the sizer. Closing it puts the scroll position back.
 // `data-table-toasts` on :root makes toasts click-through (theme.css), so even a toast that
 // overlaps something never takes a click or a hover (hover used to freeze it for minutes over the confirm button).
+// Layout C (a phone held sideways, `flat`): the slot is a column at the right of the felt column, 160 wide, scrolling
+// inside when its content is higher. While the BetSizer is open it is 280 wide, and under the reveal panel (TableLayout
+// `dock`) as wide as that panel: the felt column gives the width down to 500 px, and past that the column lies over
+// the felt column's right end (theme.css --sizer-c-pull / --dock-c-pull). Standing beside the felt it takes no height
+// from the felt, and toasts go under the HUD (TOAST_BESIDE). Above the next step the column also shows what has no room elsewhere there
+// (`aside`): the hand result, a friend room's invite card or "You're watching" — a `data-wide` one gets the open sizer's
+// width.
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlayerView } from '@checky/engine/protocol';
@@ -47,7 +54,13 @@ export interface BottomSlotProps {
   disabled?: boolean;
   /** The < 1024 reveal sheet's top block: `next` content goes there instead (null = here). */
   nextTarget?: HTMLElement | null;
+  /** Layout C: drawn above the next step — the hand result, the invite card, "You're watching" (TableScreen gives it
+   *  only there). */
+  aside?: ReactNode;
 }
+
+/** Layout C: a toast's distance from the bottom when the slot stands beside the felt column. */
+export const TOAST_BESIDE = 'calc(var(--app-h) - 6rem)';
 
 /** Keeps --toast-bottom (and click-through toasts) in step with the slot while it is mounted (also the arena's
  *  SpectatorBar, which takes the slot's place — components 1.10 "table screens, arena included"). */
@@ -59,7 +72,16 @@ export function useToastsAbove(slot: RefObject<HTMLDivElement | null>): void {
     const column = el.parentElement?.querySelector<HTMLElement>('[data-fx="scope"]') ?? null;
     let scrolledFrom: number | null = null;
     const measure = () => {
-      const { height } = el.getBoundingClientRect();
+      const { height, top } = el.getBoundingClientRect();
+      // Layout C: the slot stands beside the felt column (it starts above that column's end), so the felt gives no
+      // height, and a toast goes under the HUD instead (one line: 44 high, its foot 96 from the top) — at the bottom
+      // it would lie on my cards, in the middle on the board.
+      if (column !== null && height > 0 && top < column.getBoundingClientRect().bottom - 1) {
+        root.style.setProperty('--toast-bottom', TOAST_BESIDE);
+        root.style.setProperty('--slot-extra', '0px');
+        scrolledFrom = null;
+        return;
+      }
       root.style.setProperty('--toast-bottom', `calc(${height}px + var(--s-4))`);
       const sizing = el.querySelector('[data-sizer]') !== null;
       root.style.setProperty('--slot-extra', `${sizing ? Math.max(0, height - (parseFloat(getComputedStyle(el).minHeight) || height)) : 0}px`);
@@ -102,6 +124,10 @@ function pick({ view, notices, act, pre, skip }: BottomSlotProps, done: number |
   return ['empty', 'empty', null];
 }
 
+/** Layout C: a column beside the felt column, wider while the BetSizer is open or the reveal panel lies over it. */
+const COLUMN =
+  'slot-col flat:relative flat:min-h-0 flat:w-40 flat:shrink-0 flat:overflow-y-auto flat:border-l flat:border-border flat:bg-surface flat:has-[[data-sizer],[data-wide]]:z-(--z-panel) flat:has-[[data-sizer],[data-wide]]:ml-(--sizer-c-pull) flat:has-[[data-sizer],[data-wide]]:w-(--sizer-c-w) flat:has-[[data-sizer]]:shadow-e3 flat:in-data-dock:ml-(--dock-c-pull) flat:in-data-dock:w-(--dock-c-w)';
+
 export function BottomSlot(props: BottomSlotProps) {
   const ref = useRef<HTMLDivElement>(null);
   useToastsAbove(ref);
@@ -116,18 +142,21 @@ export function BottomSlot(props: BottomSlotProps) {
   const target = props.nextTarget ?? null;
   if (mode === 'next' && target !== null) {
     return (
-      <div ref={ref} className="flex min-h-29 flex-col md:min-h-28" data-testid="T-01.slot" data-mode="moved" data-disabled={disabled}>
+      <div ref={ref} className={`flex min-h-29 flex-col md:min-h-28 ${COLUMN}`} data-testid="T-01.slot" data-mode="moved" data-disabled={disabled}>
         {createPortal(<div key={key} className="motion-fade-in-base flex w-full max-w-160 items-center justify-center">{content}</div>, target)}
       </div>
     );
   }
   return (
-    <div ref={ref} className={`flex min-h-29 flex-col md:min-h-28 ${disabled ? 'opacity-45' : ''}`} data-testid="T-01.slot" data-mode={mode} data-disabled={disabled}>
+    <div ref={ref} className={`flex min-h-29 flex-col md:min-h-28 ${COLUMN} ${disabled ? 'opacity-45' : ''}`} data-testid="T-01.slot" data-mode={mode} data-disabled={disabled}>
       {mode === 'act' ? (
         content
       ) : (
-        <div key={key} className="motion-fade-in-base flex flex-1 border-t border-border bg-surface px-3 pt-3 pb-[max(var(--s-3),env(safe-area-inset-bottom))] md:px-6">
-          <div className="mx-auto flex w-full max-w-160 items-center justify-center">{content}</div>
+        <div key={key} className="motion-fade-in-base flex flex-1 border-t border-border bg-surface px-3 pt-3 pb-[max(var(--s-3),env(safe-area-inset-bottom))] md:px-6 flat:border-t-0 flat:px-3">
+          <div className="mx-auto flex w-full max-w-160 items-center justify-center flat:flex-col flat:justify-end flat:gap-3">
+            {props.aside ?? null}
+            {content}
+          </div>
         </div>
       )}
     </div>

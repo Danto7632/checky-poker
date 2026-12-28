@@ -6,6 +6,11 @@
 // Live changes are announced by TableAnnouncer, not by this label.
 // Block: avatar and name plate, the same height whatever the seat shows, so nothing on the table moves when a mark comes
 // or goes — A 112 wide, B compact (opponents 72, me 96; one --fs-micro line each for name and stack at --lh-ui, ja too).
+// C (the live table on a phone held sideways, `flat`): the block lies down — the avatar, then B's compact plate beside
+// it, 124 wide and as high as the avatar — so the top row hardly reaches into the felt and mine hardly below it. Shown
+// cards (smaller there) start at the avatar's left edge and reach over the plate's start, whose words move over — a
+// block at the column's edge has no room at its left, and one at the right must not reach further towards the board.
+// My own shown cards are not drawn over my avatar there: my two cards lie right beside it.
 // Revealed cards are drawn OVER the avatar (two mini cards, centred), so a seat does not grow at showdown either.
 // Marks: the D, SB or BB of the hand is a round token on the avatar's corner, over revealed cards too (heads-up the
 // button is the small blind and shows D). Everything else that can be said about a seat is ONE mark at a time (seatMark, most important first; the
@@ -168,7 +173,7 @@ function seatMark(state: SeatVisualState, has: { won: boolean; backup: boolean; 
 }
 
 /** The mark in the stack's place (B, dense) and, on a roomy table, hanging under the plate as a tag on the felt. */
-const MARK_IN = 'flex w-full items-center justify-center truncate text-micro leading-ui font-semibold';
+const MARK_IN = 'flex w-full items-center justify-center truncate text-micro leading-ui font-semibold flat:text-micro flat:leading-ui';
 const MARK_AI = 'absolute top-full left-1/2 mt-1 -translate-x-1/2';
 const MARK_UNDER = 'md:text-small md:leading-normal roomy:absolute roomy:top-full roomy:left-1/2 roomy:mt-1 roomy:h-5 roomy:w-max roomy:max-w-40 roomy:-translate-x-1/2 roomy:rounded-xs roomy:border roomy:border-border-strong roomy:bg-raised roomy:px-1.5 roomy:text-micro';
 /** The same tag for a seat over the board, on a high felt only (tailwind.css `high`). */
@@ -212,9 +217,9 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
       aria-label={label}
       data-testid={`T-01.seat${seat}`}
       data-state={state}
-      className={clsx('relative flex flex-col items-center gap-1 md:w-28', occupant.isMe ? 'w-24' : 'w-18')}
+      className={clsx('relative flex flex-col items-center gap-1 md:w-28 flat:w-31 flat:flex-row', occupant.isMe ? 'w-24' : 'w-18')}
     >
-      <div className={clsx('relative size-(--avatar) rounded-pill', wonAmount !== null && 'ring-2 ring-good')} data-fx="avatar">
+      <div className={clsx('relative size-(--avatar) shrink-0 rounded-pill', wonAmount !== null && 'ring-2 ring-good')} data-fx="avatar">
         {/* M-TURN glow: its own box, so it can fade in; a new turn right after my last one fades it in again. */}
         {mineTurn ? <span key={turnKey} aria-hidden="true" className="motion-fade-in-base pointer-events-none absolute inset-0 rounded-pill shadow-turn motion-reduce:animate-none" /> : null}
         {menu !== null ? (
@@ -231,7 +236,7 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
           avatar
         )}
         {cards ? (
-          <div className="pointer-events-none absolute top-1/2 left-1/2 z-(--z-cards) flex -translate-x-1/2 -translate-y-1/2 gap-0.5" data-testid={`T-01.seatCards${seat}`}>
+          <div className={clsx('pointer-events-none absolute top-1/2 left-1/2 z-(--z-cards) flex -translate-x-1/2 -translate-y-1/2 gap-0.5 flat:left-0 flat:translate-x-0', occupant.isMe && !dense && 'flat:hidden')} data-testid={`T-01.seatCards${seat}`}>
             {/* The flip lives on an inner box: the outer one carries the centring translate, which an animated
                 transform would replace. */}
             <div className={clsx('flex gap-0.5', reveal !== null && 'motion-reveal-flip')} data-fx="cards" data-motion={reveal !== null ? 'flip' : undefined} style={reveal !== null ? flipStyle(reveal.i, reveal.n) : undefined}>
@@ -246,7 +251,7 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
             aria-hidden="true"
             className={clsx(
               'absolute -bottom-1 z-(--z-cards) inline-flex size-5.5 items-center justify-center rounded-pill text-micro font-bold',
-              cards ? '-right-5.5' : '-right-2', // past the cards' suits: revealed cards are wider than the avatar
+              cards ? '-right-5.5 flat:-right-2' : '-right-2', // past the cards' suits: revealed cards are wider than the avatar (C: the plate is there)
               isButton ? 'bg-card-face text-suit-black' : 'border border-border-strong bg-raised text-foreground',
             )}
           >
@@ -256,18 +261,19 @@ export function Seat({ seat, occupant, isToAct, turn, turnKey, frozen, inPlay, i
       </div>
       <div
         className={clsx(
-          'relative flex w-full flex-col items-center rounded-md border px-1 py-0.5',
+          'relative flex w-full flex-col items-center rounded-md border px-1 py-0.5 flat:min-w-0 flat:flex-1',
+          cards && !occupant.isMe && !dense && 'flat:pl-6', // C: the shown cards reach 22 px over the plate
           occupant.isMe ? 'border-foreground' : 'border-transparent',
           mineTurn ? 'bg-primary-soft' : 'bg-raised',
         )}
       >
         <span aria-hidden="true" className="contents">
-        <span className={clsx('w-full truncate text-center text-micro leading-ui font-semibold md:text-small md:leading-normal', quiet && 'text-muted-foreground')} data-testid={`T-01.seatName${seat}`}>
+        <span className={clsx('w-full truncate text-center text-micro leading-ui font-semibold md:text-small md:leading-normal flat:text-micro flat:leading-ui', quiet && 'text-muted-foreground')} data-testid={`T-01.seatName${seat}`}>
           {occupant.name}
           {occupant.isMe ? ` · ${t('seat.you')}` : ''}
         </span>
         <span
-          className={clsx('num text-micro leading-ui md:text-small md:leading-normal', quiet ? 'text-subtle' : 'text-muted-foreground', inPlate && (dense ? 'hidden' : overBoard ? 'hidden high:inline' : 'hidden roomy:inline'))}
+          className={clsx('num text-micro leading-ui md:text-small md:leading-normal flat:text-micro flat:leading-ui', quiet ? 'text-subtle' : 'text-muted-foreground', inPlate && (dense ? 'hidden' : overBoard ? 'hidden high:inline' : 'hidden roomy:inline'))}
           data-testid={`T-01.seatStack${seat}`}
           data-chips={occupant.stack}
           data-compact=""

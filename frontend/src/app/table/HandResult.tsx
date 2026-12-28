@@ -6,7 +6,8 @@
 // live rows with the same keys (w5-r3-design-pre §7.3): the record has no best5, so its rank parts come from the
 // engine's rankDetail instead (format.rankPartsFromDetail) — the sentence is built by the same useRankSentence.
 // Phones (play comfort 5): below 768 px the live panel is compact — the first pot's line only, the rest behind a
-// chevron (aria-expanded) — so the reveal sheet stays short and does not cover my seat plate and cards.
+// chevron (aria-expanded) — so the reveal sheet stays short and does not cover my seat plate and cards. The same on a
+// phone held sideways (`flat`), where the panel stands in the slot's narrow column.
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { PlayerView, ShowdownEntry } from '@checky/engine/protocol';
@@ -54,11 +55,11 @@ export function ResultRows({ pots, returned, showdown, people, nameOf, rankOf, s
   const sep = t('common.listSep');
   const [open, setOpen] = useState(false);
   // Rows after the first pot's line: hidden on phones until the chevron opens them.
-  const more = compact && !open ? 'max-md:hidden' : '';
+  const more = compact && !open ? 'max-md:hidden flat:hidden' : '';
   return (
-    <section className={`motion-fade-in-base relative flex w-full max-w-sm flex-col gap-2 rounded-lg bg-raised/95 p-4 text-small shadow-e2 ${compact ? 'max-md:gap-1 max-md:py-2 max-md:pr-12' : ''}`} data-testid={`${screen}.result`} data-compact={compact && !open}>
+    <section className={`motion-fade-in-base relative flex w-full max-w-sm flex-col gap-2 rounded-lg bg-raised/95 p-4 text-small shadow-e2 ${compact ? 'max-md:gap-1 max-md:py-2 max-md:pr-12 flat:gap-1 flat:p-2 flat:pr-10 flat:text-micro' : ''}`} data-testid={`${screen}.result`} data-compact={compact && !open}>
       {compact ? (
-        <span className="absolute top-0 right-0 md:hidden">
+        <span className="absolute top-0 right-0 md:hidden flat:block">
           <IconButton label={t('result.details')} icon={<ChevronDown width={20} height={20} className={open ? 'rotate-180' : ''} />} aria-expanded={open} onClick={() => setOpen(!open)} data-testid="T-02.resultMore" />
         </span>
       ) : null}

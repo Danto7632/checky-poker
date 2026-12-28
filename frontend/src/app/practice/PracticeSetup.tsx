@@ -101,7 +101,7 @@ export function PracticeSetup({ initial, busy, offlineReady, onStart, ai = null,
       : { value: String(s), label: t('create.turn.opt', { s: new Intl.NumberFormat(lang).format(s) }), srLabel: t('create.turn.opt.sr', { s: String(s) }), testId: `PR-01.turn${s}` },
   );
   return (
-    <main className="motion-fade-in flex min-h-dvh items-start justify-center bg-background px-4 py-8 md:items-center">
+    <main className="motion-fade-in flex min-h-(--app-h) items-start justify-center bg-background px-4 py-8 md:items-center">
       <section className="flex w-full max-w-gate flex-col gap-5 rounded-lg bg-surface p-6 shadow-e2" data-testid="PR-01.card">
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-title font-semibold">{t('practice.title')}</h1>

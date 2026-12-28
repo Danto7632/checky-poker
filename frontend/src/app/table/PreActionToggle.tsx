@@ -62,13 +62,13 @@ export function PreActionToggle({ choice, toCall, onChange }: { choice: PreChoic
   const option = (c: Exclude<PreChoice, null>, label: string, testId: string) => {
     const on = choice?.kind === c.kind;
     return (
-      <Button variant={on ? 'primary' : 'secondary'} aria-pressed={on} className="min-w-0 flex-1" onClick={() => onChange(on ? null : c)} data-testid={testId}>
+      <Button variant={on ? 'primary' : 'secondary'} aria-pressed={on} className="min-w-0 flex-1 flat:flex-none flat:px-2" onClick={() => onChange(on ? null : c)} data-testid={testId}>
         <span className="num">{label}</span>
       </Button>
     );
   };
   return (
-    <div role="group" aria-label={t('pre.group')} className="flex w-full max-w-md gap-2" data-testid="T-01.preAction">
+    <div role="group" aria-label={t('pre.group')} className="flex w-full max-w-md gap-2 flat:flex-col" data-testid="T-01.preAction">
       {option({ kind: 'checkFold' }, t('pre.checkFold'), 'T-01.preCheckFold')}
       {toCall === 0 ? option({ kind: 'check' }, t('pre.check'), 'T-01.preCheck') : option({ kind: 'call', amount: toCall }, t('pre.call', { n: chips.format(toCall) }), 'T-01.preCall')}
     </div>

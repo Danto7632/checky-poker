@@ -8,7 +8,7 @@ import { readRepoFile } from '../testing/node-fs';
 import { renderI18n } from '../testing/render';
 import { editedClient, fakeView, liveClient, sittingOutClient, withView } from '../testing/table-fixtures';
 import { Toaster } from '../ui/Toast';
-import { B_PLACES, COLUMN_PAD, EDGE_SLACK, FELT, feltCap, LAYOUT_A, pillAnchorA, screenPosition, SIDE_GAP, sideInset, TALL } from './layout';
+import { B_PLACES, COLUMN_PAD, EDGE_SLACK, FELT, feltCap, FLAT_QUERY, LAYOUT_A, pillAnchorA, screenPosition, SIDE_GAP, sideInset, TALL } from './layout';
 import { Seat } from './Seat';
 import { TableLayout } from './TableLayout';
 import { TableScreen } from './TableScreen';
@@ -525,10 +525,11 @@ describe('table column and felt budget (F-JN-B1)', () => {
     const css = readRepoFile('frontend/src/styles/theme.css');
     const px = (name: string) => Number(new RegExp(`--${name}:\\s*(\\d+)px;`).exec(css)?.[1]);
     expect([px('felt-a-chrome'), px('felt-a-min-h'), px('felt-a-max-h'), px('felt-b-chrome'), px('felt-b-min-w'), px('felt-side-gap')]).toEqual([FELT.aChrome, FELT.aMinH, FELT.aMaxH, FELT.bChrome, FELT.bMinW, SIDE_GAP]);
-    // My area's reserved height: B first, A in the >= 768 block.
-    expect([...css.matchAll(/--hero-min-h:\s*(\d+)px;/g)].map((m) => Number(m[1]))).toEqual([FELT.bHero, FELT.aHero]);
-    const c = /@media \(orientation: landscape\) and \(max-height: 499px\) \{\s*:root \{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(c).toContain(`--felt-a-min-h: ${FELT.cMinH}px;`);
+    // My area's reserved height: B first, A in the >= 768 block, C in the landscape block.
+    expect([...css.matchAll(/--hero-min-h:\s*(\d+)px;/g)].map((m) => Number(m[1]))).toEqual([FELT.bHero, FELT.aHero, FELT.cHero]);
+    const c = new RegExp(`@media ${FLAT_QUERY.replace(/[()]/g, '\\$&')} \\{\\s*:root \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    expect(c).not.toBe('');
+    expect(px('felt-c-min-h')).toBe(FELT.cMinH);
     // C minimum uses B's board, avatar and rail: the same values tokens.css gives below 768.
     const tokens = readRepoFile('frontend/src/styles/tokens.css');
     const b = /@media \(max-width: 767px\) \{\s*:root \{([^}]*)\}/.exec(tokens)?.[1] ?? '';

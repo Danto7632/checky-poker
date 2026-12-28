@@ -42,7 +42,7 @@ export function summaryBot(lastView: PlayerView | null, seat: number, name: stri
 export function RoomClosedSummary({ summary, lastView, onNewRoom, onPractice, onHome }: RoomClosedSummaryProps) {
   const { t, lang } = useI18n();
   return (
-    <main className="flex min-h-dvh justify-center bg-background px-4 py-10" data-testid="R-07.screen">
+    <main className="flex min-h-(--app-h) justify-center bg-background px-4 py-10" data-testid="R-07.screen">
       <section className="flex w-full max-w-gate flex-col gap-6">
         <h1 tabIndex={-1} className="font-display text-h2 font-bold" data-testid="R-07.title">
           {t(TITLE[summary.reason])}
