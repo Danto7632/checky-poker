@@ -3,7 +3,7 @@
 //
 //   node scripts/check-owners.mjs                      glob overlap + file ownership (tracked + untracked-not-ignored + planned files)
 //   node scripts/check-owners.mjs --self-test          injects 1 overlapping glob pair and 1 unowned file; must exit non-zero
-//   node scripts/check-owners.mjs --attribution A..B   every commit in the range carries `BATHOS-Role:` and only touches that role's paths
+//   node scripts/check-owners.mjs --attribution A..B   a commit in the range that carries `BATHOS-Role:` only touches that role's paths
 //   node scripts/check-owners.mjs --owned-paths Role   prints the BATHOS_OWNED_PATHS injection string (colon separated) for Phillip|Stephen|Andrew
 //
 // Globs are either `dir/**` or an exact file. Two globs overlap only if one directory is a prefix of the other.
@@ -136,16 +136,25 @@ function runCheck({ selfTest }) {
     console.log(found ? 'self-test: injected overlap and unowned file were both detected (non-zero exit is the expected result)' : 'self-test: BROKEN, an injected defect was not detected');
     process.exit(found ? 1 : 0);
   }
-  if (all.length > 0) process.exit(1);
+  if (all.length > 0) {
+    // Said for someone who has never seen owners.json: this is the one step a first pull request can trip over.
+    if (problems.some((p) => p.startsWith('unowned:'))) {
+      console.error('  hint: a file in a new place needs a line in scripts/owners.json. Not sure which list? Say so in the pull request and a maintainer adds it.');
+    }
+    process.exit(1);
+  }
   console.log('check-owners: OK (0 overlapping glob pairs, 0 unowned, 0 multiply-owned)');
 }
 
 export function checkAttribution(owners, commits) {
   const problems = [];
   for (const { sha, trailer, files } of commits) {
+    // No trailer: an outside contributor's commit, or a pull request squashed onto main. Roles are the team's own
+    // bookkeeping (README "Contributing"), so a commit that names none is not held to one.
+    if (trailer === '') continue;
     const role = TRAILER_ROLE[trailer];
     if (role === undefined) {
-      problems.push(`${sha.slice(0, 7)}: missing or unknown BATHOS-Role trailer (${JSON.stringify(trailer)})`);
+      problems.push(`${sha.slice(0, 7)}: unknown BATHOS-Role trailer (${JSON.stringify(trailer)})`);
       continue;
     }
     for (const file of files) {
@@ -167,7 +176,8 @@ function runAttribution(range) {
   }));
   const problems = checkAttribution(owners, commits);
   for (const p of problems) console.error(`  ${p}`);
-  console.log(`check-owners --attribution ${range}: ${commits.length} commit(s), ${problems.length} problem(s)`);
+  const unnamed = commits.filter((c) => c.trailer === '').length;
+  console.log(`check-owners --attribution ${range}: ${commits.length} commit(s), ${unnamed} without a role, ${problems.length} problem(s)`);
   if (problems.length > 0) process.exit(1);
 }
 

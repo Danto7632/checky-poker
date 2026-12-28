@@ -1,0 +1,29 @@
+name: Idea
+description: A change or a new feature you would like to see.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Open issues here are a to-do list. A maintainer answers each idea: yes, and it stays open until a pull request closes it, or not now, and it is closed with the reason. You can always answer on a closed one.
+        Checky Poker has no real money, no accounts and no game server, so ideas that need one can't be taken.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is hard or missing today?
+      description: The situation you were in, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you change?
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: How do we know it is done?
+      description: One or two things anyone could check in the app. This is what lets the issue be closed.
+    validations:
+      required: true
