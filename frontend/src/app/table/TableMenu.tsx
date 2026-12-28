@@ -13,6 +13,9 @@
 // then; the bottom slot's refill card or "refill.missed" line takes over — w5-r1-design-pre 4 d) — and Leave table
 // (components 3.14, every room; for the host it opens R-08 like the HUD Leave — a host closes, never leaves).
 // Help items open the Help sheet over the table (no navigation: a guest who left the route would lose the seat).
+// Full screen (You, every room): a switch where the Fullscreen API exists (ui/useFullscreen); on an iPhone / iPad
+// without it and not yet installed, a row that opens H-02's Add to Home Screen steps instead (full screen there is
+// only the Home Screen app); elsewhere nothing.
 //
 // The pause row follows the pause table (PauseRow): Pause ("Pause after this hand" during a hand, plain "Pause"
 // between hands, where it stops at once) · pending: "Pausing before the next hand" + Keep playing · Resume · stopped
@@ -28,12 +31,15 @@ import { Hourglass } from 'lucide-react';
 import type { PlayerView } from '@checky/engine/protocol';
 import type { InviteInfo } from '@/session';
 import { useI18n } from '../i18n/useT';
+import { AddToHomeSheet } from '../shell/AddToHomeSheet';
+import { useInstall } from '../shell/install';
 import { usePreferences } from '../shell/preferences';
 import { copyText } from '../room/copy';
 import { Button } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
 import { dismissToast, showToast, type ToastId } from '../ui/Toast';
 import { Toggle } from '../ui/Toggle';
+import { useFullscreen } from '../ui/useFullscreen';
 import { formatChips, mustRefill, pauseState, type PauseState } from './format';
 import { HandRanksEntry } from './HandRanks';
 import { HostTools } from './HostTools';
@@ -214,6 +220,24 @@ function Shortcuts({ friend }: { friend: boolean }) {
   );
 }
 
+/** You: the full-screen switch, or on iOS the row to the Add to Home Screen steps (see the header). */
+function FullscreenRow() {
+  const t = useI18n().t;
+  const full = useFullscreen();
+  const { kind } = useInstall();
+  const [howTo, setHowTo] = useState(false);
+  if (full.supported) return <Toggle label={t('big.fullscreen')} checked={full.on} onCheckedChange={() => full.toggle()} testId="T-05.fullscreen" />;
+  if (kind !== 'ios') return null;
+  return (
+    <>
+      <Button onClick={() => setHowTo(true)} data-testid="T-05.fullscreenHowTo">
+        {t('install.menuIos')}
+      </Button>
+      <AddToHomeSheet open={howTo} onOpenChange={setHowTo} />
+    </>
+  );
+}
+
 export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, invite = null, onHelp, dev = null, botsMuted = false, onBotsMuted, usage = null }: TableMenuProps) {
   const { t, lang } = useI18n();
   const actions = useTableActions();
@@ -309,6 +333,7 @@ export function TableMenu({ open, onOpenChange, view, liveOdds, onLiveOdds, invi
             {t(actions.bigScreen.on ? 'big.exit' : 'big.toggle')}
           </Button>
         ) : null}
+        <FullscreenRow />
         <Button
           onClick={() => {
             close();

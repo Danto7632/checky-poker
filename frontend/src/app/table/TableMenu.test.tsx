@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerView } from '@checky/engine/protocol';
 import { createFakeClient, type FakeClient } from '@/session';
 import { renderI18n } from '../testing/render';
-import { editedClient, liveClient, patchView, withView } from '../testing/table-fixtures';
+import { editedClient, fakeView, liveClient, patchView, renderWithActions, stubActions, withView } from '../testing/table-fixtures';
 import { Toaster } from '../ui/Toast';
+import { TableMenu } from './TableMenu';
 import { TableScreen } from './TableScreen';
 
 afterEach(cleanup);
@@ -195,5 +196,80 @@ describe('Help in the table: a sheet, no navigation (AC-10)', () => {
     expect(within(help).getByText('Is this fair?', { selector: 'h3' })).toBeTruthy();
     expect(within(help).getByTestId('S-03.connect')).toBeTruthy();
     expect(screen.getByTestId('T-01.felt')).toBeTruthy();
+  });
+});
+
+// Full screen in You (home screen app task): a switch where the Fullscreen API exists; on an iPhone / iPad without it
+// and not installed, the row that opens H-02's Add to Home Screen steps; nothing elsewhere. TableMenu is rendered on its
+// own here: these rows do not depend on the table around it.
+describe('You: Full screen', () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+  const realMatchMedia = window.matchMedia;
+  let fullscreen: Element | null = null;
+  afterEach(() => {
+    fullscreen = null;
+    for (const [target, key] of [[document.documentElement, 'requestFullscreen'], [document, 'exitFullscreen'], [document, 'fullscreenElement'], [navigator, 'userAgent']] as const) {
+      if (Object.prototype.hasOwnProperty.call(target, key)) Reflect.deleteProperty(target, key);
+    }
+    window.matchMedia = realMatchMedia;
+  });
+  const menu = () => renderWithActions(<TableMenu open onOpenChange={vi.fn()} view={fakeView('practice-my-turn')} liveOdds={false} onLiveOdds={vi.fn()} />, stubActions({ role: 'practice' }));
+  const inYou = (sheet: HTMLElement, el: HTMLElement) => {
+    const you = within(sheet).getByRole('heading', { level: 3, name: 'You' });
+    const help = within(sheet).getByRole('heading', { level: 3, name: 'Help' });
+    return Boolean(you.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(help.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
+  };
+
+  it('no Fullscreen API and not an iPhone (desktop Firefox-like, happy-dom): no full-screen row', async () => {
+    menu();
+    const sheet = await screen.findByTestId('T-05.sheet');
+    expect(within(sheet).queryByTestId('T-05.fullscreen')).toBeNull();
+    expect(within(sheet).queryByTestId('T-05.fullscreenHowTo')).toBeNull();
+  });
+
+  it('Fullscreen API: a "Full screen" switch in You; on asks for <html>, follows fullscreenchange, off exits', async () => {
+    const request = vi.fn(() => Promise.resolve());
+    const exit = vi.fn(() => Promise.resolve());
+    Object.defineProperty(document.documentElement, 'requestFullscreen', { value: request, configurable: true });
+    Object.defineProperty(document, 'exitFullscreen', { value: exit, configurable: true });
+    Object.defineProperty(document, 'fullscreenElement', { get: () => fullscreen, configurable: true });
+    menu();
+    const sheet = await screen.findByTestId('T-05.sheet');
+    const toggle = within(sheet).getByRole('switch', { name: 'Full screen' });
+    expect(toggle.getAttribute('data-testid')).toBe('T-05.fullscreen');
+    expect(inYou(sheet, toggle)).toBe(true);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(request).toHaveBeenCalledTimes(1);
+    act(() => {
+      fullscreen = document.documentElement;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('T-05.sheet')).toBeTruthy(); // the menu stays open
+  });
+
+  it('iPhone (no Fullscreen API): "Full screen (add to Home Screen)" opens the H-02 steps over the menu', async () => {
+    Object.defineProperty(navigator, 'userAgent', { value: IPHONE, configurable: true });
+    menu();
+    const sheet = await screen.findByTestId('T-05.sheet');
+    expect(within(sheet).queryByRole('switch', { name: 'Full screen' })).toBeNull();
+    const row = within(sheet).getByTestId('T-05.fullscreenHowTo');
+    expect(row.textContent).toBe('Full screen (add to Home Screen)');
+    expect(inYou(sheet, row)).toBe(true);
+    fireEvent.click(row);
+    const steps = await screen.findByTestId('H-02.sheet');
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByTestId('T-05.sheet')).toBeTruthy();
+  });
+
+  it('iPhone already running as the Home Screen app: no row (it is full screen already)', async () => {
+    Object.defineProperty(navigator, 'userAgent', { value: IPHONE, configurable: true });
+    window.matchMedia = (query: string) => ({ ...realMatchMedia(query), matches: query.includes('display-mode'), addEventListener() {}, removeEventListener() {} }) as MediaQueryList;
+    menu();
+    const sheet = await screen.findByTestId('T-05.sheet');
+    expect(within(sheet).queryByTestId('T-05.fullscreenHowTo')).toBeNull();
   });
 });

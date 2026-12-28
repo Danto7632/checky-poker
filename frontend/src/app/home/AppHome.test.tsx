@@ -278,3 +278,22 @@ describe('H-01 RecentHandsStrip', () => {
     await waitFor(() => expect(again.router.state.location.pathname).toBe('/history'));
   });
 });
+
+// Home screen app: the install row sits under the home's content once the browser offers an install, and pressing
+// Install puts focus on the greeting heading (the row it was in is gone).
+describe('H-01 install row', () => {
+  afterEach(() => void window.dispatchEvent(new Event('appinstalled')));
+
+  it('appears when the browser offers an install; Install -> prompt once, the row goes, focus on the heading', async () => {
+    renderRoutes(routes(), '/app');
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Hi, Mina' });
+    expect(screen.queryByTestId('H-01.install')).toBeNull();
+    const prompt = vi.fn(() => Promise.resolve());
+    const e = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt, userChoice: Promise.resolve({ outcome: 'accepted' }) });
+    act(() => void window.dispatchEvent(e));
+    fireEvent.click(await screen.findByTestId('H-01.installCta'));
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('H-01.install')).toBeNull();
+    expect(document.activeElement).toBe(heading);
+  });
+});

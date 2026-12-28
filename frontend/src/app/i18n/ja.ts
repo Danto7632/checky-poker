@@ -944,4 +944,16 @@ export const ja = {
   'react.fire': "アツい",
   'react.think': "考え中",
   'react.party': "お祝い",
+  // ---- home screen app (H-01 install row, H-02 how to add, T-05 full screen) ----
+  'install.title': "チェッキーポーカーをインストール",
+  'install.body': "ホーム画面から、アプリのように全画面で開けます。",
+  'install.cta': "インストール",
+  'install.howTo': "追加の方法",
+  'install.ios.title': "ホーム画面に追加",
+  'install.ios.intro': "iPhoneとiPadでは、ホーム画面に追加すると全画面で遊べます。",
+  'install.ios.step1': "共有をタップ。見当たらないときは、先に「⋯」（その他）をタップ。",
+  'install.ios.step2': "「ホーム画面に追加」を選び、「追加」をタップ。",
+  'install.ios.step3': "ホーム画面からチェッキーポーカーを開く。",
+  'install.ios.safari': "Safariで追加できます。メッセージアプリの中でリンクを開いた場合は、先にSafariで開き直してください。",
+  'install.menuIos': "全画面（ホーム画面に追加）",
 };

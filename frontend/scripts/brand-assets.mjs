@@ -5,8 +5,13 @@
 //   node frontend/scripts/brand-assets.mjs icons
 //       public/favicon.ico          16 + 32 PNG images in one ICO (scripts/brand/favicon-16.svg, public/favicon.svg)
 //       public/apple-touch-icon.png 180 x 180, the symbol on the ink-950 tile with 12 % padding
+//       public/icon-192.png, public/icon-512.png      manifest "any": the symbol on the ink tile, corners rounded as
+//                                                    favicon.svg's (7 / 32), transparent outside the tile
+//       public/icon-maskable-512.png                 manifest "maskable": full-bleed ink, no corner, no transparency,
+//                                                    the symbol inside the central safe circle (radius 40 %)
 //       public/og/og-en.png         1200 x 630 from scripts/brand/og-en.svg (07-design/brand/og-a.svg)
 //       public/og/og-ja.png         1200 x 630 from scripts/brand/og-ja.svg (w5-r4-design-pre §4)
+//     --only=app makes the three manifest icons and leaves the other files as they are.
 //   node frontend/scripts/brand-assets.mjs captures --base http://127.0.0.1:4173
 //       public/demo/poster-<lang>.webp   1280 x 800: the landing demo box on its first scene after the blinds (the
 //                                        demo hand of public/demo/<lang>.txt, played by the built landing itself)
@@ -161,20 +166,54 @@ function ico(pngs) {
   return Buffer.concat([header, ...pngs.map((p) => p.data)]);
 }
 
-/** The symbol on a full ink-950 tile, 12 % padding each side (iOS rounds the corners itself). */
-function appleTouchSvg() {
+/** favicon.svg's ink colour (= tokens.css --ink-950) and the bare symbol markup (scripts/brand/symbol.svg, no <svg>). */
+function brandParts() {
   const fav = readFileSync(path.join(PUBLIC, 'favicon.svg'), 'utf8');
   const ink = /<rect[^>]*fill="(#[0-9A-Fa-f]{6})"/.exec(fav)[1];
   const symbol = readFileSync(path.join(HERE, 'brand', 'symbol.svg'), 'utf8').replace(/<\?xml[^>]*>/, '');
-  const inner = 180 * 0.76;
-  const at = (180 - inner) / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180"><rect width="180" height="180" fill="${ink}"/><g transform="translate(${at} ${at}) scale(${inner / 64})">${symbol.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, '')}</g></svg>`;
+  return { ink, symbol: symbol.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, '') };
 }
 
-async function icons() {
+/**
+ * The symbol's 64-unit box drawn `inner` px wide, centred on a `size` px ink tile with corner radius `rx` (0 = square).
+ * The symbol is centred in its own box (painted extent x 2.25..61.75, y 10.25..53.75), so centring the box centres it.
+ */
+function tileSvg(size, inner, rx = 0) {
+  const { ink, symbol } = brandParts();
+  const at = (size - inner) / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" rx="${rx}" fill="${ink}"/><g transform="translate(${at} ${at}) scale(${inner / 64})">${symbol}</g></svg>`;
+}
+
+/** The symbol on a full ink-950 tile, 12 % padding each side (iOS rounds the corners itself). */
+const appleTouchSvg = () => tileSvg(180, 180 * 0.76);
+
+/** Manifest "any" icon: the apple tile's proportions with favicon.svg's rounded corners (desktop docks show it as is). */
+const anyIconSvg = (size) => tileSvg(size, size * 0.76, (size * 7) / 32);
+
+// Maskable (W3C manifest "icon masks"): a launcher may cut the icon to any shape that contains the central circle of
+// radius 40 % of the size. The symbol's farthest painted point from its centre (32, 32) is the round cap of the right
+// knock mark's top end, 31.3 units away. Drawn with that point at 32 % of the size, the symbol keeps 8 % of the size
+// clear inside the safe circle and spans about three quarters of the smallest mask (the circle), as much as it spans
+// the Apple tile. head-links.test.ts checks the pixels: ink and opaque everywhere outside the circle.
+const MASKABLE_REACH = 0.32;
+const SYMBOL_REACH = 31.3;
+const maskableSvg = (size) => tileSvg(size, ((size * MASKABLE_REACH) / SYMBOL_REACH) * 64);
+
+/** The manifest's PNG icons (public/manifest.json lists the same three files with these sizes). */
+async function appIcons(b, dir) {
+  for (const size of [192, 512]) writeFileSync(path.join(PUBLIC, `icon-${size}.png`), await render(b, svgPage(dir, `any-${size}`, anyIconSvg(size)), size, size));
+  writeFileSync(path.join(PUBLIC, 'icon-maskable-512.png'), await render(b, svgPage(dir, 'maskable-512', maskableSvg(512)), 512, 512));
+}
+
+async function icons(only) {
   const dir = mkdtempSync(path.join(tmpdir(), 'checky-brand-src-'));
   const b = await launch();
   try {
+    await appIcons(b, dir);
+    if (only === 'app') {
+      console.log('icons: icon-192.png, icon-512.png, icon-maskable-512.png');
+      return;
+    }
     const f16 = await render(b, svgPage(dir, 'f16', readFileSync(path.join(HERE, 'brand', 'favicon-16.svg'), 'utf8')), 16, 16);
     const f32 = await render(b, svgPage(dir, 'f32', readFileSync(path.join(PUBLIC, 'favicon.svg'), 'utf8').replace('<svg ', '<svg width="32" height="32" ')), 32, 32);
     writeFileSync(path.join(PUBLIC, 'favicon.ico'), ico([{ size: 16, data: f16 }, { size: 32, data: f32 }]));
@@ -184,7 +223,7 @@ async function icons() {
       const svg = readFileSync(path.join(HERE, 'brand', `og-${lang}.svg`), 'utf8');
       writeFileSync(path.join(PUBLIC, 'og', `og-${lang}.png`), await render(b, svgPage(dir, `og-${lang}`, svg), 1200, 630));
     }
-    console.log('icons: favicon.ico (16, 32), apple-touch-icon.png (180), og/og-en.png, og/og-ja.png (1200 x 630)');
+    console.log('icons: icon-192.png, icon-512.png, icon-maskable-512.png, favicon.ico (16, 32), apple-touch-icon.png (180), og/og-en.png, og/og-ja.png (1200 x 630)');
   } finally {
     await b.close();
     rmSync(dir, { recursive: true, force: true });
@@ -273,9 +312,9 @@ async function captures(base, only) {
 
 const [mode] = process.argv.slice(2);
 const baseAt = process.argv.indexOf('--base');
-if (mode === 'icons') await icons();
+if (mode === 'icons') await icons(process.argv.includes('--only=app') ? 'app' : null);
 else if (mode === 'captures' && baseAt > 0) await captures(process.argv[baseAt + 1].replace(/\/$/, ''), process.argv.includes('--only=u3') ? 'u3' : process.argv.includes('--only=poster') ? 'poster' : null);
 else {
-  console.error('usage: brand-assets.mjs icons | captures --base <vite preview URL>');
+  console.error('usage: brand-assets.mjs icons [--only=app] | captures --base <vite preview URL>');
   process.exit(2);
 }
