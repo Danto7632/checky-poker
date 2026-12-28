@@ -1,0 +1,34 @@
+name: Bug
+description: Something in Checky Poker works differently from what it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out AI provider keys, invite links and room codes.
+        For a security problem, don't open an issue: use "Report a vulnerability" on the page before this one.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      description: The steps from opening the app, as far as you remember them.
+      placeholder: |
+        1. Practice with 5 bots
+        2. Raise on the flop
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Device and browser
+      placeholder: iPhone 15, Safari / Windows 11, Chrome
+    validations:
+      required: true
