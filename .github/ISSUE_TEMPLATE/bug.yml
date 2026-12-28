@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Please leave out AI provider keys, invite links and room codes.
-        For a security problem, don't open an issue: use "Report a vulnerability" on the page before this one.
+        For a security problem, don't open an issue: use "Report a security vulnerability" on the page before this one.
   - type: textarea
     id: what
     attributes:
