@@ -51,7 +51,7 @@ export type JoinNotice = 'offline' | 'hostLost' | null;
 export function JoiningScreen({ step, display, notice = null, onCancel }: { step: JoinStep; display: string; notice?: JoinNotice; onCancel: () => void }) {
   const t = useT();
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background px-4" data-testid="R-03.screen">
+    <main className="flex min-h-(--app-h) items-center justify-center bg-background px-4" data-testid="R-03.screen">
       <section className="flex w-full max-w-gate flex-col gap-6">
         <Logo variant="lockup" height={28} label={t('brand.name')} />
         <div className="flex flex-col gap-1">

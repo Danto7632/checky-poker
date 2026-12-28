@@ -24,7 +24,7 @@ export function WinValue({ metrics, testId, tight = false }: { metrics: Pick<Met
   const d = equityDisplay({ method: (metrics as { method?: MetricsLite['method'] }).method ?? null, value: metrics.equity, halfWidth95: metrics.halfWidth95, samples: metrics.samples }, lang);
   const badge = d.badgeKey ? (
     tight ? (
-      <span className="text-micro leading-ui font-semibold text-warn" aria-hidden="true" data-testid={testId ? `${testId}Badge` : undefined}>
+      <span className="text-micro leading-ui font-semibold text-warn flat:hidden" aria-hidden="true" data-testid={testId ? `${testId}Badge` : undefined}>
         {t('odds.estimate.noHw')}
       </span>
     ) : (

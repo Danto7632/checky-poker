@@ -26,7 +26,7 @@ let wide = true;
 beforeEach(() => {
   wide = true;
   window.matchMedia = ((q: string) => ({
-    matches: q.includes('1024') ? wide : true,
+    matches: q.includes('1024') ? wide : !q.includes('orientation'),
     media: q,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,

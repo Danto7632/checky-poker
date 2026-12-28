@@ -13,7 +13,8 @@
 // SC4: exact -> value only (T2-005); estimate -> "≈" + "Estimate ±x%" next to the label. The visible value and that tag
 // are aria-hidden and one hidden sentence (odds.sr.*) is read instead of relying on "≈".
 // Size: 176 x 108 at most below 768 (beside my cards, no taller than they are: layout.ts FELT.bHero), 208 x 142 from 768
-// (FELT.aHero), every line on one row in en and ja.
+// (FELT.aHero), every line on one row in en and ja. Layout C (a phone held sideways, `flat`): 144 wide beside my seat —
+// the number, the bar and what a call needs; the label, the estimate tag and the assumption are read out, not drawn.
 import { useEffect, useRef, useState } from 'react';
 import type { DecisionMetrics, MetricsView } from '@checky/analysis';
 import type { PlayerView } from '@checky/engine/protocol';
@@ -67,16 +68,16 @@ export function LiveOdds({ view, compute, enabled }: { view: PlayerView; compute
   const m = state.kind === 'ready' ? state.metrics : null;
   const d = m ? equityDisplay({ method: m.equity.method, value: m.equity.value, halfWidth95: m.equity.halfWidth95, samples: m.equity.samples }, lang) : null;
   const estimate = d?.badgeKey ? (
-    <span aria-hidden="true" className="num" data-testid="T-01.oddsBadge">
+    <span aria-hidden="true" className="num flat:hidden" data-testid="T-01.oddsBadge">
       {t(d.badgeKey, d.vars)}
     </span>
   ) : null;
   const needed = m?.potOdds ? m.requiredEquity : null;
   return (
-    <section aria-label={t('menu.liveOdds')} className="flex w-44 flex-col rounded-md bg-raised/90 px-3 py-2 text-micro leading-ui whitespace-nowrap shadow-e1 md:w-52 md:py-2.5" data-testid="T-01.liveOdds">
+    <section aria-label={t('menu.liveOdds')} className="flex w-44 flex-col rounded-md bg-raised/90 px-3 py-2 text-micro leading-ui whitespace-nowrap shadow-e1 md:w-52 md:py-2.5 flat:w-36 flat:px-2 flat:py-1" data-testid="T-01.liveOdds">
       <dl className="flex flex-col">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-muted-foreground">
-          <dt>{t('odds.win')}</dt>
+          <dt className="flat:sr-only">{t('odds.win')}</dt>
           <dd className="contents">
             {estimate && d?.tipKey ? (
               <Tooltip content={t(d.tipKey, d.vars)}>
@@ -85,11 +86,11 @@ export function LiveOdds({ view, compute, enabled }: { view: PlayerView; compute
             ) : (
               estimate
             )}
-            <span aria-hidden="true" className="num w-full text-title leading-tight font-bold text-foreground md:text-h2" data-testid="T-01.oddsValue">
+            <span aria-hidden="true" className="num w-full text-title leading-tight font-bold text-foreground md:text-h2 flat:text-body" data-testid="T-01.oddsValue">
               {d ? t(d.valueKey, d.vars) : '—'}
             </span>
             {d ? <span className="sr-only">{t(d.srKey, d.vars)}</span> : null}
-            <span aria-hidden="true" className="relative my-1 h-1.5 w-full rounded-pill bg-input md:my-1.5" data-testid="T-01.oddsBar">
+            <span aria-hidden="true" className="relative my-1 h-1.5 w-full rounded-pill bg-input md:my-1.5 flat:my-1" data-testid="T-01.oddsBar">
               {m ? <span className="absolute inset-y-0 left-0 rounded-pill bg-info" style={{ width: percent(m.equity.value) }} /> : null}
               {needed !== null ? <span className="absolute -inset-y-0.75 w-0.5 -translate-x-1/2 bg-foreground" style={{ left: percent(needed) }} data-testid="T-01.oddsNeeded" /> : null}
             </span>
@@ -98,19 +99,19 @@ export function LiveOdds({ view, compute, enabled }: { view: PlayerView; compute
         {m?.potOdds ? (
           <>
             {needed !== null ? (
-              <div className="flex justify-between gap-2 md:text-small">
+              <div className="flex justify-between gap-2 md:text-small flat:text-micro">
                 <dt className="text-muted-foreground">{t('odds.needed')}</dt>
                 <dd className="num font-semibold">{t('odds.value.exact', { v: formatPercent1(needed, lang) })}</dd>
               </div>
             ) : null}
-            <div className="flex justify-between gap-2 max-md:sr-only md:text-small short:sr-only">
+            <div className="flex justify-between gap-2 max-md:sr-only md:text-small short:sr-only flat:sr-only">
               <dt className="text-muted-foreground">{t('odds.potOdds')}</dt>
               <dd className="num">{formatPotOdds(m.potOdds.pot, m.potOdds.call, lang)}</dd>
             </div>
           </>
         ) : null}
       </dl>
-      {m ? <p className="truncate text-muted-foreground">{t(countKey(lang, 'odds.vs', m.equity.opponents), { n: formatInt(m.equity.opponents, lang) })}</p> : null}
+      {m ? <p className="truncate text-muted-foreground flat:sr-only">{t(countKey(lang, 'odds.vs', m.equity.opponents), { n: formatInt(m.equity.opponents, lang) })}</p> : null}
     </section>
   );
 }

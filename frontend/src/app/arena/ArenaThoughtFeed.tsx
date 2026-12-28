@@ -84,13 +84,13 @@ export function ArenaThoughtFeed({ entries, share = null, open, onOpen, stacked 
   const chips = useChipFormat();
   return (
     <section aria-labelledby="A-02-feed" className="flex min-h-0 flex-1 flex-col" data-testid="A-02.thoughtFeed">
-      <header className={clsx('flex items-center border-border', open && 'border-b', open || stacked ? 'justify-between pr-1 pl-4' : 'justify-center')}>
+      <header className={clsx('flex items-center border-border', open && 'border-b', open || stacked ? 'justify-between pr-1 pl-4 flat:pl-2' : 'justify-center')}>
         <h2 id="A-02-feed" className={clsx('text-small font-semibold', !open && !stacked && 'sr-only')}>
           {t('arena.feed')}
         </h2>
         <FoldButton open={open} onOpen={onOpen} what="thoughts" stacked={stacked} testId="A-02.fold" />
       </header>
-      <ol hidden={!open} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+      <ol hidden={!open} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 flat:px-2 flat:py-2">
         {entries.map((e) =>
           e.kind === 'divider' ? (
             <li key={e.key} className="flex flex-col gap-2 border-t border-border pt-2">

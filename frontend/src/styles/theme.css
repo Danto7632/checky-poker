@@ -128,6 +128,9 @@
     --felt-b-chrome: 436px;
     --felt-b-min-w: 280px;
     --felt-side-gap: 84px;
+    /* Layout C (a phone held sideways; table/layout.ts FELT.cMinH): the felt's smallest height. Its size comes from
+       the felt row there, not from the viewport (see .table-felt-row). */
+    --felt-c-min-h: 176px;
     /* A's my-area row: my cards | my seat column | live odds or the result. */
     --hero-cols: 1fr 128px 1fr;
     /* My area's budgeted height (my cards and LiveOdds: B 108, A 142), kept even when it holds less, so the centred
@@ -139,8 +142,18 @@
       --hero-min-h: 142px;
     }
   }
+  /* The screen minus what a cut-out or an installed app's status bar takes (0 in a browser tab): with
+     viewport-fit=cover the page is drawn under them, so #root keeps clear and full-height screens use --app-h. */
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --app-h: calc(100dvh - var(--safe-top));
+  }
   #root {
     min-height: 100dvh;
+    padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
   }
   button,
   [role='button'] {
@@ -161,20 +174,40 @@
     --card-h: 112px;
   }
 }
-/* Layout C minimum (landscape phone, height < 500): B-size cards, board and avatar (tokens.css < 768 values), and a
-   lower felt floor so the felt is never 0 wide (844 x 390 -> 360 x 180). */
-/* ponytail: C minimum only — my cards and LiveOdds sit below the fold (reached by scrolling), no right-hand action
-   column (148) or 40 px HUD; build the full ui-spec layout C when landscape phones enter the MS width set or a user
-   reports it (Jonnathan w5-r1-design-pre 2.1-5, 7.1; lead R1-L9). */
-@media (orientation: landscape) and (max-height: 499px) {
+/* Layout C (a phone held sideways, height < 500; ui-spec T-01):
+   B-size board, avatar and rail (tokens.css < 768 values) and smaller cards of mine, the action column at the right
+   (TableLayout), seat blocks lying down (Seat) and my cards beside my seat over the felt's edge. The side cap counts
+   those wider blocks (124: 96 = 124 - 28), and my area is as high as my cards (78 + their tilt). */
+@media (orientation: landscape) and (max-height: 499px) and (max-width: 1023px) {
   :root {
-    --felt-a-min-h: 180px;
     --card-w: 56px;
     --card-h: 78px;
     --board-card-w: 44px;
     --board-card-h: 62px;
     --avatar: 40px;
     --rail-w: 10px;
+    --felt-side-gap: 96px;
+    --hero-cols: 1fr 132px 1fr;
+    --hero-min-h: 86px;
+    /* A seat's shown cards lie over its avatar and the plate's start there, so they are smaller. */
+    --mini-card-w: 32px;
+    --mini-card-h: 44px;
+    --felt-c-foot: max(4px, var(--safe-bottom));
+    /* What stands at the right of the felt column there (table/BottomSlot.tsx): the open bet sizer is 280 wide and the
+       reveal panel (reveal/RevealDock.tsx) 320 at most. The felt column gives them their width down to 500 (a full
+       table's side seats then just clear the board: layout.ts FELT_COL_C_MIN); past that they lie over its right end
+       — the `pull` is that negative left margin — but never over the board, which ends 372 into that column (half of
+       500 + half the board's 236 + 4). --table-c-w is the table's width: the screen less the cut-outs at its sides. */
+    --table-c-w: calc(100vw - var(--safe-left) - var(--safe-right));
+    --felt-col-c-min: 500px;
+    --board-c-end: 372px;
+    --sizer-c-w: min(280px, calc(var(--table-c-w) - var(--board-c-end)));
+    --dock-c-w: min(320px, 43vw, calc(var(--table-c-w) - var(--board-c-end)));
+    --sizer-c-pull: min(0px, calc(var(--table-c-w) - var(--sizer-c-w) - var(--felt-col-c-min)));
+    --dock-c-pull: min(0px, calc(var(--table-c-w) - var(--dock-c-w) - var(--felt-col-c-min)));
+    /* The arena's column (arena/SpectatorBar.tsx) is there all the time, so it takes only what the felt column can
+       spare: 160 (the slot's own width) to 280, and lies over nothing. */
+    --arena-c-w: clamp(160px, calc(var(--table-c-w) - var(--felt-col-c-min)), 280px);
   }
 }
 
@@ -436,13 +469,39 @@
   /* The felt's size (F-JN-B1): from the viewport budget, not a fixed chrome height. */
   .table-felt {
     aspect-ratio: 3 / 2;
-    width: min(100%, max(var(--felt-b-min-w), calc((100dvh - var(--felt-b-chrome) - var(--slot-extra, 0px)) * 1.5)));
+    width: min(100%, max(var(--felt-b-min-w), calc((var(--app-h) - var(--felt-b-chrome) - var(--slot-extra, 0px)) * 1.5)));
   }
   @media (min-width: 768px) {
     .table-felt {
       container: felt / inline-size; /* the `high` variant (tailwind.css) */
       aspect-ratio: 2 / 1;
-      width: min(var(--felt-cap, 100%), calc(clamp(var(--felt-a-min-h), calc(100dvh - var(--felt-a-chrome) - var(--slot-extra, 0px)), var(--felt-a-max-h)) * 2));
+      width: min(var(--felt-cap, 100%), calc(clamp(var(--felt-a-min-h), calc(var(--app-h) - var(--felt-a-chrome) - var(--slot-extra, 0px)), var(--felt-a-max-h)) * 2));
+    }
+  }
+  /* Layout C (the live table only — a replay's felt keeps the sizes above). The felt row takes all the height its
+     column has left — the HUD (44), any banner, the room for the top seats (36), for my seat under the felt (36) and the
+     column's foot (4, or the home indicator's inset) are what is gone — so a banner makes the felt lower instead of
+     pushing my seat off the screen; below the floor the column scrolls. The felt fills the row's height and is a
+     longer oval than A's where the column has the width, up to 2.6 x its height (layout.ts FELT.cRatio): the side
+     seats' blocks lie down there and need it to clear the board. */
+  @media (orientation: landscape) and (max-height: 499px) and (max-width: 1023px) {
+    .table-live .table-felt-row {
+      container-type: size;
+      flex: 1 1 0;
+      min-height: calc(var(--felt-c-min-h) + 36px);
+    }
+    .table-live .table-felt {
+      aspect-ratio: auto;
+      height: 100cqh;
+      width: min(var(--felt-cap, 100%), calc(100cqh * 2.6));
+    }
+    /* A felt column under its floor (a phone under 660 wide; the row is that column less its padding of 2 x 16):
+       smaller board cards, so a full table's side blocks still end short of the board (layout.ts C_BOARD_NARROW). */
+    @container (max-width: 467px) {
+      .table-live .table-felt {
+        --board-card-w: 40px;
+        --board-card-h: 56px;
+      }
     }
   }
 }

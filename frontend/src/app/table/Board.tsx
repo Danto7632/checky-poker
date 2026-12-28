@@ -11,7 +11,7 @@ export function Board({ cards, winning = null }: { cards: readonly Card[]; winni
   const label = useCardLabel();
   const groupLabel = cards.length === 0 ? t('board.empty') : t('board.label', { cards: cards.map(label).join(t('common.listSep')) });
   return (
-    <div role="group" aria-label={groupLabel} className="flex gap-1.5 md:gap-2" data-testid="T-01.board" data-fx="board">
+    <div role="group" aria-label={groupLabel} className="flex gap-1.5 md:gap-2 flat:gap-1" data-testid="T-01.board" data-fx="board">
       {[0, 1, 2, 3, 4].map((i) => {
         const card = cards[i];
         return card === undefined ? <PlayingCard key={i} size="board" state="empty-slot" /> : <PlayingCard key={i} card={card} size="board" state={cardState(card, winning)} />;

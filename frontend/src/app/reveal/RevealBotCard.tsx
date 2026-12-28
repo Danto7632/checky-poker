@@ -42,7 +42,7 @@ export function RevealBotCard({ reveal, outcome, index, count }: RevealBotCardPr
             <span className="truncate text-body font-semibold">{reveal.name}</span>
             {reveal.engine === 'llm' ? <BotBadge engine="llm" provider={reveal.provider} /> : null}
           </p>
-          <Badge tone={OUTCOME_TONE[outcome.kind]} caps={false} className="num self-start" data-testid={`T-02.outcome${reveal.seat}`}>
+          <Badge tone={OUTCOME_TONE[outcome.kind]} caps={false} wrap className="num self-start" data-testid={`T-02.outcome${reveal.seat}`}>
             {outcomeText(outcome, t, lang, chips)}
           </Badge>
         </div>

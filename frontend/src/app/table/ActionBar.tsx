@@ -7,6 +7,8 @@
 // keys for fold, call and bet (useActionShortcuts), Enter and Esc.
 // While the sizer is open it brings its own first line (your turn, the presets), so this bar's line steps aside from
 // 768 px on and the sizer fits the slot without moving the table.
+// Layout C (a phone held sideways, `flat`): the bar fills the slot's column — the two lines at the top, the buttons one
+// under the other at its foot (Fold, then Check or Call, then Bet or Raise nearest the thumb), each 44 to 64 px high.
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { EngineAction, LegalActions } from '@checky/engine/protocol';
 import type { Ack } from '@/session';
@@ -41,7 +43,7 @@ export interface ActionBarProps {
 }
 
 /** Check, Call, Raise and All-in share the width Fold leaves; a long amount takes a second line within the same height. */
-const WIDE = 'min-w-0 flex-1 leading-ui max-md:px-2 md:min-h-13';
+const WIDE = 'min-w-0 flex-1 leading-ui max-md:px-2 md:min-h-13 flat:max-h-16 flat:min-h-11 flat:px-2';
 
 export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, onAct }: ActionBarProps) {
   const t = useT();
@@ -109,20 +111,20 @@ export function ActionBar({ legal, seat, pot, myBet, bb, turn, turnKey, onAct }:
     </span>
   );
   return (
-    <div ref={bar} className="motion-turn flex flex-col gap-2 border-t-2 border-primary bg-surface px-3 pt-3 pb-[max(var(--s-3),env(safe-area-inset-bottom))] md:px-6" data-testid="T-01.actionBar" data-motion="move">
+    <div ref={bar} className="motion-turn flex flex-col gap-2 border-t-2 border-primary bg-surface px-3 pt-3 pb-[max(var(--s-3),env(safe-area-inset-bottom))] md:px-6 flat:flex-1 flat:border-t-0 flat:border-l-2 flat:px-3" data-testid="T-01.actionBar" data-motion="move">
       <FoldFreeDialog open={askFold} onOpenChange={setAskFold} onCheck={() => send({ seat, type: 'check' })} onFold={foldNow} />
       {errorText ? <Banner tone="critical" testId="T-01.actError">{errorText}</Banner> : null}
       {sizing && range ? (
         <BetSizer legal={legal} range={range} seat={seat} pot={pot} myBet={myBet} bb={bb} busy={busy} onAct={send} onBack={() => setSizing(false)} head={turnText} facts={facts} />
       ) : (
         <>
-          <div className="flex h-5.5 items-center justify-between gap-2 text-small">
+          <div className="flex h-5.5 items-center justify-between gap-2 text-small flat:h-auto flat:flex-col flat:items-start flat:gap-0">
             {turnText}
             {facts}
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flat:mt-auto flat:min-h-0 flat:flex-1 flat:flex-col flat:justify-end">
             {legal.fold ? (
-              <Button variant="ghost" size="xl" className="min-w-24 border border-border max-md:px-2 md:min-h-13 md:min-w-40" disabled={busy && pending !== 'fold'} loading={pending === 'fold'} onClick={fold} data-testid="T-01.fold">
+              <Button variant="ghost" size="xl" className="min-w-24 border border-border max-md:px-2 md:min-h-13 md:min-w-40 flat:max-h-16 flat:min-h-11 flat:min-w-0 flat:flex-1 flat:px-2" disabled={busy && pending !== 'fold'} loading={pending === 'fold'} onClick={fold} data-testid="T-01.fold">
                 {t('table.fold')} {foldKey !== null ? <Kbd>{foldKey}</Kbd> : null}
               </Button>
             ) : null}

@@ -85,7 +85,7 @@ export function ConnectFailure({ code, stages, diagnose, onRetry, onPractice }: 
   };
   const seconds = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
   return (
-    <main className="min-h-dvh bg-background">
+    <main className="min-h-(--app-h) bg-background">
       <ErrorState
         testId={`R-04.${variant}`}
         title={t(key('title'))}

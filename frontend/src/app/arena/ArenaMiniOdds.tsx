@@ -5,7 +5,8 @@
 // bot's newest decision in this hand (arena/thoughts: ArenaView.bots[].thoughts during the hand, result.botReveals at
 // its end — R2-L2, so the line does not blank when the hand ends) — the numbers the bot itself was given; nothing is
 // computed here. No decision yet, or one without metrics (a fallback): a dash, so the plate keeps its height
-// (layout.ts TALL.aFoot 20 in one line; below 768 px bFoot 30 in two).
+// (layout.ts TALL.aFoot 20 in one line; below 768 px bFoot 30 in two; on a phone held sideways one small line, the
+// value with its "≈" alone — the word has no room in a plate lying down, and the feed beside the table says it).
 // It used to be a box hanging under the seat, where it met the bet, the pot, the board and the result, and was cut off
 // under the bottom seat.
 import type { PlayerView } from '@checky/engine/protocol';
@@ -18,7 +19,7 @@ export function lastMetrics(view: PlayerView, seat: number) {
 }
 
 /** The line itself; the "Refilled" tag takes the same room while it shows. */
-export const FOOT = 'num flex h-7.5 w-full flex-col items-center justify-center text-small leading-ui md:h-5 md:flex-row md:gap-1';
+export const FOOT = 'num flex h-7.5 w-full flex-col items-center justify-center text-small leading-ui md:h-5 md:flex-row md:gap-1 flat:h-3.5 flat:text-micro';
 
 export function ArenaMiniOdds({ view, seat }: { view: PlayerView; seat: number }) {
   const metrics = lastMetrics(view, seat);

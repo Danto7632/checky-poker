@@ -13,7 +13,7 @@ import { liveClient, type LiveClient } from '../testing/table-fixtures';
 let wide = true;
 beforeEach(() => {
   wide = true;
-  window.matchMedia = ((q: string) => ({ matches: q.includes('1024') ? wide : true, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+  window.matchMedia = ((q: string) => ({ matches: q.includes('1024') ? wide : !q.includes('orientation'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
   noteTyping(Number.NEGATIVE_INFINITY);
 });
 afterEach(cleanup);

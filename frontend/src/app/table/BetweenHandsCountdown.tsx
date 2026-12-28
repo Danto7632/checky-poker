@@ -17,7 +17,9 @@ import { pauseState } from './format';
 import { useTableActions } from './TableActionsContext';
 import { secondsOf, useCountdown } from './useCountdown';
 
-const PILL = 'motion-fade-in-base inline-flex items-center gap-3 rounded-pill bg-raised px-4 py-1.5 text-small font-semibold text-foreground shadow-e1';
+/** Layout C: in the slot's narrow column (BottomSlot `slot-col`) the words and the buttons stand one under the other. */
+const PILL =
+  'motion-fade-in-base inline-flex items-center gap-3 rounded-pill bg-raised px-4 py-1.5 text-small font-semibold text-foreground shadow-e1 flat:in-[.slot-col]:w-full flat:in-[.slot-col]:flex-col flat:in-[.slot-col]:gap-2 flat:in-[.slot-col]:rounded-lg flat:in-[.slot-col]:px-2 flat:in-[.slot-col]:py-2 flat:in-[.slot-col]:text-center';
 
 export function seatedWithChips(view: PlayerView): number {
   return view.seats.filter((s) => s.occupant !== null && s.occupant.stack > 0 && s.occupant.status !== 'LEFT' && s.occupant.status !== 'KICKED').length;

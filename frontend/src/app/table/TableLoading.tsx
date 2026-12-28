@@ -14,7 +14,7 @@ export function TableLoading() {
     return () => clearTimeout(id);
   }, []);
   return (
-    <main className="flex h-dvh items-center justify-center bg-background px-4" aria-busy="true" data-testid="T-01.loading">
+    <main className="flex h-(--app-h) items-center justify-center bg-background px-4" aria-busy="true" data-testid="T-01.loading">
       {show ? (
         <Felt>
           {[0, 1, 2, 3, 4, 5].map((p) => {

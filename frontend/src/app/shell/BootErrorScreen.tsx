@@ -15,7 +15,7 @@ function pageLang(): Lang {
 export function BootErrorScreen() {
   const lang = pageLang();
   return (
-    <main className="min-h-dvh bg-background">
+    <main className="min-h-(--app-h) bg-background">
       <ErrorState
         testId="X-01.boot"
         title={translate(lang, 'boot.title')}
